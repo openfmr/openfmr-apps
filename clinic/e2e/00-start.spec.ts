@@ -99,6 +99,20 @@ test('a person can choose dark colours and spacing, in every language', async ({
   expect(await paper()).toBe(before)
 })
 
+test('what someone typed is still there after their login ended', async ({ page, context }) => {
+  await login(page)
+  await page.getByLabel('Find a patient').fill('Number7')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await context.clearCookies()
+  await page.getByLabel('Find a patient').fill('Number8')
+  await expect(page.getByText('You were logged out')).toBeVisible()
+  await expect(page.getByLabel('Find a patient')).toBeHidden()
+  await page.getByRole('button', { name: 'Start practising' }).click()
+  await expect(page.getByLabel('Find a patient')).toHaveValue('Number8')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+})
+
 test('log out', async ({ page }) => {
   await login(page)
   await page.getByRole('button', { name: 'Log out' }).click()

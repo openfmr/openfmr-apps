@@ -7,7 +7,22 @@ export OPENFMR_TEST_PORT="${OPENFMR_TEST_PORT:-8092}"
 cd "$(dirname "$0")/.."
 logs=$(mktemp -d)
 test_engine() { docker compose -f compose.test.yaml "$@"; }
-trap 'test_engine down -v >/dev/null 2>&1; rm -r "$logs"' EXIT
+app_pid=
+cleanup() {
+  [ -z "$app_pid" ] || kill "$app_pid" 2>/dev/null || true
+  [ -z "$ours" ] || test_engine down -v >/dev/null 2>&1 || true
+  rm -rf "$logs"
+}
+ours=
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [ -n "$(test_engine ps -q)" ]; then
+  echo "A test already uses port $OPENFMR_TEST_PORT. Choose another OPENFMR_TEST_PORT, or if it was cut off, run:"
+  echo "  OPENFMR_TEST_PORT=$OPENFMR_TEST_PORT docker compose -f compose.test.yaml down -v"
+  exit 1
+fi
+ours=yes
 
 check() { go vet "$@" && go test -race "$@"; }
 go_checks() {
@@ -17,7 +32,7 @@ go_checks() {
   check $(go list ./... | grep -vE '/clinic(/web)?$')
 }
 start_engine() {
-  test_engine down -v && test_engine up -d --wait || return 1
+  test_engine up -d --wait || return 1
   tries=0
   until curl -sf "http://127.0.0.1:$OPENFMR_TEST_PORT/readyz" >/dev/null; do
     tries=$((tries + 1))
@@ -43,4 +58,18 @@ finish go $go_pid
 finish engine $engine_pid
 finish screens $screens_pid
 [ $failed = 0 ] || exit 1
-pnpm e2e
+node website/check.mjs >"$logs/website" 2>&1 & website_pid=$!
+app=http://127.0.0.1:$((OPENFMR_TEST_PORT + 1))
+CLINIC_LISTEN=${app#http://} CLINIC_PUBLIC_URL=$app \
+  CLINIC_FHIR_URL=http://127.0.0.1:$OPENFMR_TEST_PORT/demo/fhir \
+  CLINIC_PRACTICE_TOKEN_URL=http://127.0.0.1:$OPENFMR_TEST_PORT/dev/token \
+  bin/clinic >"$logs/app" 2>&1 & app_pid=$!
+tries=0
+until curl -sf "$app/livez"; do
+  tries=$((tries + 1))
+  { [ $tries -lt 50 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app"; exit 1; }
+  sleep 0.1
+done
+pnpm e2e || { failed=1; echo "The app's log:"; tail -40 "$logs/app"; }
+finish website $website_pid
+exit $failed

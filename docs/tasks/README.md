@@ -2,11 +2,11 @@
 
 | Task | What | Needs | State |
 |---|---|---|---|
-| [S0](S0.md) | Foundation | – | Merged; review running |
-| [S1-0](S1-0.md) | Integrator: places for the S1 lanes to plug in | S0 | Merged; review running |
+| [S0](S0.md) | Foundation | – | Merged and reviewed |
+| [S1-0](S1-0.md) | Integrator: places for the S1 lanes to plug in | S0 | Merged and reviewed |
 | [S1-A](S1-A.md) | Register, find, edit patients; duplicates | S1-0 | In progress |
 | [S1-B](S1-B.md) | Visit, vital signs, note, diagnosis | S1-0 | In progress |
-| [S1-C](S1-C.md) | openfmr.com, first version | – | In progress |
+| [S1-C](S1-C.md) | openfmr.com, first version | – | Merged and reviewed. Pictures and status to update after S1-A and S1-B |
 | [S1-D](S1-D.md) | Application look and themes | S1-0 | Merged; needs review |
 | [S2-0](S2-0.md) | Where a clinic's setup is kept | S1-A, S1-B | Waiting |
 | [S2-D](S2-D.md) | Setup of form fields | S2-0 | Waiting |

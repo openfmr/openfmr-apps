@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Button, LanguageChoice, Title } from './ui'
 import { useText } from './i18n'
 import { useLook } from './look'
@@ -38,8 +38,20 @@ export function Frame({ places, onLogout, userName, children }: { places: Place[
   )
 }
 
-/** One screen: a toolbar with its title and buttons, then its content. */
-export function Page({ title, actions, back, children }: { title: ReactNode; actions?: ReactNode; back?: { href: string; label: string }; children: ReactNode }) {
+/** Names the browser's tab after a screen. */
+export function useTab(tab?: string) {
+  const { t } = useText()
+  const { look } = useLook()
+  const app = look.name || t('app')
+  useEffect(() => void (document.title = tab ? `${tab} – ${app}` : app), [tab, app])
+}
+
+/**
+ * One screen: a toolbar with its title and buttons, then its content. `tab` is for the browser's
+ * tab. Browsers remember it, so it is a fixed text and never holds a patient's name.
+ */
+export function Page({ title, tab, actions, back, children }: { title: ReactNode; tab?: string; actions?: ReactNode; back?: { href: string; label: string }; children: ReactNode }) {
+  useTab(tab)
   return (
     <>
       <div className="toolbar">

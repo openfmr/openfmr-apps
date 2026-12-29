@@ -1,5 +1,5 @@
-import { call, Frame, Link, Page, ProblemNotice, useLook, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { call, Frame, Link, Page, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
@@ -8,16 +8,24 @@ import { visitScreen } from './visits'
 type Session = { loggedIn: boolean; login: string; userName?: string }
 
 export function App() {
-  const { t, language } = useText()
-  const { look } = useLook()
+  const { t } = useText()
   const [session, setSession] = useState<Session>()
   const [error, setError] = useState<unknown>()
-  const [ended, setEnded] = useState(false)
+  const [ended, setEnded] = useState(false) // the login ran out; the open screen waits, hidden
+  const [person, setPerson] = useState(0)
+  const user = useRef<string>(undefined)
 
   const load = useCallback(async () => {
     setError(undefined)
     try {
-      setSession(await call<Session>('GET', '/api/session'))
+      const next = await call<Session>('GET', '/api/session')
+      setSession(next)
+      if (!next.loggedIn) return
+      // What someone typed waits for them, but never for anybody else.
+      if (user.current !== undefined && user.current !== (next.userName ?? '')) setPerson((n) => n + 1)
+      user.current = next.userName ?? ''
+      setEnded(false)
+      document.getElementById('content')?.focus()
     } catch (e) {
       setError(e)
     }
@@ -25,16 +33,16 @@ export function App() {
 
   useEffect(() => {
     whenLoginNeeded(() => {
-      setEnded(true)
+      setEnded(user.current !== undefined)
       setSession((s) => s && { ...s, loggedIn: false })
     })
     void load()
   }, [load])
-  useEffect(() => void (document.title = look.name || t('app')), [t, language, look.name])
 
   async function logout() {
     try {
       await call('DELETE', '/api/session')
+      user.current = undefined // nothing waits after a logout, even if an old answer comes late
       setEnded(false)
       setSession((s) => s && { ...s, loggedIn: false })
     } catch (e) {
@@ -50,8 +58,8 @@ export function App() {
   return (
     <Frame places={loggedIn ? places : []} onLogout={loggedIn ? logout : undefined} userName={session?.userName}>
       {error !== undefined && <div className="content"><ProblemNotice error={error} retry={load} /></div>}
-      {session && !loggedIn && <Login ended={ended} onDone={() => { setEnded(false); void load() }} />}
-      {loggedIn && <Screen />}
+      {session && !loggedIn && <Login ended={ended} onDone={load} />}
+      {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen /></div>}
     </Frame>
   )
 }
@@ -65,5 +73,5 @@ function Screen() {
 
 function NotFound() {
   const { t } = useText()
-  return <Page title={t('notFound.title')}><p><Link href="/">{t('notFound.back')}</Link></p></Page>
+  return <Page title={t('notFound.title')} tab={t('notFound.title')}><p><Link href="/">{t('notFound.back')}</Link></p></Page>
 }
