@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/openfmr/openfmr-apps/kit/fhir"
@@ -26,7 +27,7 @@ func Register(app *server.App, engine *fhir.Client) {
 		if err := server.Read(r, &question); err != nil {
 			return nil, err
 		}
-		if utf8.RuneCountInString(question.Text) > 200 {
+		if utf8.RuneCountInString(question.Text) > 200 || len(words(question.Text)) > mostWords {
 			return nil, &server.Problem{Status: http.StatusBadRequest, Code: "bad_request"}
 		}
 		page, err := engine.Search(r.Context(), s.Token, "Patient", conditions(question.Text), question.Cursor)
@@ -42,14 +43,55 @@ func Register(app *server.App, engine *fhir.Client) {
 		}
 		return answer, nil
 	})
+	app.Handle("POST /api/patients/duplicates", func(r *http.Request, s server.Session) (any, error) {
+		var f Form
+		if err := server.Read(r, &f); err != nil {
+			return nil, err
+		}
+		found, err := duplicates(r.Context(), engine, s.Token, f.over(Details{}))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"patients": found}, nil
+	})
+	app.Handle("GET /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
+		record, err := engine.Read(r.Context(), s.Token, "Patient", r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return patient(record), nil
+	})
+	app.Handle("PUT /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
+		var f Form
+		if err := server.Read(r, &f); err != nil {
+			return nil, err
+		}
+		save := update
+		if f.Version == "" {
+			save = register
+		}
+		record, err := save(r.Context(), engine, s.Token, r.PathValue("id"), f)
+		if err != nil {
+			return nil, server.Mistakes(err, places)
+		}
+		return patient(record), nil
+	})
 }
 
 // A comma means "or" in a FHIR search, and the others have meanings too.
 var literally = strings.NewReplacer(`\`, `\\`, `,`, `\,`, `|`, `\|`, `$`, `\$`)
 
+// The engine takes about 30 conditions. No name has as many words as this.
+const mostWords = 20
+
+// words cuts at control characters too. They are in no name, and the engine refuses them.
+func words(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+}
+
 func conditions(text string) url.Values {
 	c := url.Values{"_count": {"20"}, "_sort": {"-_lastUpdated"}}
-	for _, word := range strings.Fields(text) {
+	for _, word := range words(text) {
 		c.Add("name", literally.Replace(word))
 	}
 	return c
@@ -63,20 +105,21 @@ func line(record fhir.Record) Line {
 	return l
 }
 
-// name chooses the name to show: the official one, then the usual one, then the first that is not old.
-func name(record fhir.Record) string {
-	names, _ := record["name"].([]any)
-	best, bestRank := "", 0
-	for _, n := range names {
-		n, _ := n.(map[string]any)
-		use, _ := n["use"].(string)
+// name is the name to show.
+func name(record fhir.Record) string { return inWords(shownName(record)) }
+
+// shownName chooses among the names: the official one, then the usual one, then the first that is not old.
+func shownName(record fhir.Record) map[string]any {
+	var best map[string]any
+	bestRank := 0
+	for _, n := range list(record, "name") {
 		rank := map[string]int{"official": 4, "usual": 3, "": 2, "old": 0}
-		r, known := rank[use]
+		r, known := rank[text(n, "use")]
 		if !known {
 			r = 1
 		}
-		if text := inWords(n); text != "" && (best == "" || r > bestRank) {
-			best, bestRank = text, r
+		if inWords(n) != "" && (best == nil || r > bestRank) {
+			best, bestRank = n, r
 		}
 	}
 	return best
