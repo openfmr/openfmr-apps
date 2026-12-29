@@ -173,7 +173,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
             </Panel>
             {older && older.versions.length > 0 && (
               <Panel title={t('setup.versions')}>
-                <table className="table">
+                <table className="table field-table">
                   <thead><tr><th scope="col">{t('setup.since')}</th><th scope="col">{t('setup.content')}</th><th scope="col"><span className="hidden">{t('setup.open')}</span></th></tr></thead>
                   <tbody>
                     {older.versions.map((v) => {

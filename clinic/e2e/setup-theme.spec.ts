@@ -307,11 +307,16 @@ test('on a phone, from right to left, and with the keyboard', async ({ page }) =
     await expect(page.getByText('الشاشات المفتوحة الآن تتغير')).toBeVisible()
   }
   await switchNow()
+  // The list of earlier versions has a button once there are two.
+  await page.getByRole('spinbutton', { name: 'استدارة الزوايا' }).fill('23')
+  await switchNow()
   for (const language of ['ar', 'en']) {
     await page.getByRole('combobox').first().selectOption(language)
     await page.getByRole('textbox', { name: /#0b5c66/ }).first().fill('#7a1fa2') // with the button for the usual one
     await expect.poll(() => variable(page, '--text-size')).toBe('150%')
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    // Fonts differ between computers, so a table must also fit where it is.
+    await expect.poll(() => page.locator('.panel-body > .table').evaluateAll((all) => all.filter((t) => t.scrollWidth > t.parentElement!.clientWidth).length)).toBe(0)
   }
   await page.getByRole('combobox').first().selectOption('ar')
   await usual.click()
