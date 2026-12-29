@@ -4,11 +4,23 @@ import { nameFields, type FieldSetup } from './fields'
 /** What the form shows and changes, by the ids of its fields. '' means that nothing is recorded. */
 export type Details = Record<string, string>
 export type Line = { id: string; name: string; birthDate?: string; gender?: string; inactive?: boolean; deceased?: boolean }
-export type Saved = Line & { version: string; [field: string]: string | boolean | undefined }
+export type Saved = Line & { version: string; read: Reading; [field: string]: string | boolean | object | undefined }
+/** All that the server knew when it was asked, also what the form doesn't show. It goes back unchanged. */
+export type Reading = { [field: string]: unknown }
+
+/** What a form knows about one patient. */
+export type Draft = {
+  id: string
+  version?: string // none while registering
+  read?: Reading
+  before: Details // the part of `read` that the form shows
+  typed: Details
+  tried: Details[] // tries to save whose answers never came
+}
 
 const each = (fields: FieldSetup[], f: (field: FieldSetup) => string): Details => Object.fromEntries(fields.map((one) => [one.id, f(one)]))
 
-export const detailsOf = (fields: FieldSetup[], saved: Partial<Saved> = {}) => each(fields, ({ id }) => String(saved[id] ?? ''))
+export const detailsOf = (fields: FieldSetup[], saved: Reading = {}) => each(fields, ({ id }) => String(saved[id] ?? ''))
 export const same = (a: Details, b: Details) => Object.keys(a).every((id) => a[id] === b[id])
 
 // Some letters and symbols are as blank as a space.
@@ -22,10 +34,6 @@ export const tidy = (fields: FieldSetup[], d: Details) =>
     if (kind === 'date') return value.replace(/-(\d)$/, '-0$1').replace(/-+$/, '')
     return kind === 'text' ? value.replace(/\s+/g, ' ') : value
   })
-
-/** Joins what someone typed with what someone else saved since: only the typed fields stay typed. */
-export const merge = (typed: Details, before: Details, now: Details): Details =>
-  Object.fromEntries(Object.keys(typed).map((id) => [id, typed[id] === before[id] ? now[id]! : typed[id]!]))
 
 /** The keys of the texts that explain what must be corrected, by field. An odd value from before may stay. */
 export function mistakesIn(fields: FieldSetup[], d: Details, before: Details, isNew: boolean) {
@@ -69,12 +77,23 @@ export const yesNo = [{ value: 'yes', label: 'patients.yes' }, { value: 'no', la
 
 export const read = (id: string, signal?: AbortSignal) => call<Saved>('GET', `/api/patients/${id}`, undefined, signal)
 
-/** One try to save. `before` is what the form showed at first; the server changes only that. */
-export type Attempt = { version?: string; before: Details; typed: Details } // no version while registering
-
 /** Sends the shown fields. One that is not sent stays as it is; an empty one is removed. */
-export const store = (id: string, { version, before, typed }: Attempt, fields: FieldSetup[]) =>
-  call<Saved>('PUT', `/api/patients/${id}`, { ...each(fields, (f) => typed[f.id]!), ...(version !== undefined && { version, read: before }) })
+const request = ({ version, read, typed, tried }: Draft, fields: FieldSetup[]) => {
+  const shown = (d: Details) => each(fields, (f) => d[f.id]!)
+  return { ...shown(typed), version, read, tried: tried.map(shown) }
+}
+export const store = (draft: Draft, fields: FieldSetup[]) => call<Saved>('PUT', `/api/patients/${draft.id}`, request(draft, fields))
+
+/**
+ * After somebody else changed the patient: how the form goes on. Only the server can tell which
+ * of several phones was corrected and which was there all the time. `gone` are the fields whose
+ * value was removed.
+ */
+export async function compare(draft: Draft, setup: FieldSetup[], fields: FieldSetup[]): Promise<{ draft: Draft; gone: string[] }> {
+  const { version, read, typed, gone } = await call<{ version: string; read: Reading; typed: Reading; gone: string[] }>('POST', `/api/patients/${draft.id}/compare`, request(draft, fields))
+  return { draft: { id: draft.id, version, read, before: detailsOf(setup, read), typed: detailsOf(setup, typed), tried: [] }, gone }
+}
+
 export const duplicates = async (d: Details, signal?: AbortSignal) =>
   (await call<{ patients: Line[] }>('POST', '/api/patients/duplicates', Object.fromEntries(Object.entries(d).filter(([, v]) => v)), signal)).patients
 
