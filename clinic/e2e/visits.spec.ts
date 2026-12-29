@@ -296,7 +296,7 @@ test('a long list of visits is never cut off in silence', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Show more' })).toBeHidden()
 })
 
-test('the engine stops halfway: nothing is lost, doubled or left in the browser', async ({ page }) => {
+test('the engine stops halfway: nothing is lost, doubled or left in the browser @stops-engine', async ({ page }) => {
   test.setTimeout(150_000)
   const { visit } = await begin(page)
   await type(page, 'Temperature', '38.5')

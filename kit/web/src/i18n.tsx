@@ -77,6 +77,7 @@ export function formatDate(date: string, language: string) {
 
 /** Shows a moment, such as when a visit began, in the time zone of this device. */
 export function formatDateTime(moment: string, language: string) {
+  if (!moment.includes('T')) return formatDate(moment, language) // only a day, which is the same in every time zone
   const at = new Date(moment)
   if (Number.isNaN(at.getTime())) return moment
   return new Intl.DateTimeFormat(regional(language), { dateStyle: 'medium', timeStyle: 'short' }).format(at)
