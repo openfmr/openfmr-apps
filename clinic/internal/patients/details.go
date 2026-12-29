@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
@@ -46,8 +46,8 @@ func (f Fields) over(d Details) Details {
 		from  *string
 		clean func(string) string
 	}{
-		{&d.GivenName, f.GivenName, tidy}, {&d.FamilyName, f.FamilyName, tidy}, {&d.BirthDate, f.BirthDate, strings.TrimSpace},
-		{&d.Gender, f.Gender, strings.TrimSpace}, {&d.Phone, f.Phone, tidy}, {&d.Address, f.Address, lines},
+		{&d.GivenName, f.GivenName, words.Tidy}, {&d.FamilyName, f.FamilyName, words.Tidy}, {&d.BirthDate, f.BirthDate, strings.TrimSpace},
+		{&d.Gender, f.Gender, strings.TrimSpace}, {&d.Phone, f.Phone, words.Tidy}, {&d.Address, f.Address, words.Lines},
 	} {
 		if field.from != nil {
 			*field.to = field.clean(*field.from)
@@ -296,38 +296,12 @@ func possibleBirth(date string, now time.Time) bool {
 	return date >= "1850" && date <= now.UTC().AddDate(0, 0, 1).Format(layout)
 }
 
-func tidy(s string) string { return visible(strings.Join(words(s), " ")) }
-
-// lines tidies a longer text, and keeps its lines.
-func lines(s string) string { return visible(strings.TrimSpace(plain(s))) }
-
-// visible returns "" for a text that nobody could see. Some characters that count as
-// letters or symbols are blank as well.
-func visible(s string) string {
-	for _, r := range s {
-		if unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) && !strings.ContainsRune("\u115f\u1160\u2800\u3164\uffa0", r) {
-			return s
-		}
-	}
-	return ""
-}
-
-// plain removes control characters, which a record can't hold, but keeps the lines.
-func plain(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
-			return -1
-		}
-		return r
-	}, s)
-}
-
 // nameParts returns the two halves of a name. One that was only written down as a whole
 // counts as the given name, because nobody but its owner knows where to cut it.
 func nameParts(n map[string]any) (given, family string) {
-	given, family = tidy(strings.Join(texts(n, "given"), " ")), tidy(text(n, "family"))
+	given, family = words.Tidy(strings.Join(texts(n, "given"), " ")), words.Tidy(text(n, "family"))
 	if given == "" && family == "" {
-		given = tidy(text(n, "text"))
+		given = words.Tidy(text(n, "text"))
 	}
 	return given, family
 }
@@ -340,7 +314,7 @@ func changeName(n map[string]any, given, family string) {
 		n["text"] = given // still nobody knows where to cut it
 		return
 	}
-	whole := rewritten(tidy(text(n, "text")), oldGiven, oldFamily, given, family)
+	whole := rewritten(words.Tidy(text(n, "text")), oldGiven, oldFamily, given, family)
 	drop(n, "text") // if it can't be corrected, it would go on showing the old name
 	put(n, "text", whole)
 	if oldFamily != family {
@@ -401,7 +375,7 @@ func phones(record fhir.Record) []map[string]any {
 	return found
 }
 
-func phoneNumber(t map[string]any) string { return tidy(text(t, "value")) }
+func phoneNumber(t map[string]any) string { return words.Tidy(text(t, "value")) }
 
 func addresses(record fhir.Record) []map[string]any {
 	var found []map[string]any
@@ -413,7 +387,7 @@ func addresses(record fhir.Record) []map[string]any {
 	return found
 }
 
-func addressText(a map[string]any) string { return lines(addressInWords(a)) }
+func addressText(a map[string]any) string { return words.Lines(addressInWords(a)) }
 
 // names returns the names in use, the one to show first. If all are old, it returns those.
 func names(record fhir.Record) []map[string]any {

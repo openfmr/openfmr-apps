@@ -4,8 +4,7 @@ import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
 import { roleOf, type Role } from './roles'
-import { maySetUp, patientFields, patientForm, Setups, setupScreen, useSetup } from './setup'
-import type { PatientFormSetup } from './setup/setups'
+import { maySetUp, Setups, setupScreen } from './setup'
 import { hasUnsavedVisits, visitScreen } from './visits'
 
 type Session = { loggedIn: boolean; login: string; userName?: string; rights?: string; role?: string }
@@ -85,8 +84,7 @@ function Screen({ role }: { role: Role }) {
 }
 
 function Area({ path }: { path: string; role: Role }) {
-  const { setup, unreachable } = useSetup<PatientFormSetup>(patientForm)
-  return patientScreen(path, unreachable ? undefined : patientFields(setup), unreachable) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
+  return patientScreen(path) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
 }
 
 function NotFound() {

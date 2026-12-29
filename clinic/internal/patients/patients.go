@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
@@ -29,7 +29,7 @@ func Register(app *server.App, engine *fhir.Client) {
 		if err := server.Read(r, &question); err != nil {
 			return nil, err
 		}
-		if utf8.RuneCountInString(question.Text) > 200 || len(words(question.Text)) > mostWords {
+		if utf8.RuneCountInString(question.Text) > 200 || len(words.Split(question.Text)) > mostWords {
 			return nil, &server.Problem{Status: http.StatusBadRequest, Code: "bad_request"}
 		}
 		page, err := engine.Search(r.Context(), s.Token, "Patient", conditions(question.Text), question.Cursor)
@@ -97,14 +97,9 @@ var literally = strings.NewReplacer(`\`, `\\`, `,`, `\,`, `|`, `\|`, `$`, `\$`)
 // The engine takes about 30 conditions. No name has as many words as this.
 const mostWords = 20
 
-// words cuts at control characters too. They are in no name, and the engine refuses them.
-func words(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
-}
-
 func conditions(text string) url.Values {
 	c := url.Values{"_count": {"20"}, "_sort": {"-_lastUpdated"}}
-	for _, word := range words(text) {
+	for _, word := range words.Split(text) {
 		c.Add("name", literally.Replace(word))
 	}
 	return c
