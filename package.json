@@ -1,0 +1,18 @@
+{
+  "name": "openfmr-apps",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "build": "pnpm --filter ./clinic/web build",
+    "size": "node scripts/size.mjs",
+    "e2e": "playwright test -c clinic/e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.0.0",
+    "typescript": "7.1.2"
+  }
+}

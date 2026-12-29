@@ -1,0 +1,63 @@
+// Command clinic serves the OpenFMR Clinic app.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
+	"github.com/openfmr/openfmr-apps/clinic/web"
+	"github.com/openfmr/openfmr-apps/kit/fhir"
+	"github.com/openfmr/openfmr-apps/kit/server"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "clinic:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context) error {
+	public, err := url.Parse(setting("CLINIC_PUBLIC_URL", "http://127.0.0.1:8091"))
+	if err != nil {
+		return errors.New("CLINIC_PUBLIC_URL is not a web address")
+	}
+	engine, err := fhir.New(setting("CLINIC_FHIR_URL", "http://127.0.0.1:8090/demo/fhir"))
+	if err != nil {
+		return err
+	}
+	login, err := server.NewPractice(public, setting("CLINIC_PRACTICE_TOKEN_URL", "http://127.0.0.1:8090/dev/token"))
+	if err != nil {
+		return err
+	}
+	app, err := server.New(server.Config{
+		Public:   public,
+		Screens:  web.Screens(),
+		Login:    login,
+		Sessions: server.NewMemory(time.Hour),
+		Log:      slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+	})
+	if err != nil {
+		return err
+	}
+	patients.Register(app, engine)
+	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
+	return server.Run(ctx, setting("CLINIC_LISTEN", "127.0.0.1:8091"), app)
+}
+
+func setting(name, otherwise string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return otherwise
+}

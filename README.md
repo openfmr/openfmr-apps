@@ -1,0 +1,41 @@
+# OpenFMR applications
+
+Ready-to-use, open-source apps for clinics, on top of the [OpenFMR engine](https://github.com/openfmr/openfmr).
+
+> **Early development. Use made-up people only, never real patients.** Neither these apps nor the engine are ready for them.
+
+![The patient list, with names in four scripts](docs/clinic.png)
+
+## Try it
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/), [Go](https://go.dev/dl/) 1.26 or newer, [Node.js](https://nodejs.org) 24 or newer and [pnpm](https://pnpm.io/installation). In this folder:
+
+```sh
+scripts/dev.sh
+```
+
+When it says `OpenFMR Clinic is at http://127.0.0.1:8091`, open that address and choose **Start practising**. The first start also downloads and builds the engine, which takes a few minutes.
+
+Ctrl+C stops the app. `docker compose down` stops the engine and keeps its data; `docker compose down -v` deletes the data too.
+
+## What works today
+
+- **Clinic app:** a practice login, and finding patients by name in any script. In English and Arabic; the Arabic has not been checked by a native speaker yet.
+
+Registering patients and recording visits come next. Everything else, such as real login, schedules, the patient portal, admin console, automation and device connections, is only [planned](docs/plan.md).
+
+## How it is made
+
+| Folder | |
+|---|---|
+| `clinic` | The clinic app: a small Go server, and React screens in `clinic/web` |
+| `kit` | What every app shares: the engine client, login sessions, translations, buttons and fields |
+| `docs` | [Plan](docs/plan.md), [sprint board](docs/tasks/README.md), [what we need from the engine](docs/engine-requests.md) |
+
+The browser talks only to the app's server. That server holds the access token and calls the engine over HTTP. You can build your own app on the same engine in any language.
+
+Want to change something? Read [AGENTS.md](AGENTS.md).
+
+## License
+
+[Apache 2.0](LICENSE)

@@ -1,0 +1,53 @@
+# Working on this repo
+
+OpenFMR applications are ready-to-use apps on top of the [OpenFMR engine](https://github.com/openfmr/openfmr), for receptionists, nurses, doctors and patients who need no technical knowledge.
+
+## Rules
+
+1. **The engine only over HTTP**, and only through `kit/fhir`. Never its database, Go code or commands.
+2. **Never change the engine's repo.** Write what it lacks in [docs/engine-requests.md](docs/engine-requests.md).
+3. **No country in the code:** no national ID formats, currency, language or calendar.
+4. **Made-up data only**, and say so in every app.
+5. **Tokens stay on the server.** No patient data or tokens in logs, web addresses, browser storage or error messages. Search with POST.
+6. **Change a record only with the version that was read,** and keep the parts you don't know. `kit/fhir` does both.
+7. **All text goes through `t()`**, in plain words, in every language of the app. Style with `inline` and `block`, never `left` and `right`.
+8. **Apps use the kit, never each other.** A new dependency needs a reason in the commit.
+9. **Ask the maintainer** before you create a repo on GitHub, push, publish or deploy.
+
+## Commands
+
+| | |
+|---|---|
+| `scripts/dev.sh` | Start the engine and the clinic app at http://127.0.0.1:8091 |
+| `scripts/test.sh` | Every check, with a fresh engine and a real Chrome |
+| `go test ./...` | Only the Go tests. Run `pnpm build` once before |
+| `pnpm --filter ./clinic/web dev` | Screens that reload as you type, at http://127.0.0.1:5173, next to a running `scripts/dev.sh` |
+
+Ports: 8090 engine and 8091 clinic for development; 8092 and 8093 for tests. 8080 and 18080 belong to the engine's own developers, and so do the Docker projects `openfmr` and `openfmr-bench`.
+
+## Who owns which files
+
+| Area | Files |
+|---|---|
+| Kit | `kit` |
+| Clinic: patients | `clinic/internal/patients`, `clinic/web/src/patients`, `clinic/e2e/patients*` |
+| Clinic: visits | `clinic/internal/visits`, `clinic/web/src/visits`, `clinic/e2e/visits*` |
+| Website | `website` |
+
+**Shared files belong to the integrator:** `kit`, `clinic/api`, `clinic/main.go`, `clinic/web/src/App.tsx` and `text.ts`, `scripts`, `docs/plan.md`, and the package files. Other sessions name the change they need in their task file.
+
+## Working at the same time
+
+1. Take a task from [docs/tasks](docs/tasks/README.md) whose dependencies are done.
+2. Claim it: `git worktree add -b task/S1-A ../openfmr-apps-S1-A`. **If the branch exists, someone has it.**
+3. Build against `clinic/api/openapi.json`. If it is wrong, ask the integrator; don't differ from it.
+4. Only one session at a time can run `scripts/test.sh`, because it uses fixed ports. Run `go test` and `pnpm build` as often as you like.
+5. Before you stop, fill in **Handoff** in the task file and commit. The next session must be able to go on from that file alone.
+6. The integrator reviews and merges, one branch at a time, and runs `scripts/test.sh` after each.
+
+## Before you call a task done
+
+- [ ] `scripts/test.sh` passes, with browser tests for the new journey and for someone without permission.
+- [ ] You looked at it in a browser: phone, desktop, right-to-left, keyboard only.
+- [ ] The contract, guides and README say only what works, and you ran their commands.
+- [ ] Someone who did not write it has reviewed it.

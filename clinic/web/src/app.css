@@ -1,0 +1,11 @@
+.skip { position: absolute; inset-inline-start: 12px; inset-block-start: -80px; z-index: 1; padding: 12px 18px; background: #fff; }
+.skip:focus { inset-block-start: 8px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px; border-block-end: 1px solid var(--thin); }
+.home { display: inline-flex; align-items: center; min-height: 44px; margin-inline-end: auto; color: var(--deep); font-size: 1.25rem; font-weight: 700; text-decoration: none; }
+main { display: grid; align-content: start; gap: 20px; max-width: 760px; margin-inline: auto; padding: 28px 20px 64px; }
+main:focus { outline: none; }
+.empty { font-size: 1.25rem; font-weight: 600; }
+.people { list-style: none; border-block-start: 1px solid var(--thin); }
+.people li { display: grid; gap: 2px; min-height: 64px; align-content: center; padding-block: 10px; border-block-end: 1px solid var(--thin); }
+.people .name { font-size: 1.125rem; font-weight: 600; }
+.people .about { color: var(--soft); }

@@ -1,0 +1,9 @@
+node_modules/
+/clinic/web/dist/*
+!/clinic/web/dist/.gitkeep
+/bin/
+test-results/
+.DS_Store
+.env
+*.test
+*.out
