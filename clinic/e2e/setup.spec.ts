@@ -178,7 +178,7 @@ test('after a colleague switched something on, theirs is what is in use, not my 
   await button(other, 'Use theirs and drop mine').click()
   await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeChecked()
   // Mine is dropped for good, also the draft of it that the server had.
-  await expect(other.getByText('In use', { exact: true }).first()).toBeVisible()
+  await expect(other.getByText('The draft is gone.')).toBeVisible()
   await other.reload()
   await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeChecked()
   await expect(other.getByRole('checkbox', { name: 'Require Address' })).not.toBeChecked()
