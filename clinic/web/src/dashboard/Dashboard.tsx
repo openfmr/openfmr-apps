@@ -1,13 +1,13 @@
-import { Boundary, Button, Link, Page, Panel, recall, remember, useText } from '@openfmr/kit'
-import { lazy, Suspense, useState } from 'react'
+import { Boundary, Button, later, Link, Page, Panel, recall, remember, useText } from '@openfmr/kit'
+import { useState } from 'react'
 import { PatientList } from '../patients/Patients'
 import type { Role } from '../roles'
 import { useSetup } from '../setup'
-import { arranged, blocksOf, written, type Block, type DashboardSetup } from './blocks'
+import { arranged, blocksOf, written, type Block, type DashboardSetup, type Placed } from './blocks'
 import './dashboard.css'
 
-const DataBlock = lazy(() => import('./DataBlock'))
-const Arrange = lazy(() => import('./Arrange'))
+const DataBlock = later<{ id: string; rights?: string }>(() => import('./DataBlock'))
+const Arrange = later<{ blocks: Placed[]; onChange: (blocks: Placed[]) => void }>(() => import('./Arrange'))
 
 /** What someone sees first: the blocks that the clinic chose for their role, in their own order. */
 export function Dashboard({ role, rights }: { role: Role; rights?: string }) {
@@ -35,7 +35,7 @@ export function Dashboard({ role, rights }: { role: Role; rights?: string }) {
         {arranging && (
           <Panel title={t('dashboard.arrange')} actions={<Button kind="other" onClick={() => keep('')}>{t('mode.clinic')}</Button>}>
             <p className="hint">{t('settings.onlyYou')}</p>
-            <Suspense fallback={<p role="status">{t('loading')}</p>}><Arrange blocks={blocks} onChange={(next) => keep(written(next))} /></Suspense>
+            <Arrange blocks={blocks} onChange={(next) => keep(written(next))} />
           </Panel>
         )}
         <Blocks blocks={blocks.filter((b) => !b.hidden)} notice={setup?.notice} rights={rights} />
@@ -50,7 +50,7 @@ export function Blocks({ blocks, notice, rights }: { blocks: Block[]; notice?: s
   const find = blocks.findIndex((b) => b.id === 'find')
   const show = ({ id }: Block) => id === 'notice'
     ? notice?.trim() && <Panel key={id} title={t('dashboard.block.notice')}><p className="dashboard-notice" dir="auto">{notice}</p></Panel>
-    : <Boundary key={id}><Suspense fallback={<Panel title={t(`dashboard.block.${id}`)}><p role="status">{t('loading')}</p></Panel>}><DataBlock id={id} rights={rights} /></Suspense></Boundary>
+    : <Boundary key={id}><DataBlock id={id} rights={rights} /></Boundary>
   const after = blocks.slice(find + 1)
   return (
     <>

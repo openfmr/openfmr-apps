@@ -1,4 +1,4 @@
-import { Button, call, Field, Link, Page, ProblemNotice, useText } from '@openfmr/kit'
+import { Button, call, Field, ProblemNotice, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 import type { Line } from './details'
 import { refocus } from './focus'
@@ -6,7 +6,8 @@ import { People } from './People'
 
 type Found = { patients: Line[]; cursor?: string }
 
-export function Patients() {
+/** Finds patients. It has no title of its own: it is a block of the start page. */
+export function PatientList() {
   const { t } = useText()
   const [text, setText] = useState('')
   const [found, setFound] = useState<Found & { text: string }>()
@@ -65,7 +66,7 @@ export function Patients() {
   const old = found?.text !== text
   const count = found?.patients.length ?? 0
   return (
-    <Page title={t('patients.title')} tab={t('patients.title')} actions={<Link className="button main" href="/patients/new">{t('patients.new')}</Link>}>
+    <>
       <Field label={t('patients.find')} hint={t('patients.hint')} type="search" autoComplete="off" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
       <div ref={place} role="status">
         {old && !error && <p>{t('patients.searching')}</p>}
@@ -77,6 +78,6 @@ export function Patients() {
       {count > 0 && !(old && error) && <People people={found!.patients} label={t('patients.list')} old={old} />}
       {error && <ProblemNotice error={error.cause} retry={error.retry} />}
       {found?.cursor && !old && !error && <p className="more"><Button kind="other" busy={adding} onClick={more}>{t('patients.more')}</Button></p>}
-    </Page>
+    </>
   )
 }

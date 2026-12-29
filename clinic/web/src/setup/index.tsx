@@ -1,15 +1,15 @@
-import { Link, Page, useText } from '@openfmr/kit'
-import { lazy, Suspense } from 'react'
+import { later, Link, Page, useText } from '@openfmr/kit'
 import { useSetups } from './InUse'
 import { kinds } from './kinds'
+import type { Kind } from './setups'
 
 // Only administrators need these, so nobody else waits for them.
-const EditSetup = lazy(() => import('./EditSetup'))
+const EditSetup = later<{ kind: Kind<any> }>(() => import('./EditSetup'))
 
 export function setupScreen(path: string) {
   if (path === '/setup') return <Overview />
   const kind = kinds.find((k) => path === `/setup/${k.name}`)
-  return kind ? <Suspense fallback={null}><EditSetup kind={kind} /></Suspense> : null
+  return kind ? <EditSetup kind={kind} /> : null
 }
 
 function Overview() {

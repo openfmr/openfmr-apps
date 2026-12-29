@@ -12,9 +12,9 @@
 
 ## Decided by the integrator
 
-- Adding a kind of setup: a file in `clinic/internal/setup` that adds itself to `kinds` in `init`, a `Kind` in the list of `clinic/web/src/setup/kinds.ts` with a lazy `Editor`, its name as `setup.name.<name>`, and its schema in `clinic/api/openapi.json`. `useSetup(kind)` gives a screen the setup in use. `EditSetup` does drafts, switching on, conflicts and earlier versions for every kind.
+- Adding a kind of setup: a file in `clinic/internal/setup` that adds itself to `kinds` in `init`, a `Kind` in the list of `clinic/web/src/setup/kinds.ts` with an `Editor` that loads with `later()` of the kit, its name as `setup.name.<name>`, and its schema in `clinic/api/openapi.json`. `useSetup(kind)` gives a screen the setup in use. `EditSetup` does drafts, switching on, conflicts and earlier versions for every kind.
 - The check in Go returns what it understood, and only that is kept. Limit every length and every number of things. Refuse what could stop the clinic, and test each refusal.
-- What everybody loads first has 100 KB, and 92 are used. Keep yours to about 2 KB, and load the rest lazily.
+- What everybody loads first has 100 KB, and 92 are used. Keep yours to about 2 KB, and load the rest with `later()`.
 - Browser tests that change a setup go in `clinic/e2e/setup-<lane>.spec.ts`. These run alone, after the others, and each puts the usual setup back.
 - Shared files that you may touch, with as few lines as you can: `kinds.ts`, `App.tsx`, `text.ts`, `main.go`, `openapi.json`, `kit.css`. Everything else that belongs to another lane, ask for in your handoff.
 - **Owns:** `clinic/internal/forms`, `clinic/web/src/forms`, `clinic/web/src/patients`, `clinic/internal/patients`, `clinic/internal/setup/patientform.go` and `visitform.go`, `clinic/web/src/setup/patientForm.ts` and `PatientFormSetup.tsx`, `clinic/e2e/setup-forms.spec.ts`, and in `clinic/e2e/setup.spec.ts` what its changes need.

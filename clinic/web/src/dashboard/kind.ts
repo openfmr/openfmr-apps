@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { later } from '@openfmr/kit'
 import type { Kind } from '../setup/setups'
 import { usualDashboard, type DashboardSetup } from './blocks'
 
@@ -13,7 +13,7 @@ export const dashboard: Kind<DashboardSetup> = {
     { label: 'dashboard.start.usual', setup: usualDashboard },
     { label: 'dashboard.start.short', setup: { roles: { staff: short, nurse: short, doctor: short, administrator: short } } },
   ],
-  Editor: lazy(() => import('./DashboardSetup')),
+  Editor: later(() => import('./DashboardSetup')),
   summary: (setup, t) => (Object.keys(usualDashboard.roles) as (keyof typeof usualDashboard.roles)[])
     .map((role) => `${t(`role.${role}`)}: ${(setup.roles[role] ?? usualDashboard.roles[role]).length}`).join(', '),
 }
