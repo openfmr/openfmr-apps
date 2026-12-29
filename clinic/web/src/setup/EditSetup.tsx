@@ -173,16 +173,16 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
             </Panel>
             {older && older.versions.length > 0 && (
               <Panel title={t('setup.versions')}>
-                <table className="table field-table">
-                  <thead><tr><th scope="col">{t('setup.since')}</th><th scope="col">{t('setup.content')}</th><th scope="col"><span className="hidden">{t('setup.open')}</span></th></tr></thead>
-                  <tbody>
+                <table role="table" className="table field-table">
+                  <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{t('setup.since')}</th><th role="columnheader" scope="col">{t('setup.content')}</th><th role="columnheader" scope="col"><span className="hidden">{t('setup.open')}</span></th></tr></thead>
+                  <tbody role="rowgroup">
                     {older.versions.map((v) => {
                       const when = v.saved ? formatDateTime(v.saved, language) : ''
                       return (
-                        <tr key={v.version}>
-                          <th scope="row">{when}</th>
-                          <td>{v.setup ? kind.summary(v.setup, t) : t('setup.unreadable')}</td>
-                          <td>{v.version === both.current.version ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} busy={busy} onClick={() => openOlder(v.version!)}>{t('setup.open')}</Button>}</td>
+                        <tr key={v.version} role="row">
+                          <th role="rowheader" scope="row">{when}</th>
+                          <td role="cell">{v.setup ? kind.summary(v.setup, t) : t('setup.unreadable')}</td>
+                          <td role="cell">{v.version === both.current.version ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} busy={busy} onClick={() => openOlder(v.version!)}>{t('setup.open')}</Button>}</td>
                         </tr>
                       )
                     })}

@@ -12,12 +12,13 @@ import { useWords } from './text'
 type Where = { recorded?: string; visit?: string }
 type Value = Part & Where
 type Answer = {
-  vitals: { last: Value; before?: Value }[]
+  vitals: { last: Value; before?: Value; undated?: boolean }[]
   diagnoses: (Where & { text: string; times: number; over?: boolean; unsure?: boolean })[]
   moreDiagnoses?: boolean
   notes: (Where & { text: string; cut?: boolean; step?: Names })[]
   moreNotes?: boolean
   refused?: string[]
+  unread?: string[]
 }
 
 /** The parts, in their order. Each shows only what is recorded, and says so if there is nothing. */
@@ -49,7 +50,8 @@ export default function Summary({ patientId }: { patientId: string }) {
           {parts.map(({ id, Show }) => (
             <div key={id}>
               <h3>{w(id)}</h3>
-              {answer.refused?.includes(id) ? <p>{w('refused')}</p> : answer[id].length === 0 ? <p>{w('nothing')}</p> : <Show of={answer} />}
+              {answer.refused?.includes(id) ? <p>{w('refused')}</p> : answer[id].length > 0 ? <Show of={answer} /> : !answer.unread?.includes(id) && <p>{w('nothing')}</p>}
+              {answer.unread?.includes(id) && <p>{w('unread')}</p>}
             </div>
           ))}
         </div>
@@ -77,11 +79,15 @@ function Vitals({ of: { vitals } }: { of: Answer }) {
   const setup = { steps: [], vitals: order }
   const value = (v: Value) => <><div><Amount setup={setup} of={v} /></div><div className="hint"><When of={v} /></div></>
   return (
-    <table className="table field-table summary-values" aria-label={w('vitals')}>
-      <thead><tr><th scope="col">{w('measured')}</th><th scope="col">{w('last')}</th><th scope="col">{w('before')}</th></tr></thead>
-      <tbody>
-        {[...vitals].sort((a, b) => place(a.last) - place(b.last)).map(({ last, before }) => (
-          <tr key={last.vital}><th scope="row">{t(vitalIn(order, last.vital!).label)}</th><td data-heading={w('last')}>{value(last)}</td><td data-heading={before && w('before')}>{before && value(before)}</td></tr>
+    <table role="table" className="table field-table summary-values" aria-label={w('vitals')}>
+      <thead role="rowgroup"><tr role="row">{(['measured', 'last', 'before'] as const).map((h) => <th key={h} role="columnheader" scope="col">{w(h)}</th>)}</tr></thead>
+      <tbody role="rowgroup">
+        {[...vitals].sort((a, b) => place(a.last) - place(b.last)).map(({ last, before, undated }) => (
+          <tr key={last.vital} role="row">
+            <th role="rowheader" scope="row">{t(vitalIn(order, last.vital!).label)}</th>
+            <td role="cell" data-heading={w('last')}>{value(last)}{undated && <div className="hint">{w('undated')}</div>}</td>
+            <td role="cell" data-heading={before && w('before')}>{before && value(before)}</td>
+          </tr>
         ))}
       </tbody>
     </table>
@@ -117,7 +123,7 @@ function Notes({ of: { notes, moreNotes } }: { of: Answer }) {
         <div key={i}>
           <p className="hint">{n.step && <><bdi>{wordsIn(n.step, language)}</bdi> · </>}<When of={n} /></p>
           <p className="summary-text" dir="auto">{n.text}{n.cut && '…'}</p>
-          {n.cut && <p className="hint">{w('cut')} {n.visit && <Link href={`/visits/${n.visit}`}>{w('whole')}</Link>}</p>}
+          {n.cut && <p className="hint">{w('cut')} <Link href={`/visits/${n.visit}`}>{w('whole')}</Link></p>}
         </div>
       ))}
       {moreNotes && <p>{w('moreNotes')}</p>}

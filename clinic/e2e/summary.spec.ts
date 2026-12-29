@@ -92,6 +92,40 @@ test('records of other programs: what counts shows as it was recorded, and mista
   await expect(page).toHaveURL(`/visits/${good}`)
 })
 
+test('records of other programs in other valid forms are neither missed nor ranked wrongly', async ({ page }) => {
+  const [patient, other] = await save([{ name: [{ text: 'Summary Forms' }] }, { name: [{ text: 'Summary Stranger' }] }])
+  const [mistake] = await record(patient!, [visit('2026-02-02T08:00:00Z', 'entered-in-error')])
+  const [strange] = await record(other!, [visit('2026-02-02T08:00:00Z')])
+  const undated = { effectiveDateTime: undefined }
+  const long = `${engine}/demo/fhir`
+  await record(patient!, [
+    // More than a page of the engine, all older than the one that it can't sort.
+    ...Array.from({ length: 21 }, (_, i) => measured('8310-5', 36, 'Cel', `2020-01-${String(i + 1).padStart(2, '0')}`)),
+    measured('8310-5', 40.1, 'Cel', '', undefined, { ...undated, issued: '2026-01-01T08:00:00Z' }),
+    measured('8310-5', 41.5, 'Cel', '2026-02-02', undefined, { encounter: { reference: `${long}/Encounter/${mistake}` } }),
+    measured('8867-4', 71, '/min', '2026-01-02', undefined, { subject: { reference: `${long}/Patient/${patient}` } }),
+    measured('8867-4', 99, '/min', '', undefined, undated),
+    measured('29463-7', 70, 'kg', '2026-01-01', strange),
+    { resourceType: 'Condition', code: { text: 'Asthma' }, recordedDate: '2025-01-01', clinicalStatus: state('condition-clinical', 'active') },
+    { resourceType: 'Condition', code: { text: 'Asthma' }, recordedDate: '2026-01-01', clinicalStatus: state('condition-clinical', 'resolved') },
+    { resourceType: 'Condition', code: { coding: [{ system: 'http://snomed.info/sct', code: '195967001' }] } },
+    { resourceType: 'ClinicalImpression', status: 'completed', summary: `${'A long note. '.repeat(60)}The end.`, date: '2026-02-01' },
+  ])
+  await login(page)
+  await page.goto(`/patients/${patient}`)
+  const vitals = table(page, 'Last vital signs')
+  await expect(vitals.getByRole('row', { name: /Temperature/ })).toHaveText(/40\.1 °C.*36 °C/)
+  await expect(vitals.getByRole('row', { name: /Pulse/ })).toContainText('71 per minute')
+  await expect(vitals.getByRole('row', { name: /Pulse/ })).toContainText('There are more values, without a date.')
+  await expect(vitals.getByRole('row', { name: /Pulse/ })).not.toContainText('99')
+  await expect(vitals.getByRole('row', { name: /Weight/ })).toContainText('70 kg')
+  await expect(vitals.getByRole('link')).toHaveCount(0) // the visit of somebody else is none of this patient's
+  await expect(table(page, 'Diagnoses').locator('tbody tr')).toHaveText([/Asthma.*In the past/])
+  await expect(summary(page)).toContainText('Something else is recorded here that this app can’t show.')
+  await expect(summary(page)).toContainText('The end.')
+  await expect(summary(page)).not.toContainText('This is only the beginning.')
+})
+
 test('someone who may not see a part is told so, and a part never looks empty when it failed', async ({ page }) => {
   const [patient] = await save([{ name: [{ text: 'Summary Refused' }] }])
   await login(page, 'reader') // may look, not save
