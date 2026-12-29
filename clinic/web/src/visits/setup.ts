@@ -1,7 +1,7 @@
 // What the visit screen asks for, and in which order. A clinic can replace this without
 // touching the screens. It may hide, reorder and require things, and choose what counts as
 // unusual. What is impossible is decided by the server, whatever is written here.
-import table from '../../../internal/visits/vitals.json'
+import table from '../../../internal/visits/vitals.json' with { type: 'json' }
 
 export type Limits = { min: number; max: number }
 export type Unit = {
