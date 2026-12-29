@@ -1,4 +1,4 @@
-import { Button, call, Field, formatDate, ProblemNotice, Title, useText } from '@openfmr/kit'
+import { Button, call, Field, formatDate, Page, ProblemNotice, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 
 type Patient = { id: string; name: string; birthDate?: string; gender?: string }
@@ -48,33 +48,34 @@ export function Patients() {
 
   const empty = found?.patients.length === 0
   return (
-    <>
-      <Title>{t('patients.title')}</Title>
+    <Page title={t('patients.title')}>
       <Field label={t('patients.find')} hint={t('patients.hint')} type="search" autoComplete="off" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
       {error !== undefined && <ProblemNotice error={error} retry={() => setAgain(again + 1)} />}
       {!error && (
         <div role="status">
           {!found && <p>{t('loading')}</p>}
           {empty && (found.text.trim()
-            ? <><p className="empty">{t('patients.noneFound')}</p><p>{t('patients.noneFoundHelp')}</p></>
-            : <p className="empty">{t('patients.none')}</p>)}
+            ? <><p>{t('patients.noneFound')}</p><p>{t('patients.noneFoundHelp')}</p></>
+            : <p>{t('patients.none')}</p>)}
         </div>
       )}
       {!error && found && !empty && (
         <>
-          <ul className="people" aria-label={t('patients.list')}>
-            {found.patients.map((p) => (
-              <li key={p.id}>
-                <span className="name"><bdi>{p.name || t('patients.noName')}</bdi></span>
-                <span className="about">
-                  {[p.birthDate && t('patients.born', { date: formatDate(p.birthDate, language) }), p.gender && t(`gender.${p.gender}`)].filter(Boolean).join(' · ')}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <table className="table" aria-label={t('patients.list')}>
+            <thead><tr><th scope="col">{t('patients.name')}</th><th scope="col">{t('patients.birthDate')}</th><th scope="col">{t('patients.gender')}</th></tr></thead>
+            <tbody>
+              {found.patients.map((p) => (
+                <tr key={p.id}>
+                  <td><bdi>{p.name || t('patients.noName')}</bdi></td>
+                  <td>{p.birthDate && formatDate(p.birthDate, language)}</td>
+                  <td>{p.gender && t(`gender.${p.gender}`)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           {found.cursor && <p><Button kind="other" busy={adding} onClick={more}>{t('patients.more')}</Button></p>}
         </>
       )}
-    </>
+    </Page>
   )
 }

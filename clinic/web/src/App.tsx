@@ -1,6 +1,7 @@
-import { Button, call, LanguageChoice, Link, Problem, ProblemNotice, Title, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
+import { call, Frame, Link, Page, ProblemNotice, useLook, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Login } from './Login'
+import { Settings } from './Settings'
 import { patientScreen } from './patients'
 import { visitScreen } from './visits'
 
@@ -8,6 +9,7 @@ type Session = { loggedIn: boolean; login: string; userName?: string }
 
 export function App() {
   const { t, language } = useText()
+  const { look } = useLook()
   const [session, setSession] = useState<Session>()
   const [error, setError] = useState<unknown>()
   const [ended, setEnded] = useState(false)
@@ -28,7 +30,7 @@ export function App() {
     })
     void load()
   }, [load])
-  useEffect(() => void (document.title = t('app')), [t, language])
+  useEffect(() => void (document.title = look.name || t('app')), [t, language, look.name])
 
   async function logout() {
     try {
@@ -40,26 +42,17 @@ export function App() {
     }
   }
 
+  const loggedIn = session?.loggedIn
+  const places = [
+    { href: '/', label: t('patients.title'), holds: (path: string) => path === '/' || /^\/(patients|visits)\//.test(path) },
+    { href: '/settings', label: t('settings.title') },
+  ]
   return (
-    <>
-      <a className="skip" href="#content">{t('skip')}</a>
-      <p className="practice">{t('practiceOnly')}</p>
-      <header className="top">
-        <Link className="home" href="/">{t('app')}</Link>
-        <LanguageChoice />
-        {session?.loggedIn && <Button kind="other" onClick={logout}>{t('logout')}</Button>}
-      </header>
-      <main id="content" tabIndex={-1}>
-        {error !== undefined && <ProblemNotice error={error} retry={load} />}
-        {session && !session.loggedIn && (
-          <>
-            {ended && <ProblemNotice error={new Problem('login_needed')} />}
-            <Login onDone={() => { setEnded(false); void load() }} />
-          </>
-        )}
-        {session?.loggedIn && <Screen />}
-      </main>
-    </>
+    <Frame places={loggedIn ? places : []} onLogout={loggedIn ? logout : undefined} userName={session?.userName}>
+      {error !== undefined && <div className="content"><ProblemNotice error={error} retry={load} /></div>}
+      {session && !loggedIn && <Login ended={ended} onDone={() => { setEnded(false); void load() }} />}
+      {loggedIn && <Screen />}
+    </Frame>
   )
 }
 
@@ -67,15 +60,10 @@ export function App() {
 // every address start afresh, so that nothing typed for one patient shows up for another.
 function Screen() {
   const path = usePath()
-  return <Fragment key={path}>{patientScreen(path) ?? visitScreen(path) ?? <NotFound />}</Fragment>
+  return <Fragment key={path}>{path === '/settings' ? <Settings /> : patientScreen(path) ?? visitScreen(path) ?? <NotFound />}</Fragment>
 }
 
 function NotFound() {
   const { t } = useText()
-  return (
-    <>
-      <Title>{t('notFound.title')}</Title>
-      <p><Link href="/">{t('notFound.back')}</Link></p>
-    </>
-  )
+  return <Page title={t('notFound.title')}><p><Link href="/">{t('notFound.back')}</Link></p></Page>
 }

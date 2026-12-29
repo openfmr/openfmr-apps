@@ -7,5 +7,11 @@
 | [S1-A](S1-A.md) | Register, find, edit patients; duplicates | S1-0 | In progress |
 | [S1-B](S1-B.md) | Visit, vital signs, note, diagnosis | S1-0 | In progress |
 | [S1-C](S1-C.md) | openfmr.com, first version | – | In progress |
+| [S1-D](S1-D.md) | Application look and themes | S1-0 | Merged; needs review |
+| [S2-0](S2-0.md) | Where a clinic's setup is kept | S1-A, S1-B | Waiting |
+| [S2-D](S2-D.md) | Setup of form fields | S2-0 | Waiting |
+| [S2-E](S2-E.md) | Dashboard | S2-0 | Waiting |
+| [S2-F](S2-F.md) | Setup of workflow | S2-0 | Waiting |
+| [S2-G](S2-G.md) | Theme editor | S1-D, S2-0 | Waiting |
 
 "Free" means that nobody has the branch `task/<name>`. Check with `git branch --list 'task/*'`. The integrator changes this table when merging, and writes the next sprint's tasks before the current one ends. Later sprints are in [the plan](../plan.md).

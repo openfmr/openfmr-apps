@@ -33,7 +33,7 @@ test('find patients by name in several scripts, page by page', async ({ page }) 
   const addresses: string[] = []
   page.on('request', (r) => addresses.push(decodeURIComponent(r.url())))
   await login(page)
-  const people = page.getByRole('list', { name: 'Patients found' }).getByRole('listitem')
+  const people = page.getByRole('table', { name: 'Patients found' }).locator('tbody tr')
   await expect(people).toHaveCount(20)
   await page.getByRole('button', { name: 'Show more' }).click()
   await expect(people).toHaveCount(26)
@@ -42,9 +42,9 @@ test('find patients by name in several scripts, page by page', async ({ page }) 
   const search = page.getByLabel('Find a patient')
   await search.fill('आशा राई')
   await expect(people).toHaveCount(1)
-  await expect(people).toContainText('Born April 1990 · Female')
+  await expect(people).toHaveText(/April 1990\s*Female/)
   await search.fill('王')
-  await expect(people).toHaveText(['王秀英'])
+  await expect(people).toContainText(['王秀英'])
   await search.fill('nobody, example')
   await expect(page.getByText('Nobody found with this name')).toBeVisible()
   expect(addresses.join()).not.toMatch(/आशा|王|nobody/)
@@ -57,7 +57,7 @@ test('works in a right-to-left language on a phone, and remembers it', async ({ 
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'المرضى' })).toBeVisible()
-  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(page.locator('tbody tr').first()).toBeVisible()
   // A name in another script starts at the same edge as the rest of the page.
   const name = (await page.getByText('Number22').boundingBox())!
   expect(name.x + name.width).toBeGreaterThan(290)
@@ -68,14 +68,14 @@ test('works in a right-to-left language on a phone, and remembers it', async ({ 
 test('someone without permission is told so, and sees no patients', async ({ page }) => {
   await login(page, 'nobody')
   await expect(page.getByRole('alert')).toContainText('You are not allowed to do this')
-  await expect(page.getByRole('listitem')).toHaveCount(0)
+  await expect(page.locator('tbody tr')).toHaveCount(0)
   await login(page, 'reader')
-  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(page.locator('tbody tr').first()).toBeVisible()
 })
 
 test('every address shows its own screen', async ({ page }) => {
   await login(page)
-  for (const [path, heading] of [['/patients/new', 'New patient'], ['/patients/p1', 'Patient'], ['/patients/p1/edit', 'Change details'], ['/visits/v1', 'Visit'], ['/patients/a%20b', 'This page does not exist'], ['/other', 'This page does not exist']]) {
+  for (const [path, heading] of [['/patients/new', 'New patient'], ['/patients/p1', 'Patient'], ['/patients/p1/edit', 'Change details'], ['/visits/v1', 'Visit'], ['/patients/a%20b', 'This page does not exist'], ['/settings', 'Settings'], ['/other', 'This page does not exist']]) {
     await page.goto(path!)
     await expect(page.getByRole('heading', { name: heading, level: 1, exact: true })).toBeFocused()
     await accessible(page)
@@ -84,10 +84,25 @@ test('every address shows its own screen', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Patients' })).toBeFocused()
 })
 
+test('a person can choose dark colours and spacing, in every language', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const before = await paper()
+  await page.getByRole('radio', { name: 'Dark' }).check()
+  await page.getByRole('radio', { name: 'Compact' }).check()
+  expect(await paper()).not.toBe(before)
+  await accessible(page)
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
+  await page.getByRole('radio', { name: 'As the clinic has it' }).first().check()
+  expect(await paper()).toBe(before)
+})
+
 test('log out', async ({ page }) => {
   await login(page)
   await page.getByRole('button', { name: 'Log out' }).click()
-  await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
   expect((await page.request.post('/api/patients/search', { data: {} })).status()).toBe(401)
 })
 
@@ -108,5 +123,5 @@ test('explains when the engine is down, and works again afterwards', async ({ pa
   await expect(page.getByText('You were logged out')).toBeVisible()
   await page.getByRole('button', { name: 'Start practising' }).click()
   await page.getByLabel('Find a patient').fill('Number7')
-  await expect(page.getByRole('listitem')).toHaveCount(1)
+  await expect(page.locator('tbody tr')).toHaveCount(1)
 })

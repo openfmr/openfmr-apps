@@ -1,0 +1,73 @@
+import type { ReactNode } from 'react'
+import { Button, LanguageChoice, Title } from './ui'
+import { useText } from './i18n'
+import { useLook } from './look'
+import { Link, usePath } from './router'
+
+export type Place = { href: string; label: string; /** Whether an address lies in this place. */ holds?: (path: string) => boolean }
+
+/** The window of an app: a bar with the clinic's name, the navigation, and the current screen. */
+export function Frame({ places, onLogout, userName, children }: { places: Place[]; onLogout?: () => void; userName?: string; children: ReactNode }) {
+  const { t } = useText()
+  const { look } = useLook()
+  const path = usePath()
+  return (
+    <div className="frame" data-navigation={places.length ? look.navigation : 'none'}>
+      <a className="skip" href="#content">{t('skip')}</a>
+      <p className="practice">{t('practiceOnly')}</p>
+      <header className="bar">
+        <Link className="brand" href="/">
+          {look.logo && <img src={`/theme/${look.logo}`} alt="" />}
+          <bdi>{look.name || t('app')}</bdi>
+        </Link>
+        {userName && <bdi className="user">{userName}</bdi>}
+        <LanguageChoice />
+        {onLogout && <Button kind="bar" onClick={onLogout}>{t('logout')}</Button>}
+      </header>
+      {places.length > 0 && (
+        <nav className="places" aria-label={t('navigation')}>
+          <ul>
+            {places.map((p) => (
+              <li key={p.href}><Link href={p.href} aria-current={(p.holds?.(path) ?? path === p.href) ? 'page' : undefined}>{p.label}</Link></li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <main id="content" tabIndex={-1}>{children}</main>
+    </div>
+  )
+}
+
+/** One screen: a toolbar with its title and buttons, then its content. */
+export function Page({ title, actions, back, children }: { title: ReactNode; actions?: ReactNode; back?: { href: string; label: string }; children: ReactNode }) {
+  return (
+    <>
+      <div className="toolbar">
+        <div className="where">
+          {back && <Link href={back.href}>{back.label}</Link>}
+          <Title>{title}</Title>
+        </div>
+        {actions && <div className="actions">{actions}</div>}
+      </div>
+      <div className="content">{children}</div>
+    </>
+  )
+}
+
+/** A section with a line around it. */
+export function Panel({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="panel" aria-label={title}>
+      <div className="panel-head">
+        <h2>{title}</h2>
+        {actions && <div className="actions">{actions}</div>}
+      </div>
+      <div className="panel-body">{children}</div>
+    </section>
+  )
+}
+
+/** A short state, such as "Saved" or "Not finished". The words carry it, never only the colour. */
+export function Status({ kind = 'plain', children }: { kind?: 'ok' | 'warn' | 'bad' | 'plain'; children: ReactNode }) {
+  return <span className={`status ${kind}`}>{children}</span>
+}

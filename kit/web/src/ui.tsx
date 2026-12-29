@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttr
 import { Problem } from './api'
 import { useText } from './i18n'
 
-export function Button({ kind = 'main', busy, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'main' | 'other'; busy?: boolean }) {
+export function Button({ kind = 'main', busy, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'main' | 'other' | 'bar'; busy?: boolean }) {
   return (
     <button type="button" className={`button ${kind}`} aria-disabled={busy || undefined} {...rest} onClick={busy ? (e) => e.preventDefault() : rest.onClick}>
       {children}
