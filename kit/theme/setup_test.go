@@ -66,6 +66,12 @@ func TestNothingElseGetsIn(t *testing.T) {
 		`{"font":"x; } body { display: none"}`:                 "font",
 		`{"font":"a\"; } * { color: red"}`:                     "font",
 		`{"font":"url(https://example.org/f)"}`:                "font",
+		`{"font":"` + strings.Repeat("a, ", 70) + `serif"}`:    "font", // everybody would load it
+		`{"font":"` + strings.Repeat("a", 201) + `"}`:          "font",
+		`{"name":"\u2800\u2800"}`:                              "name", // Braille without dots
+		`{"name":"\u3164"}`:                                    "name", // a letter that nobody sees
+		`{"name":"\ufe0f\u034f"}`:                              "name",
+		`{"name":"-"}`:                                         "name",
 		`{"font":"a/*"}`:                                       "font",
 		`{"light":{"accent":"red; } body { display: none }"}}`: "light.accent",
 		`{"light":{"accent":"#0b5c66 "}}`:                      "light.accent",
@@ -96,6 +102,20 @@ func TestNothingElseGetsIn(t *testing.T) {
 	}
 	if _, wrong := choose(t, `{"name":"می‌خواهم क्‍ष"}`); wrong != nil {
 		t.Error("a name in Persian or Hindi was refused")
+	}
+}
+
+// Nothing is worked out for colours that can't all be meant.
+func TestTooManyColours(t *testing.T) {
+	many := map[string]string{"one too many": "x"}
+	for name := range light {
+		many[name] = "x"
+	}
+	if _, wrong := Default().With(Setup{Light: many}); !slices.Equal(wrong, []string{"light"}) {
+		t.Errorf("got %v", wrong)
+	}
+	if a := Default().Advise(Setup{Dark: many}); !slices.Equal(a.Wrong, []string{"dark"}) || len(a.Unreadable)+len(a.Better) != 0 {
+		t.Errorf("got %+v", a)
 	}
 }
 

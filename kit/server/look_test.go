@@ -123,6 +123,9 @@ func TestOnlySomebodyLoggedInAsksForAdvice(t *testing.T) {
 	if w := check(`{"styles":"x"}`, true); w.Code != 400 {
 		t.Errorf("got %d", w.Code)
 	}
+	if w := check(`{"name":"City","font":"a"`+strings.Repeat(" ", largestSetup)+`}`, true); w.Code != 400 {
+		t.Errorf("a huge one: %d", w.Code)
+	}
 	if strings.Contains(public(a), "ffee00") {
 		t.Error("what was only checked is shown")
 	}

@@ -61,8 +61,36 @@ func (s saved) used() Used { return Used{s.Setup, s.Version, s.Problem} }
 var watchers = map[string][]func(Used){}
 
 // OnUse calls f whenever the setup in use was read with somebody's login, or switched on. It must
-// be quick, and safe for several requests at once. Call OnUse before Register.
+// be quick, safe for several requests at once, and not read a setup itself. Call OnUse before Register.
 func OnUse(name string, f func(Used)) { watchers[name] = append(watchers[name], f) }
+
+// switches counts how often each setup was switched on. A read that began before the last time
+// may be of the old one, so nobody is told about it.
+var switches = struct {
+	sync.Mutex
+	count map[string]int
+}{count: map[string]int{}}
+
+func switchesOf(name string) int {
+	switches.Lock()
+	defer switches.Unlock()
+	return switches.count[name]
+}
+
+func tellRead(name string, began int, now saved) {
+	switches.Lock()
+	defer switches.Unlock()
+	if switches.count[name] == began {
+		tell(name, now)
+	}
+}
+
+func tellSwitched(name string, now saved) {
+	switches.Lock()
+	defer switches.Unlock()
+	switches.count[name]++
+	tell(name, now)
+}
 
 func tell(name string, now saved) {
 	for _, f := range watchers[name] {
@@ -132,13 +160,14 @@ func (s *store) inUse(r *http.Request, who server.Session) (any, error) {
 // current reads the setup in use. This app never deletes or empties it, so if it once was there
 // and is not any more, it is broken, and people must be told.
 func (s *store) current(ctx context.Context, who server.Session, k kind, name string) (saved, error) {
+	began := switchesOf(name)
 	record, err := s.engine.Read(ctx, who.Token, k.recordType, recordID(name, false))
 	switch {
 	case status(err) == http.StatusGone:
-		tell(name, saved{Problem: "broken"})
+		tellRead(name, began, saved{Problem: "broken"})
 		return saved{Problem: "broken"}, nil
 	case status(err) == http.StatusNotFound:
-		tell(name, saved{})
+		tellRead(name, began, saved{})
 		return saved{}, nil
 	case err != nil:
 		return saved{}, err
@@ -147,7 +176,7 @@ func (s *store) current(ctx context.Context, who server.Session, k kind, name st
 	if found.Setup == nil {
 		found.Problem = "broken"
 	}
-	tell(name, found)
+	tellRead(name, began, found)
 	return found, nil
 }
 
@@ -277,7 +306,11 @@ func (s *store) write(ctx context.Context, who server.Session, name string, k ki
 	}
 	// The answer to an earlier try got lost, or a colleague did exactly the same.
 	if record != nil && same(content(record), setup) {
-		return understand(k, record), nil
+		now := understand(k, record)
+		if !draft {
+			tellSwitched(name, now) // the earlier try could not
+		}
+		return now, nil
 	}
 	if fhir.Version(record) != version {
 		return nil, fhir.ErrChanged
@@ -299,7 +332,7 @@ func (s *store) write(ctx context.Context, who server.Session, name string, k ki
 	}
 	now := understand(k, record)
 	if !draft {
-		tell(name, now)
+		tellSwitched(name, now)
 	}
 	return now, nil
 }

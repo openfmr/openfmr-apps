@@ -3,12 +3,17 @@ package setup
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/openfmr/openfmr-apps/kit/fhir"
+	"github.com/openfmr/openfmr-apps/kit/server"
 	"github.com/openfmr/openfmr-apps/kit/theme"
 )
 
@@ -64,5 +69,36 @@ func TestTheThemeFolderCounts(t *testing.T) {
 	}
 	if _, wrong := checkTheme(raw); len(wrong) == 0 {
 		t.Error("a dark violet on black was taken")
+	}
+}
+
+// Everybody loads the setups in use, and an administrator twenty versions at once.
+func TestTheLogoStaysOutOfTheLists(t *testing.T) {
+	theme := kinds["theme"]
+	s := start(t)
+	kinds["theme"] = theme // start took the others away, and puts all back
+	delete(kinds, "patient-form")
+	var picture bytes.Buffer
+	_ = png.Encode(&picture, image.NewPaletted(image.Rect(0, 0, 9, 9), color.Palette{color.White}))
+	logo := base64.StdEncoding.EncodeToString(picture.Bytes())
+	s.put("Basic/clinic-theme", fhir.Record{"resourceType": "Basic", "id": "clinic-theme",
+		"extension": []any{map[string]any{"url": part, "valueString": `{"name":"City","logo":"` + logo + `"}`}}})
+	ask := func(f func(*http.Request, server.Session) (any, error)) string {
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader("{}"))
+		r.SetPathValue("name", "theme")
+		answer, err := f(r, server.Session{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _ := json.Marshal(answer)
+		return string(text)
+	}
+	for name, f := range map[string]func(*http.Request, server.Session) (any, error){"in use": s.store.inUse, "versions": s.store.versions} {
+		if got := ask(f); strings.Contains(got, logo) || !strings.Contains(got, `"name":"City","logo":""`) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if got := ask(s.store.one); !strings.Contains(got, logo) {
+		t.Errorf("the editor has no logo: %s", got)
 	}
 }

@@ -145,6 +145,7 @@ func (a *App) sendThemeFile(w http.ResponseWriter, r *http.Request, name string)
 
 // checkLook says what is hard to read in a setup that somebody is working on. It keeps nothing.
 func (a *App) checkLook(r *http.Request, _ Session) (any, error) {
+	r.Body = http.MaxBytesReader(nil, r.Body, largestSetup)
 	var raw json.RawMessage
 	if err := Read(r, &raw); err != nil {
 		return nil, err

@@ -169,6 +169,13 @@ test('the screen stays readable with a font that has only signs', async ({ page 
   await page.reload()
   await expect(name(page)).toBeVisible()
   expect(await variable(page, '--font')).toBe('system-ui, sans-serif')
+  // Also the way there: the list of setups.
+  await page.getByRole('link', { name: 'Clinic setup' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Clinic setup' })).toBeVisible()
+  expect(await variable(page, '--font')).toBe('system-ui, sans-serif')
+  await page.getByRole('link', { name: 'Patients' }).click()
+  await expect.poll(() => variable(page, '--font')).toContain('Webdings')
+  await open(page)
   await button(page, 'Usual look').click()
   await switchOn(page)
   await page.getByRole('link', { name: 'Patients' }).click()
@@ -210,6 +217,24 @@ test('someone without the right can’t change the look, but sees it', async ({ 
   await login(page)
   expect(await read()).toEqual({ draft, current })
   expect((await page.request.put('/api/setup/theme/draft', { data: { setup: null, version: draft.version } })).status()).toBe(200)
+})
+
+test('after a conflict, the first administrator’s own window has the look of the other one', async ({ page, browser }) => {
+  const other = await (await browser.newContext()).newPage()
+  for (const p of [page, other]) {
+    await login(p)
+    await open(p)
+  }
+  await name(other).fill('Theirs Example')
+  await switchOn(other)
+  await name(page).fill('Mine Example')
+  await button(page, 'Switch on').click()
+  await button(page, 'Switch on now').click()
+  await button(page, 'Use theirs and drop mine').click()
+  await expect(name(page)).toHaveValue('Theirs Example')
+  await expect(page.getByRole('banner')).toContainText('Theirs Example')
+  await button(page, 'Usual look').click()
+  await switchOn(page)
 })
 
 test('after a restart the login screen has the look, without asking the engine or keeping a token', async ({ page }) => {
@@ -271,6 +296,26 @@ test('on a phone, from right to left, and with the keyboard', async ({ page }) =
   await expect(page.getByRole('textbox', { name: 'اسم العيادة' })).toBeVisible()
   await accessible(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  // With the largest that a clinic can choose, which this screen itself has once it is switched on.
+  const usual = page.getByRole('button', { name: 'المظهر المعتاد', exact: true })
+  await page.getByRole('radio', { name: 'واسع', exact: true }).check()
+  await page.getByRole('spinbutton', { name: 'حجم النص بالنسبة المئوية' }).fill('150')
+  await page.getByRole('spinbutton', { name: 'استدارة الزوايا' }).fill('24')
+  const switchNow = async () => {
+    await page.getByRole('button', { name: 'تفعيل', exact: true }).click()
+    await page.getByRole('button', { name: 'التفعيل الآن', exact: true }).click()
+    await expect(page.getByText('الشاشات المفتوحة الآن تتغير')).toBeVisible()
+  }
+  await switchNow()
+  for (const language of ['ar', 'en']) {
+    await page.getByRole('combobox').first().selectOption(language)
+    await page.getByRole('textbox', { name: /#0b5c66/ }).first().fill('#7a1fa2') // with the button for the usual one
+    await expect.poll(() => variable(page, '--text-size')).toBe('150%')
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+  await page.getByRole('combobox').first().selectOption('ar')
+  await usual.click()
+  await switchNow()
   // The preview can be seen, but the keyboard never gets lost in it.
   await page.getByRole('heading', { level: 1 }).focus()
   await page.keyboard.press('Tab')

@@ -94,7 +94,10 @@ func (l *Look) over(s Setup) (Theme, []string) {
 
 // showable refuses names that nobody would see, or that could turn the text around them.
 func showable(name string) bool {
-	if len([]rune(name)) > longestName || strings.TrimSpace(name) == "" {
+	visible := func(r rune) bool {
+		return (unicode.IsLetter(r) || unicode.IsNumber(r)) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
+	}
+	if len([]rune(name)) > longestName || !strings.ContainsFunc(name, visible) {
 		return false
 	}
 	return !strings.ContainsFunc(name, func(r rune) bool {

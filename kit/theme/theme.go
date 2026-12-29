@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Theme is the content of theme.json. Everything is optional.
@@ -202,7 +203,7 @@ func complete(t Theme, lightBase, darkBase map[string]string) (Theme, []mistake)
 	t.Corner = &corner
 	t.Font = or(t.Font, "system-ui, sans-serif")
 	if _, ok := fontNames(t.Font); !ok {
-		refuse("font", "font must be names of fonts with commas between them, without quotation marks")
+		refuse("font", "font must be names of fonts with commas between them, without quotation marks, and at most 200 characters")
 	}
 	t.Light = colours("light", lightBase, t.Light, refuse)
 	t.Dark = colours("dark", darkBase, t.Dark, refuse)
@@ -212,7 +213,12 @@ func complete(t Theme, lightBase, darkBase map[string]string) (Theme, []mistake)
 // Names that CSS knows must stand without quotation marks, and all others need them.
 var generic = []string{"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded"}
 
+const longestFonts = 200 // for the whole list, because everybody loads it
+
 func fontNames(list string) (string, bool) {
+	if utf8.RuneCountInString(list) > longestFonts {
+		return "", false
+	}
 	names := strings.Split(list, ",")
 	for i, name := range names {
 		name = strings.TrimSpace(name)
@@ -236,6 +242,10 @@ func or(value, otherwise string) string {
 
 func colours(mode string, base, chosen map[string]string, refuse func(field, text string, values ...any)) map[string]string {
 	all := maps.Clone(base)
+	if len(chosen) > len(base) {
+		refuse(mode, "%s has more colours than there are", mode)
+		return all
+	}
 	for _, name := range slices.Sorted(maps.Keys(chosen)) {
 		if _, known := base[name]; !known {
 			refuse(mode, "%s has no colour named %q; the names are: %s", mode, name, strings.Join(slices.Sorted(maps.Keys(base)), ", "))
@@ -291,10 +301,11 @@ func mix(c string, end, step int) string {
 	return fmt.Sprintf("#%02x%02x%02x", part(16), part(8), part(0))
 }
 
+// The sides of table cells also shrink with the window, or large text would not fit a phone.
 var densities = map[string]string{
 	"compact": "--control: 1.875rem; --gap: .5rem; --cell: .25rem .625rem; --pad: .75rem",
-	"normal":  "--control: 2.25rem; --gap: .75rem; --cell: .4375rem .75rem; --pad: 1rem",
-	"roomy":   "--control: 2.75rem; --gap: 1rem; --cell: .6875rem .875rem; --pad: 1.375rem",
+	"normal":  "--control: 2.25rem; --gap: .75rem; --cell: .4375rem min(.75rem, 3vw); --pad: 1rem",
+	"roomy":   "--control: 2.75rem; --gap: 1rem; --cell: .6875rem min(.875rem, 3vw); --pad: 1.375rem",
 }
 
 // css writes the variables that kit.css uses. The data- attributes are what one user chose

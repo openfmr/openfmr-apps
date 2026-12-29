@@ -57,12 +57,6 @@ export default function ThemeEditor({ setup, onChange }: { setup: ThemeSetup; on
   const latest = useRef(setup)
   latest.current = setup
 
-  // A font can have only signs instead of letters, so this screen doesn't use the clinic's.
-  useEffect(() => {
-    document.documentElement.dataset.usualFont = ''
-    return () => void delete document.documentElement.dataset.usualFont
-  }, [])
-
   if (!advice) return error === undefined ? <p role="status">{t('loading')}</p> : <ProblemNotice error={error} retry={retry} />
   const { usual, unreadable, better } = advice
   const wrong = (name: string, word: Word) => (advice.wrong.includes(name) ? w(word) : undefined)

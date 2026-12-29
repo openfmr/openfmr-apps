@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { call } from './api'
 import { recall, remember } from './remember'
 
@@ -66,6 +66,15 @@ export function LookProvider({ children }: { children: ReactNode }) {
     setAll(next)
   }
   return <Context value={{ look, own, setOwn, refresh }}>{children}</Context>
+}
+
+/** A font can have only signs instead of letters. A screen inside this uses the usual one, not the clinic's. */
+export function UsualFont({ children }: { children: ReactNode }) {
+  useLayoutEffect(() => {
+    document.documentElement.dataset.usualFont = ''
+    return () => void delete document.documentElement.dataset.usualFont
+  }, [])
+  return children
 }
 
 export function useLook() {
