@@ -4,14 +4,12 @@ import { useSetup } from '../setup/InUse'
 import { patientFields, patientForm, type PatientFormSetup } from '../setup/patientForm'
 import type { Form } from './details'
 import { Patient } from './Patient'
-import { Patients } from './Patients'
 
 // The form is the largest part, and nobody needs it to find a patient.
 const NewPatient = later<FormProps>(() => import('./NewPatient'))
 const EditPatient = later<{ id: string } & FormProps>(() => import('./EditPatient'))
 
 export function patientScreen(path: string) {
-  if (path === '/') return <Patients />
   if (path === '/patients/new') return <WithForm>{(form) => <NewPatient {...form} />}</WithForm>
   const edit = match('/patients/:id/edit', path)
   if (edit) return <WithForm>{(form) => <EditPatient id={edit.id!} {...form} />}</WithForm>

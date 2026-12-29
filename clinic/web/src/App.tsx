@@ -1,5 +1,6 @@
 import { Boundary, call, Frame, Link, mayLeave, Page, personLeft, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Dashboard } from './dashboard/Dashboard'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
@@ -72,16 +73,16 @@ export function App() {
     <Frame places={loggedIn ? places : []} onLogout={loggedIn ? logout : undefined} userName={loggedIn ? session.userName : undefined}>
       {error !== undefined && <div className="content">{retry === 'logout' && <p>{t('logoutFailed')}</p>}<ProblemNotice error={error} retry={retry === 'logout' ? logout : load} /></div>}
       {session && !loggedIn && <Login ended={ended} onDone={load} />}
-      {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen role={roleOf(session?.role)} /></div>}
+      {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen role={roleOf(session?.role)} rights={session?.rights} /></div>}
     </Frame>
   )
 }
 
 // Each area chooses among its own screens, in the index.tsx of its folder. The key makes
 // every address start afresh, so that nothing typed for one patient shows up for another.
-function Screen({ role }: { role: Role }) {
+function Screen({ role, rights }: { role: Role; rights?: string }) {
   const path = usePath()
-  return <Setups path={path}><ThemeInUse /><Boundary key={path}>{path === '/settings' ? <Settings /> : <Area path={path} role={role} />}</Boundary></Setups>
+  return <Setups path={path}><ThemeInUse /><Boundary key={path}>{path === '/settings' ? <Settings /> : path === '/' ? <Dashboard role={role} rights={rights} /> : <Area path={path} role={role} />}</Boundary></Setups>
 }
 
 function Area({ path }: { path: string; role: Role }) {

@@ -222,7 +222,10 @@ test('someone who may only look is told so, and keeps what they typed', async ({
 test('what was typed survives the end of the login, and leaving asks first', async ({ page, context }) => {
   await login(page)
   await newPatient(page)
+  // The form looks for the same person when typing pauses. Later, that would end the login before Save does.
+  const looked = page.waitForResponse('**/api/patients/duplicates')
   await family(page).fill('Loggedout')
+  await looked
   page.once('dialog', (d) => d.dismiss())
   await page.getByRole('link', { name: 'Cancel' }).click()
   await expect(family(page)).toHaveValue('Loggedout')

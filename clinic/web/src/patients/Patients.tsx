@@ -1,4 +1,4 @@
-import { Button, call, Field, Link, Page, ProblemNotice, useText } from '@openfmr/kit'
+import { Button, call, Field, ProblemNotice, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 import type { Line } from './details'
 import { refocus } from './focus'
@@ -6,17 +6,7 @@ import { People } from './People'
 
 type Found = { patients: Line[]; cursor?: string }
 
-/** The page around the list. */
-export function Patients() {
-  const { t } = useText()
-  return (
-    <Page title={t('patients.title')} tab={t('patients.title')} actions={<Link className="button main" href="/patients/new">{t('patients.new')}</Link>}>
-      <PatientList />
-    </Page>
-  )
-}
-
-/** Finds patients. It has no title of its own, so that it can stand on other pages too. */
+/** Finds patients. It has no title of its own: it is a block of the start page. */
 export function PatientList() {
   const { t } = useText()
   const [text, setText] = useState('')

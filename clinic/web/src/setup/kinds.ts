@@ -1,3 +1,4 @@
+import { dashboard } from '../dashboard/kind'
 import { theme } from '../theme/theme'
 import { patientForm } from './patientForm'
 import type { Kind } from './setups'
@@ -10,5 +11,6 @@ export const kinds: Kind<any>[] = [
   patientForm,
   visitForm,
   workflow,
+  dashboard,
   theme,
 ]
