@@ -52,7 +52,8 @@ test('register somebody, find them again and correct a mistake', async ({ page }
   await saveButton(page).click()
   await heading(page, 'Nadia Zoe Lindgren')
   expect(await recordsNamed('Lindgren')).toHaveLength(1)
-  expect(addresses.join()).not.toMatch(/Nadia|Lind|555|market/)
+  // Random ids may contain 555 by chance.
+  expect(addresses.join().replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'id')).not.toMatch(/Nadia|Lind|555|market/)
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/Nadia|Lind/)
 })
 

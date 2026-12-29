@@ -54,6 +54,28 @@ test('Back and Log out ask before they lose what was typed', async ({ page }) =>
   expect(asked).toHaveLength(3)
 })
 
+test('Back asks also after skipping to the content, over several steps and when pressed twice', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: 'Patients' }).first().click()
+  await page.getByRole('link', { name: 'New patient' }).click()
+  const skip = page.getByRole('link', { name: 'Skip to the content' })
+  await skip.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#content')).toBeFocused()
+  await expect(page).toHaveURL(/\/patients\/new$/)
+  await box(page, 'Given name').fill('Typed')
+  let asked = 0
+  page.on('dialog', (d) => { asked += 1; void d.dismiss() })
+  for (const back of ['history.go(-2)', 'history.back(); history.back()', "location.hash = 'content'; setTimeout(() => history.go(-3), 100)"]) {
+    const before = asked
+    await page.evaluate(back)
+    await expect.poll(() => asked).toBeGreaterThan(before)
+    await expect(page).toHaveURL(/\/patients\/new(#content)?$/)
+    await expect(box(page, 'Given name')).toHaveValue('Typed')
+  }
+})
+
 test('unsaved visit text is gone after logging out on another page', async ({ page }) => {
   await login(page)
   await page.getByLabel('Find a patient').fill('Traveller')
