@@ -20,6 +20,7 @@ type engine struct {
 	status  int // answers everything with this, if set
 	saves   int
 	before  func() // runs once, right before the next save arrives
+	after   func() // runs once, after the next read found its answer and before it is sent
 }
 
 // put is another program saving, or with nil deleting, without asking for a version.
@@ -69,6 +70,10 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case versions[len(versions)-1] == nil:
 		w.WriteHeader(http.StatusGone)
 	default:
+		if held := e.after; held != nil {
+			e.after = nil
+			held()
+		}
 		json.NewEncoder(w).Encode(versions[len(versions)-1])
 	}
 }
@@ -308,6 +313,29 @@ func TestForOtherPartsOfTheServer(t *testing.T) {
 	}
 	if len(told) != 4 {
 		t.Errorf("told what nobody knows: %q", told[4:])
+	}
+}
+
+// A slow read that began before a new setup was switched on must not bring back the old one.
+func TestAnOldReadTellsNobody(t *testing.T) {
+	s := start(t)
+	s.must(s.store.saveDraft, `{"setup":`+short+`,"version":""}`)
+	s.must(s.store.use, `{"draft":"1","current":""}`)
+	s.must(s.store.saveDraft, `{"setup":`+longer+`,"version":"1"}`)
+	var told []string
+	OnUse("patient-form", func(u Used) { told = append(told, u.Version+string(u.Setup)) })
+	t.Cleanup(func() { delete(watchers, "patient-form") })
+	s.after = func() { s.must(s.store.use, `{"draft":"2","current":"1"}`) }
+	if got := s.must(s.store.inUse, ""); !strings.Contains(got, "phone") {
+		t.Fatalf("this read was not the old one: %s", got)
+	}
+	if want := []string{"2" + longer}; !slices.Equal(told, want) {
+		t.Errorf("told %q, want %q", told, want)
+	}
+	s.must(s.store.inUse, "")
+	s.must(s.store.use, `{"draft":"2","current":"1"}`) // as if the first answer got lost
+	if len(told) != 3 || told[2] != told[0] {
+		t.Errorf("told %q", told)
 	}
 }
 
