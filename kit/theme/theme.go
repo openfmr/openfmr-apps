@@ -1,10 +1,12 @@
 // Package theme gives an app the look that a clinic chose: name, logo, colours, fonts,
 // sizes, corners and layout. A theme is a folder with a theme.json, so changing it needs no
-// programming and no new build.
+// programming and no new build. What a clinic chose on screen, a Setup, goes over it.
 package theme
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,13 +62,16 @@ var readable = []struct {
 	{"accent", "selected", 4.5}, {"muted", "selected", 4.5}, {"ok", "selected", 4.5}, {"warn", "selected", 4.5}, {"bad", "selected", 4.5},
 	{"accentText", "accent", 4.5}, {"barText", "bar", 4.5},
 	{"ok", "surface", 4.5}, {"warn", "surface", 4.5}, {"bad", "surface", 4.5}, {"edge", "surface", 3},
+	{"ok", "page", 4.5}, {"warn", "page", 4.5}, {"bad", "page", 4.5},
 }
 
 // Look is a theme that was checked and is ready to serve.
 type Look struct {
 	Theme
 	CSS   []byte
+	ID    string // changes whenever CSS does
 	files map[string]File
+	own   []byte // the css of the theme folder
 }
 
 // File is a picture or font of a theme.
@@ -117,44 +122,11 @@ var (
 )
 
 func build(t Theme, folder fs.FS) (*Look, error) {
+	t, wrong := complete(t, light, dark)
+	if len(wrong) > 0 {
+		return nil, errors.New("theme.json: " + wrong[0].text)
+	}
 	l := &Look{files: map[string]File{}}
-	t.Mode, t.Density, t.Navigation = or(t.Mode, "light"), or(t.Density, "normal"), or(t.Navigation, "side")
-	for _, c := range []struct {
-		name, value string
-		allowed     []string
-	}{{"mode", t.Mode, []string{"light", "dark", "system"}}, {"density", t.Density, []string{"compact", "normal", "roomy"}}, {"navigation", t.Navigation, []string{"side", "top"}}} {
-		if !slices.Contains(c.allowed, c.value) {
-			return nil, fmt.Errorf("theme.json: %s must be one of: %s", c.name, strings.Join(c.allowed, ", "))
-		}
-	}
-	if t.TextSize == 0 {
-		t.TextSize = 94
-	}
-	if t.TextSize < 80 || t.TextSize > 150 {
-		return nil, errors.New("theme.json: textSize must be from 80 to 150")
-	}
-	corner := 3
-	if t.Corner != nil {
-		corner = *t.Corner
-	}
-	if corner < 0 || corner > 24 {
-		return nil, errors.New("theme.json: corner must be from 0 to 24")
-	}
-	t.Corner = &corner
-	t.Font = or(t.Font, "system-ui, sans-serif")
-	fonts, fontErr := fontNames(t.Font)
-	if fontErr != nil {
-		return nil, fontErr
-	}
-	var err error
-	if t.Light, err = colours("light", light, t.Light); err != nil {
-		return nil, err
-	}
-	if t.Dark, err = colours("dark", dark, t.Dark); err != nil {
-		return nil, err
-	}
-
-	var own []byte
 	for _, f := range []struct {
 		field, name string
 		endings     []string
@@ -178,32 +150,81 @@ func build(t Theme, folder fs.FS) (*Look, error) {
 			return nil, fmt.Errorf("%s is too large: at most %d KB", f.name, f.max>>10)
 		}
 		if f.field == "styles" {
-			own = content
+			l.own = content
 		} else {
 			l.files[f.name] = File{types[ending], content}
 		}
 	}
-	l.Theme = t
-	l.CSS = append(css(t, fonts, corner), own...)
+	l.finish(t)
 	return l, nil
+}
+
+// finish writes the styles for a theme that was checked.
+func (l *Look) finish(t Theme) {
+	l.Theme = t
+	l.CSS = append(css(t), l.own...)
+	sum := sha256.Sum256(l.CSS)
+	l.ID = hex.EncodeToString(sum[:8])
+}
+
+// mistake is a part of a theme that can't be used, such as "corner" or "light.accent".
+type mistake struct{ field, text string }
+
+// complete fills in what a theme leaves open, and returns everything that is wrong with it.
+// Colours that it doesn't name come from the two palettes.
+func complete(t Theme, lightBase, darkBase map[string]string) (Theme, []mistake) {
+	var wrong []mistake
+	refuse := func(field, text string, values ...any) {
+		wrong = append(wrong, mistake{field, fmt.Sprintf(text, values...)})
+	}
+	t.Mode, t.Density, t.Navigation = or(t.Mode, "light"), or(t.Density, "normal"), or(t.Navigation, "side")
+	for _, c := range []struct {
+		name, value string
+		allowed     []string
+	}{{"mode", t.Mode, []string{"light", "dark", "system"}}, {"density", t.Density, []string{"compact", "normal", "roomy"}}, {"navigation", t.Navigation, []string{"side", "top"}}} {
+		if !slices.Contains(c.allowed, c.value) {
+			refuse(c.name, "%s must be one of: %s", c.name, strings.Join(c.allowed, ", "))
+		}
+	}
+	if t.TextSize == 0 {
+		t.TextSize = 94
+	}
+	if t.TextSize < 80 || t.TextSize > 150 {
+		refuse("textSize", "textSize must be from 80 to 150")
+	}
+	corner := 3
+	if t.Corner != nil {
+		corner = *t.Corner
+	}
+	if corner < 0 || corner > 24 {
+		refuse("corner", "corner must be from 0 to 24")
+	}
+	t.Corner = &corner
+	t.Font = or(t.Font, "system-ui, sans-serif")
+	if _, ok := fontNames(t.Font); !ok {
+		refuse("font", "font must be names of fonts with commas between them, without quotation marks")
+	}
+	t.Light = colours("light", lightBase, t.Light, refuse)
+	t.Dark = colours("dark", darkBase, t.Dark, refuse)
+	return t, wrong
 }
 
 // Names that CSS knows must stand without quotation marks, and all others need them.
 var generic = []string{"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded"}
 
-func fontNames(list string) (string, error) {
+func fontNames(list string) (string, bool) {
 	names := strings.Split(list, ",")
 	for i, name := range names {
 		name = strings.TrimSpace(name)
 		if name == "" || !fontList.MatchString(name) {
-			return "", errors.New("theme.json: font must be names of fonts with commas between them, without quotation marks")
+			return "", false
 		}
 		if !slices.Contains(generic, name) {
 			name = strconv.Quote(name)
 		}
 		names[i] = name
 	}
-	return strings.Join(names, ", "), nil
+	return strings.Join(names, ", "), true
 }
 
 func or(value, otherwise string) string {
@@ -213,25 +234,28 @@ func or(value, otherwise string) string {
 	return value
 }
 
-func colours(mode string, base, chosen map[string]string) (map[string]string, error) {
+func colours(mode string, base, chosen map[string]string, refuse func(field, text string, values ...any)) map[string]string {
 	all := maps.Clone(base)
 	for _, name := range slices.Sorted(maps.Keys(chosen)) {
 		if _, known := base[name]; !known {
-			return nil, fmt.Errorf("theme.json: %s has no colour named %q; the names are: %s", mode, name, strings.Join(slices.Sorted(maps.Keys(base)), ", "))
+			refuse(mode, "%s has no colour named %q; the names are: %s", mode, name, strings.Join(slices.Sorted(maps.Keys(base)), ", "))
+		} else if !colour.MatchString(chosen[name]) {
+			refuse(mode+"."+name, "%s in %s must look like #0b5c66", name, mode)
+		} else {
+			all[name] = strings.ToLower(chosen[name])
 		}
-		if !colour.MatchString(chosen[name]) {
-			return nil, fmt.Errorf("theme.json: %s in %s must look like #0b5c66", name, mode)
-		}
-		all[name] = strings.ToLower(chosen[name])
 	}
 	for _, r := range readable {
 		if got := contrast(all[r.over], all[r.under]); got < r.least {
-			return nil, fmt.Errorf("theme.json: in %s, %s (%s) is hard to see on %s (%s): the contrast is %.1f and must be at least %.1f",
-				mode, r.over, all[r.over], r.under, all[r.under], math.Floor(got*10)/10, r.least)
+			refuse(mode, "in %s, %s (%s) is hard to see on %s (%s): the contrast is %.1f and must be at least %.1f",
+				mode, r.over, all[r.over], r.under, all[r.under], floor(got), r.least)
 		}
 	}
-	return all, nil
+	return all
 }
+
+// floor cuts after one digit, so that 4.46 never looks like enough.
+func floor(contrast float64) float64 { return math.Floor(contrast*10) / 10 }
 
 // contrast is the ratio that WCAG defines, from 1 to 21.
 func contrast(a, b string) float64 {
@@ -239,16 +263,32 @@ func contrast(a, b string) float64 {
 	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
-func luminance(c string) float64 {
-	part := func(i int) float64 {
-		n, _ := strconv.ParseUint(c[i:i+2], 16, 8)
-		v := float64(n) / 255
+// How much light each of the 256 steps of red, green or blue gives.
+var brightness = func() (all [256]float64) {
+	for i := range all {
+		v := float64(i) / 255
 		if v <= 0.04045 {
-			return v / 12.92
+			all[i] = v / 12.92
+		} else {
+			all[i] = math.Pow((v+0.055)/1.055, 2.4)
 		}
-		return math.Pow((v+0.055)/1.055, 2.4)
 	}
-	return 0.2126*part(1) + 0.7152*part(3) + 0.0722*part(5)
+	return all
+}()
+
+func luminance(c string) float64 {
+	n, _ := strconv.ParseUint(c[1:], 16, 32)
+	return 0.2126*brightness[n>>16&255] + 0.7152*brightness[n>>8&255] + 0.0722*brightness[n&255]
+}
+
+// mix goes from a colour towards black (0) or white (255), in 255 steps.
+func mix(c string, end, step int) string {
+	n, _ := strconv.ParseInt(c[1:], 16, 32)
+	part := func(shift int) int {
+		v := int(n >> shift & 255)
+		return v + (end-v)*step/255
+	}
+	return fmt.Sprintf("#%02x%02x%02x", part(16), part(8), part(0))
 }
 
 var densities = map[string]string{
@@ -259,8 +299,9 @@ var densities = map[string]string{
 
 // css writes the variables that kit.css uses. The data- attributes are what one user chose
 // for their own screen; they win over the clinic's choice.
-func css(t Theme, font string, corner int) []byte {
+func css(t Theme) []byte {
 	var b bytes.Buffer
+	font, _ := fontNames(t.Font)
 	palette := func(scheme string, c map[string]string) string {
 		s := "color-scheme: " + scheme
 		for _, name := range slices.Sorted(maps.Keys(c)) {
@@ -273,7 +314,7 @@ func css(t Theme, font string, corner int) []byte {
 		fmt.Fprintf(&b, "@font-face { font-family: clinic-font; src: url(/theme/%s) format(\"woff2\"); font-weight: 100 900; font-display: swap }\n", t.FontFile)
 		font = "clinic-font, " + font
 	}
-	fmt.Fprintf(&b, ":root { --font: %s; --text-size: %d%%; --corner: %dpx; --small: .875rem; --title: 1.25rem; --menu: 13rem; --logo: 1.75rem; %s; %s }\n", font, t.TextSize, corner, densities[t.Density], lightSet)
+	fmt.Fprintf(&b, ":root { --font: %s; --text-size: %d%%; --corner: %dpx; --small: .875rem; --title: 1.25rem; --menu: 13rem; --logo: 1.75rem; %s; %s }\n", font, t.TextSize, *t.Corner, densities[t.Density], lightSet)
 	switch t.Mode {
 	case "dark":
 		fmt.Fprintf(&b, ":root { %s }\n", darkSet)
@@ -283,8 +324,10 @@ func css(t Theme, font string, corner int) []byte {
 	fmt.Fprintf(&b, ":root[data-mode=light] { %s }\n:root[data-mode=dark] { %s }\n", lightSet, darkSet)
 	fmt.Fprintf(&b, ":root[data-mode=system] { %s }\n@media (prefers-color-scheme: dark) { :root[data-mode=system] { %s } }\n", lightSet, darkSet)
 	for _, d := range slices.Sorted(maps.Keys(densities)) {
-		fmt.Fprintf(&b, ":root[data-density=%s] { %s }\n", d, densities[d])
+		fmt.Fprintf(&b, ":root[data-density=%s], .look-preview[data-density=%s] { %s }\n", d, d, densities[d])
 	}
+	// The screen that changes the look stays readable with a font that has only signs.
+	b.WriteString(":root[data-usual-font] { --font: system-ui, sans-serif }\n")
 	// Fingers need more room than a mouse, whatever the spacing is.
 	b.WriteString("@media (pointer: coarse) { :root:root { --control: 2.75rem } }\n")
 	return b.Bytes()
