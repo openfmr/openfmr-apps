@@ -6,7 +6,7 @@ import { useSetup } from '../setup/InUse'
 import { arranged, blocksOf, written, type Block, type DashboardSetup, type Placed } from './blocks'
 import './dashboard.css'
 
-const DataBlock = later<{ id: string; rights?: string }>(() => import('./DataBlock'))
+const DataBlock = later<{ id: string; rights?: string }>(() => import('./DataBlock'), { quiet: true })
 const Arrange = later<{ blocks: Placed[]; onChange: (blocks: Placed[]) => void }>(() => import('./Arrange'))
 
 /** What someone sees first: the blocks that the clinic chose for their role, in their own order. */

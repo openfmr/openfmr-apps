@@ -53,7 +53,8 @@ var dark = map[string]string{
 	"ok": "#7fcf9c", "warn": "#e8bd6a", "bad": "#ff9d99", "practice": "#4a3a10",
 }
 
-// Text and what it stands on must differ enough for people with weak sight (WCAG 2.2 AA).
+// Text and what it stands on must differ enough for people with weak sight (WCAG 2.2 AA), and
+// so must the edges of fields and buttons, which stand on panels and on the page itself.
 var readable = []struct {
 	over, under string
 	least       float64
@@ -62,7 +63,7 @@ var readable = []struct {
 	{"muted", "page", 4.5}, {"muted", "surface", 4.5}, {"accent", "surface", 4.5}, {"accent", "page", 4.5},
 	{"accent", "selected", 4.5}, {"muted", "selected", 4.5}, {"ok", "selected", 4.5}, {"warn", "selected", 4.5}, {"bad", "selected", 4.5},
 	{"accentText", "accent", 4.5}, {"barText", "bar", 4.5},
-	{"ok", "surface", 4.5}, {"warn", "surface", 4.5}, {"bad", "surface", 4.5}, {"edge", "surface", 3},
+	{"ok", "surface", 4.5}, {"warn", "surface", 4.5}, {"bad", "surface", 4.5}, {"edge", "surface", 3}, {"edge", "page", 3},
 	{"ok", "page", 4.5}, {"warn", "page", 4.5}, {"bad", "page", 4.5},
 }
 

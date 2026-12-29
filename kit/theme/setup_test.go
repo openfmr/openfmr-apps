@@ -176,6 +176,13 @@ func TestANearColourIsSuggested(t *testing.T) {
 	}
 }
 
+func TestEdgesAreSeenOnThePageToo(t *testing.T) {
+	a := Default().Advise(Setup{Light: map[string]string{"edge": "#8a959a", "page": "#e0e4e6"}})
+	if len(a.Unreadable) != 1 || a.Unreadable[0].Over != "edge" || a.Unreadable[0].Under != "page" || len(a.Better["light"]) == 0 {
+		t.Errorf("got %+v", a)
+	}
+}
+
 // Whatever somebody chooses, the suggestions together can be read.
 func TestSuggestionsAlwaysWork(t *testing.T) {
 	names := slices.Sorted(maps.Keys(light))

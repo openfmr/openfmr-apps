@@ -75,7 +75,7 @@
     },
     "/api/patients/{id}/visits": {
       "parameters": [{ "$ref": "#/components/parameters/id" }],
-      "post": { "summary": "Visits, newest first. POST, because a cursor holds a date", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "properties": { "cursor": { "type": "string" } } } } } }, "responses": { "200": { "description": "Visits", "content": { "application/json": { "schema": { "type": "object", "required": ["visits"], "properties": { "visits": { "type": "array", "items": { "$ref": "#/components/schemas/VisitLine" } }, "cursor": { "type": "string" } } } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
+      "post": { "summary": "Visits, 20 at a time: all that are not finished, then those that ended last. The screen sorts what it has by the start. POST, because a cursor holds a date", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "properties": { "cursor": { "type": "string" } } } } } }, "responses": { "200": { "description": "Visits", "content": { "application/json": { "schema": { "type": "object", "required": ["visits"], "properties": { "visits": { "type": "array", "items": { "$ref": "#/components/schemas/VisitLine" } }, "cursor": { "type": "string" } } } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
     },
     "/api/patients/{id}/summary": {
       "parameters": [{ "$ref": "#/components/parameters/id" }],

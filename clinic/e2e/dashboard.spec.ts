@@ -70,6 +70,17 @@ test('a slow block doesn’t hold up the others, and ends by itself', async ({ p
   await expect(block(page, 'Unfinished visits').getByRole('alert')).toBeVisible()
 })
 
+test('blocks that are still loading don’t all announce it', async ({ page }) => {
+  let go = () => {}
+  const held = new Promise<void>((done) => { go = done })
+  await page.route('**/assets/DataBlock*.js', async (route) => { await held; await route.continue() })
+  await login(page, 'nurse')
+  await expect(page.getByText('Loading…')).toHaveCount(2)
+  await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toHaveCount(0)
+  go()
+  await expect(block(page, 'Visits today').getByText(/^As of/)).toBeVisible()
+})
+
 test('a list that is cut off says so', async ({ page }) => {
   const lines = Array.from({ length: 10 }, (_, i) => ({ id: `v${i}`, patient: { id: `p${i}`, name: `Cut Off ${i}` }, started: '2026-03-02T08:00:00Z', finished: false }))
   let total: number | undefined = 37
