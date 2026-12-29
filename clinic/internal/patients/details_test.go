@@ -3,9 +3,6 @@ package patients
 import (
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -30,8 +27,22 @@ func all(d Details) Fields {
 }
 
 // form is what the usual form sends after somebody changed what was read.
-func form(read, typed Details) Form {
-	return Form{Version: read.Version, Fields: all(typed), Read: all(read)}
+func form(read fhir.Record, typed Details) Form {
+	r := reading(read)
+	return Form{Version: fhir.Version(read), Fields: all(typed), Read: &r}
+}
+
+// change does to a record what the form asks for, without an engine.
+func change(r fhir.Record, f Form) (bool, error) {
+	if err := check(f); err != nil {
+		return false, err
+	}
+	p := decide(r, f)
+	if p.asks(f, fhir.Version(r) != f.Version) {
+		return false, fhir.ErrChanged
+	}
+	p.apply(r)
+	return p.acts(), nil
 }
 
 // The version makes change treat them as records that were saved before.
@@ -56,6 +67,14 @@ func TestChangeKeepsTheRest(t *testing.T) {
 		"the order of a whole name": {
 			`"name":[{"text":"王秀英","family":"王","given":["秀英"]}]`, func(d *Details) { d.GivenName = "秀兰" },
 			`"name":[{"text":"王秀兰","family":"王","given":["秀兰"]}]`,
+		},
+		"a name inside another word is not the name": {
+			`"name":[{"text":"Mrs. Rani rs","family":"Rani","given":["rs"]}]`, func(d *Details) { d.GivenName = "Asha" },
+			`"name":[{"text":"Mrs. Rani Asha","family":"Rani","given":["Asha"]}]`,
+		},
+		"a name only inside another word": {
+			`"name":[{"text":"Mrs. Rani","family":"Rani","given":["rs"]}]`, func(d *Details) { d.GivenName = "Asha" },
+			`"name":[{"family":"Rani","given":["Asha"]}]`,
 		},
 		"titles in a whole name": {
 			`"name":[{"text":"Dr Asha Rai Jr","family":"Rai","given":["Asha"]}]`, func(d *Details) { d.GivenName = "Usha" },
@@ -93,7 +112,7 @@ func TestChangeKeepsTheRest(t *testing.T) {
 		},
 		"clearing": {
 			`"name":[{"family":"Rai"}],"birthDate":"1990","gender":"other","telecom":[{"system":"phone","value":"1"},{"system":"phone","value":"2"}],"address":[{"city":"X"}]`,
-			func(d *Details) { *d = Details{Version: d.Version, FamilyName: "Rai"} },
+			func(d *Details) { *d = Details{FamilyName: "Rai"} },
 			`"name":[{"family":"Rai"}],"telecom":[{"system":"phone","value":"2"}]`,
 		},
 		"a new address replaces the parts of the old one": {
@@ -105,10 +124,11 @@ func TestChangeKeepsTheRest(t *testing.T) {
 		},
 	} {
 		r := record(t, "{"+saved+","+c.was+"}")
-		read := details(r)
-		d := read
+		f := form(r, Details{})
+		d := f.Read.Details
 		c.edit(&d)
-		changed, err := change(r, form(read, d))
+		f.Fields = all(d)
+		changed, err := change(r, f)
 		if err != nil {
 			t.Errorf("%s: %v", what, err)
 			continue
@@ -123,8 +143,10 @@ func TestChangeKeepsTheRest(t *testing.T) {
 			got, _ := json.Marshal(r)
 			t.Errorf("%s: got %s", what, got)
 		}
-		// As after a lost answer.
-		if again, _ := change(r, form(read, d)); again || !reflect.DeepEqual(r, record(t, "{"+saved+","+c.want+"}")) {
+		// Again, as after a lost answer.
+		r["meta"] = map[string]any{"versionId": "4"}
+		f.Tried = []Fields{f.Fields}
+		if again, err := change(r, f); again || err != nil {
 			t.Errorf("%s: the same form changed it again", what)
 		}
 	}
@@ -133,51 +155,17 @@ func TestChangeKeepsTheRest(t *testing.T) {
 func TestAbsentFieldsStay(t *testing.T) {
 	full := `{` + saved + `,"name":[{"family":"Rai"}],"birthDate":"1990","gender":"other","telecom":[{"system":"phone","value":"1"}],"address":[{"text":"X"}]}`
 	r, phone, none := record(t, full), "2", ""
-	one := "1"
-	if changed, err := change(r, Form{Version: "3", Fields: Fields{Phone: &phone}, Read: Fields{Phone: &one}}); !changed || err != nil {
+	if changed, err := change(r, Form{Version: "3", Fields: Fields{Phone: &phone}, Read: &Reading{Details: Details{FamilyName: "Rai", Phone: "1"}}}); !changed || err != nil {
 		t.Fatal(changed, err)
 	}
 	if want := record(t, strings.Replace(full, `"value":"1"`, `"value":"2"`, 1)); !reflect.DeepEqual(r, want) {
 		t.Errorf("got %v", r)
 	}
-	if _, err := change(r, Form{Version: "3", Fields: Fields{FamilyName: &none}, Read: Fields{FamilyName: ptr("Rai")}}); err == nil {
+	if _, err := change(r, Form{Version: "3", Fields: Fields{FamilyName: &none}, Read: &Reading{Details: Details{FamilyName: "Rai"}}}); err == nil {
 		t.Error("the only name could be removed")
 	}
 	if _, err := change(fhir.Record{}, Form{Fields: Fields{Phone: &phone}}); err == nil {
 		t.Error("nobody can be registered without a name, even if the form has no field for it")
-	}
-}
-
-func ptr(s string) *string { return &s }
-
-// What was read may be gone by the time of saving. Nothing else may be changed instead.
-func TestOnlyWhatWasRead(t *testing.T) {
-	for what, c := range map[string]struct {
-		read, typed Details
-		want        string
-	}{
-		"cleared, and already gone":  {Details{FamilyName: "Rai", Phone: "100"}, Details{FamilyName: "Rai"}, ""},
-		"replaced, and already gone": {Details{FamilyName: "Rai", Phone: "100"}, Details{FamilyName: "Rai", Phone: "300"}, `{"system":"phone","value":"200"},{"system":"phone","value":"300"}`},
-		"replaced, and already done": {Details{FamilyName: "Rai", Phone: "100"}, Details{FamilyName: "Rai", Phone: "200"}, ""},
-		"the second one":             {Details{FamilyName: "Rai", Phone: "200"}, Details{FamilyName: "Rai", Phone: "201"}, `{"system":"phone","value":"201"}`},
-	} {
-		start := `{` + saved + `,"name":[{"family":"Rai"}],"telecom":[%]}`
-		r := record(t, strings.Replace(start, "%", `{"system":"phone","value":"200"}`, 1))
-		changed, err := change(r, form(c.read, c.typed))
-		if err != nil || changed != (c.want != "") {
-			t.Errorf("%s: %v, %v", what, changed, err)
-		}
-		if c.want == "" {
-			c.want = `{"system":"phone","value":"200"}`
-		}
-		if want := record(t, strings.Replace(start, "%", c.want, 1)); !reflect.DeepEqual(r, want) {
-			t.Errorf("%s: got %v", what, r)
-		}
-	}
-	// The same for a name: another one is never overwritten.
-	r := record(t, `{`+saved+`,"name":[{"family":"Rana"}]}`)
-	if _, err := change(r, form(Details{FamilyName: "Rai"}, Details{FamilyName: "Rao"})); err != nil || len(list(r, "name")) != 2 {
-		t.Errorf("got %v, %v", r, err)
 	}
 }
 
@@ -187,7 +175,7 @@ func TestMistakes(t *testing.T) {
 		"familyName": {FamilyName: strings.Repeat("x", 201)},
 		"birthDate":  {GivenName: "Asha", BirthDate: "1990-02-30"},
 	} {
-		_, err := change(fhir.Record{}, form(Details{}, d))
+		_, err := change(fhir.Record{}, Form{Fields: all(d)})
 		var problem *server.Problem
 		if !errors.As(err, &problem) || len(problem.Fields) != 1 || problem.Fields[0].Name != field {
 			t.Errorf("%s: got %v", field, err)
@@ -228,56 +216,5 @@ func TestLikeness(t *testing.T) {
 		if alike(c.a, c.b) != c.want {
 			t.Errorf("%s and %s", c.a, c.b)
 		}
-	}
-}
-
-// Registering again after a lost answer finds the first one; what was typed since is not lost silently.
-func TestSaving(t *testing.T) {
-	var stored fhir.Record
-	saves := 0
-	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut {
-			body, _ := io.ReadAll(r.Body)
-			stored = record(t, string(body))
-			saves++
-			stored["meta"] = map[string]any{"versionId": string(rune('0' + saves))}
-		}
-		if stored == nil {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(stored)
-	}))
-	defer engine.Close()
-	client, err := fhir.New(engine.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	asha := Details{GivenName: "Asha"}
-	for range 2 {
-		r, err := register(t.Context(), client, "", "p1", form(Details{}, asha))
-		if err != nil || patient(r).Name != "Asha" || patient(r).Version != "1" || saves != 1 {
-			t.Fatalf("got %v, %v after %d saves", r, err, saves)
-		}
-	}
-	// What was cleared since the first try is not lost either.
-	stored["telecom"] = []any{map[string]any{"system": "phone", "value": "1"}}
-	if _, err := register(t.Context(), client, "", "p1", form(Details{}, asha)); !errors.Is(err, fhir.ErrChanged) {
-		t.Errorf("a cleared field: got %v", err)
-	}
-	delete(stored, "telecom")
-	corrected := Details{GivenName: "Asha", FamilyName: "Rai"}
-	if _, err := register(t.Context(), client, "", "p1", form(Details{}, corrected)); !errors.Is(err, fhir.ErrChanged) {
-		t.Errorf("a changed form: got %v", err)
-	}
-	read := Details{Version: "1", GivenName: "Asha"}
-	for range 2 { // the second is a repeat after a lost answer, with the old version
-		r, err := update(t.Context(), client, "", "p1", form(read, corrected))
-		if err != nil || patient(r).Name != "Asha Rai" || patient(r).Version != "2" || saves != 2 {
-			t.Fatalf("got %v, %v after %d saves", r, err, saves)
-		}
-	}
-	if _, err := update(t.Context(), client, "", "p1", form(read, Details{GivenName: "Usha"})); !errors.Is(err, fhir.ErrChanged) || saves != 2 {
-		t.Errorf("an old version: got %v", err)
 	}
 }

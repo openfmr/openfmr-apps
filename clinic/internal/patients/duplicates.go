@@ -18,8 +18,7 @@ const mostDuplicates = 5
 // the engine for everybody with the same names (also of the same birth year), the same birth
 // date and a name in common, or the same phone, and then leaves out those who only look alike to a search.
 func duplicates(ctx context.Context, engine *fhir.Client, token string, f Fields) ([]Line, error) {
-	d := Details{GivenName: tidy(value(f.GivenName)), FamilyName: tidy(value(f.FamilyName)),
-		BirthDate: strings.TrimSpace(value(f.BirthDate)), Phone: tidy(value(f.Phone))}
+	d := f.over(Details{})
 	if !possibleBirth(d.BirthDate, time.Now()) {
 		d.BirthDate = "" // half typed, so it says nothing about anybody yet
 	}

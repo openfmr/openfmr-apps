@@ -63,6 +63,17 @@ func Register(app *server.App, engine *fhir.Client) {
 		}
 		return patient(record), nil
 	})
+	app.Handle("POST /api/patients/{id}/compare", func(r *http.Request, s server.Session) (any, error) {
+		var f Form
+		if err := server.Read(r, &f); err != nil {
+			return nil, err
+		}
+		record, err := engine.Read(r.Context(), s.Token, "Patient", r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return compare(record, f), nil
+	})
 	app.Handle("PUT /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
 		var f Form
 		if err := server.Read(r, &f); err != nil {

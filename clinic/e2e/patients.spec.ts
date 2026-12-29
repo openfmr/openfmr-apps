@@ -450,3 +450,99 @@ test('the focus stays on the screen when loading a patient again', async ({ page
   await expect(family(page)).toHaveValue('Loadagain')
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
+
+// Two people at one entry. TestEveryMeeting in decide_test.go goes through all combinations; these
+// are the ones that once lost or overwrote something.
+const phones = (...values: string[]) => values.map((value) => ({ system: 'phone', value }))
+const values = async (id: string, key: 'telecom' | 'address') => ((await ask(`Patient/${id}`))[key] ?? []).map((one: { value?: string; text?: string }) => one.value ?? one.text).sort()
+
+async function edit(page: Page, patient: object) {
+  const [id] = await save([patient])
+  await login(page)
+  await page.goto(`/patients/${id}/edit`)
+  await expect(family(page)).toBeVisible()
+  return id!
+}
+
+/** Somebody else changes the record meanwhile. */
+async function meanwhile(id: string, change: (record: any) => void) {
+  const record = await ask(`Patient/${id}`)
+  change(record)
+  await ask(`Patient/${id}`, { method: 'PUT', body: JSON.stringify(record) })
+}
+
+const compared = (page: Page) => expect(page.getByRole('alert')).toContainText('someone else changed this patient')
+
+test('after a lost answer, a new phone or address replaces only the cleared one', async ({ page }) => {
+  const id = await edit(page, { name: [{ family: 'Clearedboth' }], telecom: phones('100', '200'), address: [{ text: 'Home' }, { text: 'Farm' }] })
+  await page.getByLabel('Phone').fill('')
+  await page.getByLabel('Address').fill('')
+  await loseAnswer(page)
+  await page.getByLabel('Phone').fill('300')
+  await page.getByLabel('Address').fill('New home')
+  await saveButton(page).click()
+  await heading(page, 'Clearedboth')
+  expect(await values(id, 'telecom')).toEqual(['200', '300'])
+  expect(await values(id, 'address')).toEqual(['Farm', 'New home'])
+})
+
+test('a phone that two people clear takes no other one with it', async ({ page }) => {
+  const id = await edit(page, { name: [{ family: 'Twoclear' }], telecom: phones('100', '200') })
+  await meanwhile(id, (r) => r.telecom.shift())
+  await page.getByLabel('Phone').fill('')
+  await family(page).fill('Twoclearb')
+  await saveButton(page).click()
+  await compared(page)
+  await saveButton(page).click()
+  await heading(page, 'Twoclearb')
+  expect(await values(id, 'telecom')).toEqual(['200'])
+})
+
+test('correcting a phone that someone else removed adds it, and says so first', async ({ page }) => {
+  const id = await edit(page, { name: [{ family: 'Removedmeanwhile' }], telecom: phones('100', '200') })
+  await meanwhile(id, (r) => r.telecom.shift())
+  await page.getByLabel('Phone').fill('122')
+  await saveButton(page).click()
+  await compared(page)
+  await expect(page.getByRole('row', { name: /^Phone/ })).toContainText(/Removed by someone else.*122/)
+  await accessible(page)
+  await saveButton(page).click()
+  await heading(page, 'Removedmeanwhile')
+  expect(await values(id, 'telecom')).toEqual(['122', '200'])
+})
+
+test('clearing a phone that someone else corrected asks first', async ({ page }) => {
+  const id = await edit(page, { name: [{ family: 'Correctedmeanwhile' }], telecom: phones('100') })
+  await meanwhile(id, (r) => { r.telecom[0].value = '111' })
+  await page.getByLabel('Phone').fill('')
+  await saveButton(page).click()
+  await compared(page)
+  await expect(page.getByRole('row', { name: /^Phone/ })).toContainText('111')
+  expect(await values(id, 'telecom')).toEqual(['111'])
+  await saveButton(page).click()
+  await heading(page, 'Correctedmeanwhile')
+  expect(await values(id, 'telecom')).toEqual([])
+})
+
+test('after a lost answer, what someone else recorded since is not overwritten', async ({ page }) => {
+  const id = await edit(page, { name: [{ family: 'Bornmeanwhile' }], telecom: phones('100') })
+  await page.getByLabel('Phone').fill('999')
+  await loseAnswer(page)
+  await meanwhile(id, (r) => { r.birthDate = '1970' })
+  await page.getByLabel('Year').fill('1985')
+  await saveButton(page).click()
+  await compared(page)
+  await expect(page.getByRole('row', { name: /^Birth date/ })).toContainText(/1970.*1985/)
+  expect(await ask(`Patient/${id}`)).toMatchObject({ birthDate: '1970', telecom: phones('999') })
+})
+
+test('correcting a name leaves alone the one that someone else added', async ({ page }) => {
+  const id = await edit(page, { name: [{ family: 'Secondname', given: ['Bo'] }] })
+  await meanwhile(id, (r) => r.name.push({ use: 'official', family: 'Legalname', given: ['Robert'] }))
+  await given(page).fill('Boo')
+  await saveButton(page).click()
+  await compared(page)
+  await saveButton(page).click()
+  await heading(page, 'Robert Legalname') // the official name comes first
+  expect((await ask(`Patient/${id}`)).name).toEqual([{ family: 'Secondname', given: ['Boo'] }, { use: 'official', family: 'Legalname', given: ['Robert'] }])
+})
