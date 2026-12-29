@@ -127,9 +127,6 @@ func StepNames(encounter fhir.Record, step string) map[string]string {
 	return nil
 }
 
-// Shown reports whether the app has a screen for this visit.
-func Shown(encounter fhir.Record) bool { return shown(encounter) }
-
 // MadeByMistake reports whether somebody withdrew the whole visit.
 func MadeByMistake(encounter fhir.Record) bool {
 	return text(encounter, "status") == "entered-in-error"

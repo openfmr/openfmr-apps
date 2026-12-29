@@ -302,6 +302,7 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 func ReadPart(record fhir.Record) (Part, bool) {
 	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
 	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"),
+		text(record, "effectiveInstant"), lastEvent(record["effectiveTiming"]),
 		text(record, "date"), text(record, "recordedDate"), text(record, "issued")} {
 		if p.Recorded == "" {
 			p.Recorded = at
@@ -313,11 +314,10 @@ func ReadPart(record fhir.Record) (Part, bool) {
 	switch text(record, "resourceType") {
 	case "ClinicalImpression":
 		p.Kind, p.Text = "note", text(record, "summary")
-		return p, p.Text != "" && text(record, "status") != "entered-in-error"
+		return p, p.Text != "" && !Withdrawn(record)
 	case "Condition":
 		p.Kind, p.Text = "diagnosis", words(record["code"])
-		certain := record["verificationStatus"]
-		return p, p.Text != "" && !has(certain, hl7+"condition-ver-status", "entered-in-error") && !has(certain, hl7+"condition-ver-status", "refuted")
+		return p, p.Text != "" && !Withdrawn(record)
 	case "Observation":
 		p.Kind = "vital"
 		for name, sign := range vitals.All {
@@ -325,11 +325,32 @@ func ReadPart(record fhir.Record) (Part, bool) {
 				continue
 			}
 			p.Vital = name
-			status := text(record, "status")
-			return p, p.read(sign, record) && status != "entered-in-error" && status != "cancelled"
+			return p, p.read(sign, record) && !Withdrawn(record)
 		}
 	}
 	return p, false
+}
+
+// Withdrawn reports whether a record was entered by mistake, cancelled or ruled out.
+func Withdrawn(record fhir.Record) bool {
+	status, certain := text(record, "status"), record["verificationStatus"]
+	return status == "entered-in-error" || status == "cancelled" ||
+		has(certain, hl7+"condition-ver-status", "entered-in-error") || has(certain, hl7+"condition-ver-status", "refuted")
+}
+
+// In is whether the screen of this visit shows what the record says, so that a link to it helps.
+func In(encounter, record fhir.Record) bool {
+	_, ok := partOf(encounter, record)
+	return ok && shown(encounter)
+}
+
+func lastEvent(timing any) string {
+	events, _ := object(timing)["event"].([]any)
+	if len(events) == 0 {
+		return ""
+	}
+	last, _ := events[len(events)-1].(string)
+	return last
 }
 
 // read takes the value out of a vital sign. It says no if there is none.
