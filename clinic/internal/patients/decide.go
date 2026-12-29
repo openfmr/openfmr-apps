@@ -75,16 +75,17 @@ func (s slot) decide() decision {
 		return d
 	case len(others) > 0 && !alone: // it may have been corrected, or removed and another one added
 		d.read, d.ask = others[0], true
-		if s.typed == "" && cleared {
-			// The form may have removed its own one already. Then this is another one, and
-			// saving again must not remove it as well. Whoever wants that clears it again.
+		if cleared && (s.typed == "" || slices.Contains(s.now, s.typed)) {
+			// The form may have removed its own one already, and what was typed is there. Then
+			// this is another one, and saving again must not take it as well. Whoever wants
+			// that changes it again.
 			d.typed = d.read
 		}
 		return d
 	default:
 		// It is gone, and so is what this form may have put there. Only if the form itself
 		// removed it, a new value needs no question.
-		d.read, d.gone = "", s.read != ""
+		d.read, d.gone = "", s.read != "" && !alone // otherwise the form probably removed it itself
 		removed := last == "" && (len(s.tried) > 0 || s.read == "")
 		d.ask = s.stale && s.typed != "" && !removed
 	}
@@ -101,7 +102,13 @@ func (s slot) unsure() decision {
 	case s.typed != "" && slices.Contains(s.now, s.typed):
 		d.read = s.typed
 	default:
-		d.read, d.gone = "", true
+		d.read = ""
+		for _, v := range s.tried { // the newest that arrived
+			if v != "" && slices.Contains(s.now, v) {
+				d.read = v
+			}
+		}
+		d.gone = d.read == ""
 	}
 	return d
 }
