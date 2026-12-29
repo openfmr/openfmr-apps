@@ -279,6 +279,81 @@ func TestImpossibleValuesAreRefused(t *testing.T) {
 	i.must(i.do(i.savePart, `{"kind":"vital","vital":"temperature","value":"42.5","unit":"Cel"}`, visitID, partID))
 }
 
+func TestValuesOfOtherPrograms(t *testing.T) {
+	i := begin(t)
+	quantity := func(value, unit, code, comparator string) map[string]any {
+		q := map[string]any{"value": json.Number(value)}
+		for key, v := range map[string]string{"unit": unit, "code": code, "comparator": comparator} {
+			if v != "" {
+				q[key] = v
+			}
+		}
+		if code != "" {
+			q["system"] = ucum
+		}
+		return q
+	}
+	pressure := func(upper, lower map[string]any) fhir.Record {
+		r := fhir.Record{"component": []any{}}
+		for _, c := range []struct {
+			code string
+			q    map[string]any
+		}{{"8480-6", upper}, {"8462-4", lower}} {
+			if c.q != nil {
+				r["component"] = append(r["component"].([]any), map[string]any{"code": concept(loinc, c.code), "valueQuantity": c.q})
+			}
+		}
+		return r
+	}
+	for _, c := range []struct {
+		code   string
+		record fhir.Record
+		want   Part
+	}{
+		{"29463-7", fhir.Record{"valueQuantity": quantity("70.50", "", "kg", "")}, Part{Vital: "weight", Value: "70.50", Unit: "kg"}},
+		{"29463-7", fhir.Record{"valueQuantity": quantity("3500", "g", "g", "")}, Part{Vital: "weight", Shown: "3500 g"}},
+		{"8302-2", fhir.Record{"valueQuantity": quantity("1.75", "", "m", "")}, Part{Vital: "height", Shown: "1.75 m"}},
+		{"8310-5", fhir.Record{"valueQuantity": quantity("98.6", "F", "", "")}, Part{Vital: "temperature", Shown: "98.6 F"}},
+		{"8310-5", fhir.Record{"valueQuantity": quantity("37", "", "", "")}, Part{Vital: "temperature", Shown: "37", UnitMissing: true}},
+		{"2708-6", fhir.Record{"valueQuantity": quantity("70", "%", "%", "<")}, Part{Vital: "oxygen", Shown: "<70 %"}},
+		{"85354-9", pressure(quantity("16", "", "kPa", ""), quantity("11", "", "kPa", "")), Part{Vital: "bloodPressure", Shown: "16 / 11 kPa"}},
+		{"85354-9", pressure(quantity("120", "mmHg", "mm[Hg]", ""), quantity("11", "", "kPa", "")), Part{Vital: "bloodPressure", Shown: "120 mmHg / 11 kPa"}},
+		{"85354-9", pressure(quantity("120", "mmHg", "mm[Hg]", ""), nil), Part{Vital: "bloodPressure", Shown: "120 mmHg / –"}},
+	} {
+		c.record["resourceType"], c.record["id"], c.record["code"] = "Observation", "x", concept(loinc, c.code)
+		c.record["subject"] = map[string]any{"reference": "Patient/p1"}
+		c.record["encounter"] = map[string]any{"reference": "Encounter/" + visitID}
+		c.want.ID, c.want.Kind = "x", "vital"
+		if got, ok := partOf(i.records["Encounter/"+visitID], c.record); !ok || got != c.want {
+			t.Errorf("got %+v %v, want %+v", got, ok, c.want)
+		}
+	}
+}
+
+func TestValueThatCannotBeExpressedIsNotOverwritten(t *testing.T) {
+	i := begin(t)
+	saved := i.must(i.do(i.savePart, `{"kind":"vital","vital":"oxygen","value":"95","unit":"%"}`, visitID, partID)).(Part)
+	quantity := i.records["Observation/"+partID]["valueQuantity"].(map[string]any)
+	quantity["comparator"] = "<"
+	i.refuses("changed_by_someone_else", i.savePart, `{"kind":"vital","vital":"oxygen","value":"96","unit":"%","version":"`+saved.Version+`"}`, visitID, partID)
+	if now := i.records["Observation/"+partID]["valueQuantity"].(map[string]any); numberIn(now) != "95" || now["comparator"] != "<" {
+		t.Errorf("got %v", now)
+	}
+}
+
+func TestRuledOutAndUnclear(t *testing.T) {
+	i := begin(t)
+	i.must(i.do(i.savePart, `{"kind":"diagnosis","text":"Tuberculosis"}`, visitID, partID))
+	i.records["Condition/"+partID]["verificationStatus"] = concept(hl7+"condition-ver-status", "refuted")
+	i.records["Encounter/"+visitID]["status"] = "unknown"
+	visit := i.must(i.do(i.show, "", visitID, "")).(*Visit)
+	if len(visit.Parts) != 0 || visit.Finished || !visit.Unclear {
+		t.Errorf("got %+v", visit)
+	}
+	i.refuses("changed_by_someone_else", i.finish, `{"version":"1"}`, visitID, "")
+	i.refuses("changed_by_someone_else", i.savePart, fever, visitID, "44444444-4444-4444-8444-444444444444")
+}
+
 func TestList(t *testing.T) {
 	var asked []string
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

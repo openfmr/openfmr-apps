@@ -20,6 +20,7 @@ type Line struct {
 	ID        string   `json:"id"`
 	Started   string   `json:"started"`
 	Finished  bool     `json:"finished"`
+	Unclear   bool     `json:"unclear,omitempty"` // nobody recorded whether it is finished
 	Diagnoses []string `json:"diagnoses,omitempty"`
 }
 
@@ -39,13 +40,14 @@ type Visit struct {
 	Started  string `json:"started"`
 	Ended    string `json:"ended,omitempty"`
 	Finished bool   `json:"finished"`
+	Unclear  bool   `json:"unclear,omitempty"` // like in Line; nothing can be recorded then
 	Parts    []Part `json:"parts"`
 }
 
 // Visits that are only planned, were cancelled or were entered by mistake are not shown.
 var (
-	open  = []string{"in-progress", "arrived", "triaged", "onleave"}
-	ended = []string{"finished", "unknown"}
+	open   = []string{"in-progress", "arrived", "triaged", "onleave"}
+	closed = []string{"finished", "unknown"}
 )
 
 var (
@@ -80,7 +82,7 @@ func (v *visits) list(r *http.Request, s server.Session) (any, error) {
 	}
 	page, err := v.engine.Search(r.Context(), s.Token, "Encounter", url.Values{
 		"patient":     {patient},
-		"status":      {strings.Join(append(slices.Clone(open), ended...), ",")},
+		"status":      {strings.Join(append(slices.Clone(open), closed...), ",")},
 		"_sort":       {"-date"},
 		"_count":      {"20"},
 		"_revinclude": {"Condition:encounter"},
@@ -93,7 +95,7 @@ func (v *visits) list(r *http.Request, s server.Session) (any, error) {
 		Cursor string `json:"cursor,omitempty"`
 	}{[]Line{}, page.Cursor}
 	for _, encounter := range page.Matches {
-		line := Line{ID: text(encounter, "id"), Started: started(encounter), Finished: !isOpen(encounter)}
+		line := Line{ID: text(encounter, "id"), Started: started(encounter), Finished: isFinished(encounter), Unclear: isUnclear(encounter)}
 		for _, part := range partsOf(encounter, page.Included) {
 			line.Diagnoses = append(line.Diagnoses, part.Text)
 		}
@@ -124,7 +126,7 @@ func (v *visits) load(ctx context.Context, token, id string) (*Visit, error) {
 	}
 	encounter := page.Matches[0]
 	visit := &Visit{ID: id, Version: fhir.Version(encounter), Started: started(encounter),
-		Finished: !isOpen(encounter), Parts: partsOf(encounter, page.Included)}
+		Finished: isFinished(encounter), Unclear: isUnclear(encounter), Parts: partsOf(encounter, page.Included)}
 	if visit.Finished {
 		visit.Ended = text(object(encounter["period"]), "end")
 	}
@@ -188,6 +190,9 @@ func (v *visits) finish(r *http.Request, s server.Session) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if isUnclear(encounter) {
+		return nil, changed
+	}
 	// Already finished: the last answer was lost, or a colleague was faster. Both are fine.
 	if isOpen(encounter) {
 		if fhir.Version(encounter) != form.Version {
@@ -228,8 +233,12 @@ func (v *visits) moment() string { return v.now().UTC().Format(time.RFC3339) }
 
 func isOpen(encounter fhir.Record) bool { return slices.Contains(open, text(encounter, "status")) }
 
+func isFinished(encounter fhir.Record) bool { return text(encounter, "status") == "finished" }
+
+func isUnclear(encounter fhir.Record) bool { return text(encounter, "status") == "unknown" }
+
 func shown(encounter fhir.Record) bool {
-	return isOpen(encounter) || slices.Contains(ended, text(encounter, "status"))
+	return isOpen(encounter) || slices.Contains(closed, text(encounter, "status"))
 }
 
 func started(encounter fhir.Record) string {

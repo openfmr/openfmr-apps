@@ -26,6 +26,13 @@ type Part struct {
 	Value      string `json:"value,omitempty"`
 	LowerValue string `json:"lowerValue,omitempty"`
 	Unit       string `json:"unit,omitempty"`
+
+	// Only in answers. Shown is a value as another program recorded it, with its unit, if the
+	// screens have no such unit or can't express it. Then the value itself is left out, so that
+	// nobody shows it with a wrong unit.
+	Shown       string `json:"shown,omitempty"`
+	UnitMissing bool   `json:"unitMissing,omitempty"`
+	Recorded    string `json:"recorded,omitempty"`
 }
 
 // vitals.json holds the codes, units and possible values of every vital sign. The screens
@@ -34,7 +41,16 @@ type Part struct {
 //go:embed vitals.json
 var vitalsFile []byte
 
-type coded struct{ Code, Text string }
+// coded is a LOINC code. Display is LOINC's own name for it, if that differs from our words.
+type coded struct{ Code, Display, Text string }
+
+func (c coded) concept() map[string]any {
+	display := c.Display
+	if display == "" {
+		display = c.Text
+	}
+	return map[string]any{"text": c.Text, "coding": []any{map[string]any{"system": loinc, "code": c.Code, "display": display}}}
+}
 
 type vital struct {
 	coded
@@ -74,7 +90,7 @@ func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
 	if !uuid.MatchString(partID) || form.ID != "" && form.ID != partID {
 		return nil, badRequest
 	}
-	form.ID = partID
+	form.ID, form.Shown, form.UnitMissing, form.Recorded = partID, "", false, ""
 	if err := form.check(); err != nil {
 		return nil, err
 	}
@@ -101,8 +117,8 @@ func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
 		if saved.same(form) {
 			return saved, nil // the last answer was lost
 		}
-		if saved.Version != form.Version {
-			return nil, changed
+		if saved.Version != form.Version || saved.Shown != "" {
+			return nil, changed // or it is a value that the screens can't express, so they can't correct it
 		}
 	} else if form.Version != "" {
 		return nil, notFound
@@ -141,7 +157,7 @@ func absent(err error) bool {
 }
 
 func (p Part) same(other Part) bool {
-	p.ID, p.Version, other.ID, other.Version = "", "", "", ""
+	p.ID, p.Version, p.Recorded = other.ID, other.Version, other.Recorded
 	return p == other
 }
 
@@ -213,21 +229,21 @@ func (p Part) create(encounter fhir.Record, now string) fhir.Record {
 	case "vital":
 		sign := vitals[p.Vital]
 		record["status"] = "final"
-		record["category"] = []any{concept(hl7+"observation-category", "vital-signs", "")}
-		record["code"] = concept(loinc, sign.Code, sign.Text)
+		record["category"] = []any{concept(hl7+"observation-category", "vital-signs")}
+		record["code"] = sign.concept()
 		record["effectiveDateTime"] = now
 		if sign.Lower.Code != "" {
 			record["component"] = []any{
-				map[string]any{"code": concept(loinc, sign.Upper.Code, sign.Upper.Text)},
-				map[string]any{"code": concept(loinc, sign.Lower.Code, sign.Lower.Text)},
+				map[string]any{"code": sign.Upper.concept()},
+				map[string]any{"code": sign.Lower.concept()},
 			}
 		}
 	case "note":
 		record["status"] = "completed"
 		record["date"] = now
 	case "diagnosis":
-		record["clinicalStatus"] = concept(hl7+"condition-clinical", "active", "")
-		record["category"] = []any{concept(hl7+"condition-category", "encounter-diagnosis", "")}
+		record["clinicalStatus"] = concept(hl7+"condition-clinical", "active")
+		record["category"] = []any{concept(hl7+"condition-category", "encounter-diagnosis")}
 		record["recordedDate"] = now
 	}
 	p.fill(record)
@@ -260,13 +276,8 @@ func (p Part) fill(record fhir.Record) {
 	}
 }
 
-func concept(system, code, words string) map[string]any {
-	coding := map[string]any{"system": system, "code": code}
-	c := map[string]any{"coding": []any{coding}}
-	if words != "" {
-		coding["display"], c["text"] = words, words
-	}
-	return c
+func concept(system, code string) map[string]any {
+	return map[string]any{"coding": []any{map[string]any{"system": system, "code": code}}}
 }
 
 func has(concept any, system, code string) bool {
@@ -288,34 +299,29 @@ func component(record fhir.Record, code string) map[string]any {
 
 // partsOf returns the parts of a visit, oldest first.
 func partsOf(encounter fhir.Record, records []fhir.Record) []Part {
-	type dated struct {
-		Part
-		at string
-	}
-	var found []dated
+	parts := []Part{}
 	for _, record := range records {
 		if p, ok := partOf(encounter, record); ok {
-			at := text(record, "effectiveDateTime") + text(record, "date") + text(record, "recordedDate")
-			found = append(found, dated{p, at})
+			parts = append(parts, p)
 		}
 	}
-	slices.SortFunc(found, func(a, b dated) int {
-		return strings.Compare(a.at+a.ID, b.at+b.ID)
-	})
-	parts := make([]Part, len(found))
-	for i, p := range found {
-		parts[i] = p.Part
-	}
+	slices.SortFunc(parts, func(a, b Part) int { return strings.Compare(a.Recorded+a.ID, b.Recorded+b.ID) })
 	return parts
 }
 
 // partOf reads a record as a part of this visit. It says no if the record belongs to another
-// visit or patient, was entered by mistake, or is something that the screens can't show.
+// visit or patient, was entered by mistake or ruled out, or is something that the screens can't show.
 func partOf(encounter, record fhir.Record) (Part, bool) {
 	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
 	if reference(record, "encounter") != "Encounter/"+text(encounter, "id") ||
 		reference(record, "subject") == "" || reference(record, "subject") != reference(encounter, "subject") {
 		return p, false
+	}
+	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"),
+		text(record, "date"), text(record, "recordedDate"), text(record, "issued")} {
+		if p.Recorded == "" {
+			p.Recorded = at
+		}
 	}
 	switch text(record, "resourceType") {
 	case "ClinicalImpression":
@@ -323,7 +329,8 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 		return p, p.Text != "" && text(record, "status") != "entered-in-error"
 	case "Condition":
 		p.Kind, p.Text = "diagnosis", words(record["code"])
-		return p, p.Text != "" && !has(record["verificationStatus"], hl7+"condition-ver-status", "entered-in-error")
+		certain := record["verificationStatus"]
+		return p, p.Text != "" && !has(certain, hl7+"condition-ver-status", "entered-in-error") && !has(certain, hl7+"condition-ver-status", "refuted")
 	case "Observation":
 		p.Kind = "vital"
 		for name, sign := range vitals {
@@ -331,20 +338,59 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 				continue
 			}
 			p.Vital = name
-			value := record["valueQuantity"]
-			if sign.Lower.Code != "" {
-				value = component(record, sign.Upper.Code)["valueQuantity"]
-				p.LowerValue = numberIn(component(record, sign.Lower.Code)["valueQuantity"])
-				if p.LowerValue == "" {
-					return p, false
-				}
-			}
-			p.Value, p.Unit = numberIn(value), text(object(value), "code")
 			status := text(record, "status")
-			return p, p.Value != "" && status != "entered-in-error" && status != "cancelled"
+			return p, p.read(sign, record) && status != "entered-in-error" && status != "cancelled"
 		}
 	}
 	return p, false
+}
+
+// read takes the value out of a vital sign. It says no if there is none.
+func (p *Part) read(sign vital, record fhir.Record) bool {
+	quantities := []map[string]any{object(record["valueQuantity"])}
+	if sign.Lower.Code != "" {
+		quantities = []map[string]any{
+			object(component(record, sign.Upper.Code)["valueQuantity"]),
+			object(component(record, sign.Lower.Code)["valueQuantity"]),
+		}
+	}
+	ours, recorded := true, false
+	for _, q := range quantities {
+		_, known := sign.Units[text(q, "code")]
+		ours = ours && known && text(q, "system") == ucum && text(q, "comparator") == "" &&
+			text(q, "code") == text(quantities[0], "code") && numberIn(q) != ""
+		recorded = recorded || numberIn(q) != ""
+	}
+	if ours {
+		p.Value, p.Unit = numberIn(quantities[0]), text(quantities[0], "code")
+		if len(quantities) == 2 {
+			p.LowerValue = numberIn(quantities[1])
+		}
+		return true
+	}
+	var shown []string
+	for i, q := range quantities {
+		value := numberIn(q)
+		if value == "" {
+			shown = append(shown, "–")
+			continue
+		}
+		unit := unitIn(q)
+		p.UnitMissing = p.UnitMissing || unit == ""
+		if i+1 < len(quantities) && unitIn(quantities[i+1]) == unit {
+			unit = "" // once is enough
+		}
+		shown = append(shown, strings.TrimSpace(text(q, "comparator")+value+" "+unit))
+	}
+	p.Shown = strings.Join(shown, " / ")
+	return recorded
+}
+
+func unitIn(quantity map[string]any) string {
+	if unit := text(quantity, "unit"); unit != "" {
+		return unit
+	}
+	return text(quantity, "code")
 }
 
 func numberIn(quantity any) string {
