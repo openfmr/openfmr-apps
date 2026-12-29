@@ -216,6 +216,7 @@ func TestWhatTheEngineCannotSort(t *testing.T) {
 	for name, more := range map[string]object{
 		"issued":  {"issued": "2026-12-01T00:00:00Z"},
 		"instant": {"effectiveInstant": "2026-12-01T00:00:00Z"},
+		"end":     {"effectivePeriod": object{"end": "2026-12-01T00:00:00Z"}},
 		"timing":  {"effectiveTiming": object{"event": []any{"2026-12-01T00:00:00Z", "2019-12-01T00:00:00Z"}}},
 	} {
 		odd = []any{undated("40.1", more)}
