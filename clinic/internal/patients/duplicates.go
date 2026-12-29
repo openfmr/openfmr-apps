@@ -15,9 +15,11 @@ import (
 const mostDuplicates = 5
 
 // duplicates finds patients who may be the person in the form, the likeliest first. It asks
-// the engine for everybody with the same names, the same birth date and a name in common,
-// or the same phone, and then leaves out those who only look alike to a search.
-func duplicates(ctx context.Context, engine *fhir.Client, token string, d Details) ([]Line, error) {
+// the engine for everybody with the same names (also of the same birth year), the same birth
+// date and a name in common, or the same phone, and then leaves out those who only look alike to a search.
+func duplicates(ctx context.Context, engine *fhir.Client, token string, f Fields) ([]Line, error) {
+	d := Details{GivenName: tidy(value(f.GivenName)), FamilyName: tidy(value(f.FamilyName)),
+		BirthDate: strings.TrimSpace(value(f.BirthDate)), Phone: tidy(value(f.Phone))}
 	if !possibleBirth(d.BirthDate, time.Now()) {
 		d.BirthDate = "" // half typed, so it says nothing about anybody yet
 	}
@@ -30,6 +32,10 @@ func duplicates(ctx context.Context, engine *fhir.Client, token string, d Detail
 			some = append(some, literally.Replace(n))
 		}
 		searches = append(searches, all)
+		// A page holds only the newest of a common name, so the birth date narrows it down.
+		if d.BirthDate != "" {
+			searches = append(searches, url.Values{"name": all["name"], "birthdate": {d.BirthDate[:4]}})
+		}
 		if len(d.BirthDate) > 4 {
 			searches = append(searches, url.Values{"name": {strings.Join(some, ",")}, "birthdate": {d.BirthDate}})
 		}
@@ -41,7 +47,7 @@ func duplicates(ctx context.Context, engine *fhir.Client, token string, d Detail
 	pages, errs := make([]fhir.Page, len(searches)), make([]error, len(searches))
 	var wait sync.WaitGroup
 	for i, search := range searches {
-		search.Set("_count", "50")
+		search.Set("_count", "100")
 		wait.Go(func() { pages[i], errs[i] = engine.Search(ctx, token, "Patient", search, "") })
 	}
 	wait.Wait()

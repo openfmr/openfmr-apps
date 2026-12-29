@@ -18,6 +18,8 @@ type Line struct {
 	Name      string `json:"name"`
 	BirthDate string `json:"birthDate,omitempty"`
 	Gender    string `json:"gender,omitempty"`
+	Inactive  bool   `json:"inactive,omitempty"`
+	Deceased  bool   `json:"deceased,omitempty"`
 }
 
 // Register adds the addresses about patients.
@@ -48,7 +50,7 @@ func Register(app *server.App, engine *fhir.Client) {
 		if err := server.Read(r, &f); err != nil {
 			return nil, err
 		}
-		found, err := duplicates(r.Context(), engine, s.Token, f.over(Details{}))
+		found, err := duplicates(r.Context(), engine, s.Token, f.Fields)
 		if err != nil {
 			return nil, err
 		}
@@ -102,13 +104,14 @@ func line(record fhir.Record) Line {
 	l.ID, _ = record["id"].(string)
 	l.BirthDate, _ = record["birthDate"].(string)
 	l.Gender, _ = record["gender"].(string)
+	l.Inactive, l.Deceased = inactive(record), deceased(record)
 	return l
 }
 
-// name is the name to show.
+// Name is the name to show.
 func Name(record fhir.Record) string { return inWords(shownName(record)) }
 
-// shownName chooses among the names: the official one, then the usual one, then the first that is not old.
+// shownName chooses among the names: the official one, then the usual one, then the first that is in use.
 func shownName(record fhir.Record) map[string]any {
 	var best map[string]any
 	bestRank := 0
@@ -117,6 +120,9 @@ func shownName(record fhir.Record) map[string]any {
 		r, known := rank[text(n, "use")]
 		if !known {
 			r = 1
+		}
+		if !current(n) {
+			r = 0
 		}
 		if inWords(n) != "" && (best == nil || r > bestRank) {
 			best, bestRank = n, r

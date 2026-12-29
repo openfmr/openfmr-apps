@@ -1,10 +1,14 @@
 package patients
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"math"
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -25,10 +29,8 @@ type Details struct {
 	Address    string `json:"address,omitempty"`
 }
 
-// Form is what the screens send. A clinic can leave fields out of its form, so an absent
-// one means "leave it as it is", and an empty one means "remove it".
-type Form struct {
-	Version    string  `json:"version"`
+// Fields are the fields of the form. An absent one is nil.
+type Fields struct {
 	GivenName  *string `json:"givenName"`
 	FamilyName *string `json:"familyName"`
 	BirthDate  *string `json:"birthDate"`
@@ -37,24 +39,41 @@ type Form struct {
 	Address    *string `json:"address"`
 }
 
-// over returns the details with the form filled in over them.
-func (f Form) over(d Details) Details {
-	for _, field := range []struct{ to, from *string }{
-		{&d.GivenName, f.GivenName}, {&d.FamilyName, f.FamilyName}, {&d.BirthDate, f.BirthDate},
-		{&d.Gender, f.Gender}, {&d.Phone, f.Phone}, {&d.Address, f.Address},
-	} {
-		if field.from != nil {
-			*field.to = strings.TrimSpace(plain(*field.from))
-		}
+// Form is what the screens send. A clinic can leave fields out of its form, so an absent
+// one means "leave it as it is", and an empty one means "remove it".
+type Form struct {
+	Version string `json:"version"` // absent when registering
+	Fields
+	// Read is what the form showed before anybody typed. A record can hold several phones,
+	// so this says which one was meant. Without it, a change only ever adds.
+	Read Fields `json:"read"`
+}
+
+// changed compares a field with what was read, and says what it was and what it shall be.
+func changed(read, typed *string, clean func(string) string) (from, to string, differs bool) {
+	if read != nil {
+		from = clean(*read)
 	}
-	d.GivenName, d.FamilyName, d.Phone = tidy(d.GivenName), tidy(d.FamilyName), tidy(d.Phone)
-	return d
+	if typed == nil {
+		return from, from, false
+	}
+	to = clean(*typed)
+	return from, to, from != to
+}
+
+func value(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // Patient is one patient, for their own screen.
 type Patient struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Inactive bool   `json:"inactive,omitempty"`
+	Deceased bool   `json:"deceased,omitempty"`
 	Details
 }
 
@@ -71,7 +90,14 @@ var places = map[string]string{
 func patient(record fhir.Record) Patient {
 	p := Patient{Name: Name(record), Details: details(record)}
 	p.ID = text(record, "id")
+	p.Inactive, p.Deceased = inactive(record), deceased(record)
 	return p
+}
+
+func inactive(record fhir.Record) bool { return record["active"] == false }
+
+func deceased(record fhir.Record) bool {
+	return record["deceasedBoolean"] == true || text(record, "deceasedDateTime") != ""
 }
 
 func details(record fhir.Record) Details {
@@ -83,29 +109,37 @@ func details(record fhir.Record) Details {
 		BirthDate:  text(record, "birthDate"),
 		Gender:     text(record, "gender"),
 		Phone:      tidy(text(shownPhone(record), "value")),
-		Address:    addressInWords(shownAddress(record)),
+		Address:    lines(addressInWords(shownAddress(record))),
 	}
 }
 
 // register saves a new patient under the id that the form chose. If an earlier try was saved
-// although its answer got lost, that one comes back. If the form was changed in between,
+// although its answer got lost, that one comes back. If anything in it differs from the form,
 // it answers ErrChanged, because saying "saved" would lose what was typed since.
 func register(ctx context.Context, engine *fhir.Client, token, id string, f Form) (fhir.Record, error) {
 	record := fhir.Record{"resourceType": "Patient"}
+	f.Read = Fields{}
 	if _, err := change(record, f); err != nil {
 		return nil, err
 	}
+	wanted := details(record)
 	saved, err := engine.CreateAs(ctx, token, id, record)
 	if err != nil {
 		return nil, err
 	}
-	if differs, err := change(saved, f); differs || err != nil {
+	got := details(saved)
+	got.Version = ""
+	if got != wanted {
 		return nil, fhir.ErrChanged
 	}
 	return saved, nil
 }
 
-// update changes the record that was read, and nothing in it that the form doesn't show.
+// update changes the record that was read, and nothing in it that the form didn't change.
+//
+// A save whose answer got lost can be sent again with the same version: if everything in it
+// is done already, the newest record comes back and nothing is saved. That says nothing about
+// other forms, so a form that was changed in between must first find out what was saved.
 func update(ctx context.Context, engine *fhir.Client, token, id string, f Form) (fhir.Record, error) {
 	record, err := engine.Read(ctx, token, "Patient", id)
 	if err != nil {
@@ -119,89 +153,145 @@ func update(ctx context.Context, engine *fhir.Client, token, id string, f Form) 
 	case err != nil:
 		return nil, err
 	case !changed:
-		// Everything is as typed. This also makes it harmless to repeat a save whose answer got lost.
 		return record, nil
 	}
 	return engine.Update(ctx, token, record)
 }
 
-// change puts the form into the record and says whether that changed anything. It touches
-// only the name, phone and address that the form showed, and keeps all others.
+// change carries over what was typed and says whether that changed anything in the record.
+// It changes only the name, phone and address that were read, found by their value. If that
+// one is gone, removing it is already done, and something new gets an entry of its own.
+// Remarks about an old value, such as when it ended, go with it.
 func change(record fhir.Record, f Form) (bool, error) {
-	was := details(record)
-	is := f.over(was)
-	if err := check(was, is); err != nil {
-		return false, err
-	}
-	if was == is {
-		return false, nil
-	}
-	if was.GivenName != is.GivenName || was.FamilyName != is.FamilyName {
-		n := shownName(record)
-		if n == nil {
-			n = add(record, "name", map[string]any{})
-		}
-		changeName(n, is.GivenName, is.FamilyName)
-	}
-	put(record, "birthDate", is.BirthDate)
-	put(record, "gender", is.Gender)
-	if was.Phone != is.Phone {
-		p := shownPhone(record)
-		switch {
-		case is.Phone == "":
-			remove(record, "telecom", p)
-		case p == nil:
-			add(record, "telecom", map[string]any{"system": "phone", "value": is.Phone})
-		default:
-			p["value"] = is.Phone
-		}
-	}
-	if was.Address != is.Address {
-		a := shownAddress(record)
-		switch {
-		case is.Address == "":
-			remove(record, "address", a)
-		case a == nil:
-			add(record, "address", map[string]any{"text": is.Address})
-		default:
-			// The old street and city would contradict the new text.
-			for _, part := range addressParts {
-				drop(a, part)
-			}
-			a["text"] = is.Address
-		}
-	}
-	return true, nil
-}
-
-// check looks only at what was changed, so that an odd old value never stops another correction.
-func check(was, is Details) error {
 	problem := &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid"}
 	wrong := func(field string) {
 		problem.Fields = append(problem.Fields, server.Field{Name: field, Code: "invalid"})
 	}
-	noName := is.GivenName == "" && is.FamilyName == ""
-	if noName && (was.Version == "" || was.GivenName != "" || was.FamilyName != "") {
+	oldGiven, given, givenDiffers := changed(f.Read.GivenName, f.GivenName, tidy)
+	oldFamily, family, familyDiffers := changed(f.Read.FamilyName, f.FamilyName, tidy)
+	_, birth, birthDiffers := changed(f.Read.BirthDate, f.BirthDate, strings.TrimSpace)
+	_, gender, genderDiffers := changed(f.Read.Gender, f.Gender, strings.TrimSpace)
+	oldPhone, phone, phoneDiffers := changed(f.Read.Phone, f.Phone, tidy)
+	oldAddress, address, addressDiffers := changed(f.Read.Address, f.Address, lines)
+
+	nameDiffers := givenDiffers || familyDiffers
+	var n map[string]any
+	if nameDiffers {
+		n = findName(record, func(g, fam string) bool {
+			// A half that the form neither showed nor sent can be anything.
+			return (g == oldGiven || f.Read.GivenName == nil && f.GivenName == nil) &&
+				(fam == oldFamily || f.Read.FamilyName == nil && f.FamilyName == nil)
+		})
+		theirGiven, theirFamily := nameParts(n)
+		if f.GivenName == nil && n != nil {
+			given = theirGiven
+		}
+		if f.FamilyName == nil && n != nil {
+			family = theirFamily
+		}
+	}
+	// Only what was changed is checked, so that an odd old value never stops another correction.
+	if given == "" && family == "" && (nameDiffers || f.Version == "") {
 		wrong("givenName")
 	}
-	if is.BirthDate != was.BirthDate && is.BirthDate != "" && !possibleBirth(is.BirthDate, time.Now()) {
+	if birthDiffers && birth != "" && !possibleBirth(birth, time.Now()) {
 		wrong("birthDate")
 	}
-	for _, f := range []struct {
-		name, was, is string
-		most          int
+	for _, field := range []struct {
+		name, value string
+		differs     bool
+		most        int
 	}{
-		{"givenName", was.GivenName, is.GivenName, 200},
-		{"familyName", was.FamilyName, is.FamilyName, 200},
-		{"phone", was.Phone, is.Phone, 200},
-		{"address", was.Address, is.Address, 1000},
+		{"givenName", given, givenDiffers, 200},
+		{"familyName", family, familyDiffers, 200},
+		{"phone", phone, phoneDiffers, 200},
+		{"address", address, addressDiffers, 1000},
 	} {
-		if f.was != f.is && utf8.RuneCountInString(f.is) > f.most {
-			wrong(f.name)
+		if field.differs && utf8.RuneCountInString(field.value) > field.most {
+			wrong(field.name)
 		}
 	}
 	if len(problem.Fields) > 0 {
-		return problem
+		return false, problem
+	}
+
+	done := false // whether anything changed
+	if nameDiffers {
+		same := func(g, fam string) bool { return g == given && fam == family }
+		switch {
+		case n != nil:
+			changeName(n, given, family)
+			done = true
+		case findName(record, same) == nil:
+			changeName(add(record, "name", map[string]any{}), given, family)
+			done = true
+		}
+	}
+	for _, one := range []struct {
+		key, value string
+		differs    bool
+	}{{"birthDate", birth, birthDiffers}, {"gender", gender, genderDiffers}} {
+		if one.differs && text(record, one.key) != one.value {
+			drop(record, one.key)
+			put(record, one.key, one.value)
+			done = true
+		}
+	}
+	if phoneDiffers {
+		p := find(phones(record), phoneNumber, oldPhone)
+		switch {
+		case p != nil && phone == "":
+			remove(record, "telecom", p)
+			done = true
+		case p != nil:
+			for _, about := range []string{"value", "period", "extension"} {
+				drop(p, about)
+			}
+			p["value"] = phone
+			done = true
+		case phone != "" && find(phones(record), phoneNumber, phone) == nil:
+			add(record, "telecom", map[string]any{"system": "phone", "value": phone})
+			done = true
+		}
+	}
+	if addressDiffers {
+		words := func(a map[string]any) string { return lines(addressInWords(a)) }
+		a := find(addresses(record), words, oldAddress)
+		switch {
+		case a != nil && address == "":
+			remove(record, "address", a)
+			done = true
+		case a != nil:
+			// The old street, city or place on a map would contradict the new text.
+			for _, about := range append([]string{"text", "period", "extension"}, addressParts...) {
+				drop(a, about)
+			}
+			a["text"] = address
+			done = true
+		case address != "" && find(addresses(record), words, address) == nil:
+			add(record, "address", map[string]any{"text": address})
+			done = true
+		}
+	}
+	return done, nil
+}
+
+// find returns the first one whose words are these.
+func find(among []map[string]any, words func(map[string]any) string, wanted string) map[string]any {
+	for _, one := range among {
+		if wanted != "" && words(one) == wanted {
+			return one
+		}
+	}
+	return nil
+}
+
+// findName looks at the name that is shown first.
+func findName(record fhir.Record, fits func(given, family string) bool) map[string]any {
+	for _, n := range append([]map[string]any{shownName(record)}, list(record, "name")...) {
+		if given, family := nameParts(n); n != nil && given+family != "" && fits(given, family) {
+			return n
+		}
 	}
 	return nil
 }
@@ -220,7 +310,21 @@ func possibleBirth(date string, now time.Time) bool {
 	return date >= "1850" && date <= now.UTC().AddDate(0, 0, 1).Format(layout)
 }
 
-func tidy(s string) string { return strings.Join(words(s), " ") }
+func tidy(s string) string { return visible(strings.Join(words(s), " ")) }
+
+// lines tidies a longer text, and keeps its lines.
+func lines(s string) string { return visible(strings.TrimSpace(plain(s))) }
+
+// visible returns "" for a text that nobody could see. Some characters that count as
+// letters or symbols are blank as well.
+func visible(s string) string {
+	for _, r := range s {
+		if unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) && !strings.ContainsRune("\u115f\u1160\u2800\u3164\uffa0", r) {
+			return s
+		}
+	}
+	return ""
+}
 
 // plain removes control characters, which a record can't hold, but keeps the lines.
 func plain(s string) string {
@@ -244,12 +348,17 @@ func nameParts(n map[string]any) (given, family string) {
 
 func changeName(n map[string]any, given, family string) {
 	oldGiven, oldFamily := nameParts(n)
-	if whole := rewritten(tidy(text(n, "text")), oldGiven, oldFamily, given, family); whole != "" {
-		n["text"] = whole
-	} else {
-		drop(n, "text") // it would go on showing the old name
+	drop(n, "period")
+	if family == "" && text(n, "family") == "" && len(texts(n, "given")) == 0 && text(n, "text") != "" {
+		drop(n, "text")
+		n["text"] = given // still nobody knows where to cut it
+		return
 	}
+	whole := rewritten(tidy(text(n, "text")), oldGiven, oldFamily, given, family)
+	drop(n, "text") // if it can't be corrected, it would go on showing the old name
+	put(n, "text", whole)
 	if oldFamily != family {
+		drop(n, "family")
 		put(n, "family", family)
 	}
 	if oldGiven == given && len(texts(n, "given")) > 0 {
@@ -277,39 +386,71 @@ func changeName(n map[string]any, given, family string) {
 	}
 }
 
-// rewritten writes a whole name anew in the order it had, such as the family name first.
-// It returns "" if the order can't be seen.
+// rewritten corrects a whole name and keeps its order and titles, such as "Dr" or the family
+// name first. It returns "" if it can't tell where the changed part is.
 func rewritten(whole, oldGiven, oldFamily, given, family string) string {
-	if oldGiven == "" || oldFamily == "" || given == "" || family == "" {
-		return ""
-	}
-	for _, between := range []string{" ", ""} {
-		switch whole {
-		case oldGiven + between + oldFamily:
-			return given + between + family
-		case oldFamily + between + oldGiven:
-			return family + between + given
+	for _, part := range [][2]string{{oldGiven, given}, {oldFamily, family}} {
+		if part[0] == part[1] {
+			continue
 		}
+		if part[0] == "" || part[1] == "" || strings.Count(whole, part[0]) != 1 {
+			return ""
+		}
+		whole = strings.Replace(whole, part[0], part[1], 1)
 	}
-	return ""
+	return whole
 }
 
-func shownPhone(record fhir.Record) map[string]any {
+// current reports whether a name, phone or address is in use today.
+func current(m map[string]any) bool {
+	period, _ := m["period"].(map[string]any)
+	// Dates can be only a year or a month, so compare as much as is known.
+	today := func(date string) string { return time.Now().Format(time.DateOnly)[:min(len(date), 10)] }
+	start, end := text(period, "start"), text(period, "end")
+	ended := end != "" && end[:min(len(end), 10)] < today(end)
+	begun := start == "" || start[:min(len(start), 10)] <= today(start)
+	return text(m, "use") != "old" && begun && !ended
+}
+
+// phones returns the phones in use, the preferred one first.
+func phones(record fhir.Record) []map[string]any {
+	var found []map[string]any
 	for _, t := range list(record, "telecom") {
-		if text(t, "system") == "phone" && text(t, "use") != "old" && text(t, "value") != "" {
-			return t
+		if text(t, "system") == "phone" && phoneNumber(t) != "" && current(t) {
+			found = append(found, t)
 		}
 	}
-	return nil
+	rank := func(t map[string]any) int {
+		if n, err := strconv.Atoi(fmt.Sprint(t["rank"])); err == nil {
+			return n
+		}
+		return math.MaxInt
+	}
+	slices.SortStableFunc(found, func(a, b map[string]any) int { return cmp.Compare(rank(a), rank(b)) })
+	return found
 }
 
-func shownAddress(record fhir.Record) map[string]any {
+func phoneNumber(t map[string]any) string { return tidy(text(t, "value")) }
+
+func addresses(record fhir.Record) []map[string]any {
+	var found []map[string]any
 	for _, a := range list(record, "address") {
-		if text(a, "use") != "old" && addressInWords(a) != "" {
-			return a
+		if addressInWords(a) != "" && current(a) {
+			found = append(found, a)
 		}
 	}
-	return nil
+	return found
+}
+
+func shownPhone(record fhir.Record) map[string]any { return first(phones(record)) }
+
+func shownAddress(record fhir.Record) map[string]any { return first(addresses(record)) }
+
+func first(all []map[string]any) map[string]any {
+	if len(all) == 0 {
+		return nil
+	}
+	return all[0]
 }
 
 var addressParts = []string{"line", "city", "district", "state", "postalCode", "country"}
