@@ -57,37 +57,25 @@ func Register(app *server.App, engine *fhir.Client) {
 		return map[string]any{"patients": found}, nil
 	})
 	app.Handle("GET /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
-		record, err := engine.Read(r.Context(), s.Token, "Patient", r.PathValue("id"))
-		if err != nil {
-			return nil, err
-		}
-		return patient(record), nil
+		return show(r.Context(), engine, s.Token, r.PathValue("id"))
 	})
 	app.Handle("POST /api/patients/{id}/compare", func(r *http.Request, s server.Session) (any, error) {
 		var f Form
 		if err := server.Read(r, &f); err != nil {
 			return nil, err
 		}
-		record, err := engine.Read(r.Context(), s.Token, "Patient", r.PathValue("id"))
+		record, answers, _, err := both(r.Context(), engine, s.Token, r.PathValue("id"))
 		if err != nil {
 			return nil, err
 		}
-		return compare(record, f), nil
+		return compare(record, answers, f), nil
 	})
 	app.Handle("PUT /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
 		var f Form
 		if err := server.Read(r, &f); err != nil {
 			return nil, err
 		}
-		save := update
-		if f.Version == "" {
-			save = register
-		}
-		record, err := save(r.Context(), engine, s.Token, r.PathValue("id"), f)
-		if err != nil {
-			return nil, server.Mistakes(err, places)
-		}
-		return patient(record), nil
+		return save(r.Context(), engine, s.Token, r.PathValue("id"), f)
 	})
 }
 

@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -116,7 +117,7 @@ func distinct(options []Option) bool {
 func describeForm(record fhir.Record, setup json.RawMessage) {
 	var form struct{ Fields []Field }
 	_ = json.Unmarshal(setup, &form) // it was checked before
-	record["version"] = FormVersion(setup)
+	record["version"] = formVersion(setup)
 	record["subjectType"] = []any{"Patient"}
 	items := []any{}
 	for _, f := range form.Fields {
@@ -145,8 +146,34 @@ func describeForm(record fhir.Record, setup json.RawMessage) {
 	}
 }
 
-// FormVersion is the version of a form in the engine's record of it.
-func FormVersion(setup json.RawMessage) string {
+// Form is a form that the clinic works with: which fields it has, and what it requires.
+type Form struct {
+	Vitals  []Vital // only of a visit form
+	Fields  []Field
+	Version string // as the screens know it
+	Address string // for the answers: which form, in which version
+}
+
+// FormInUse reads the patient form or the visit form. Without fields the usual form counts. After
+// an error nobody knows what the clinic requires.
+func FormInUse(ctx context.Context, engine *fhir.Client, token, name string) (Form, error) {
+	used, err := InUse(ctx, engine, token, name)
+	if err != nil {
+		return Form{}, err
+	}
+	form := Form{Version: used.Version, Address: "https://openfmr.com/fhir/" + recordID(name, false)}
+	if used.Setup != nil {
+		form.Address += "|" + formVersion(used.Setup)
+		err = json.Unmarshal(used.Setup, &struct {
+			Vitals *[]Vital
+			Fields *[]Field
+		}{&form.Vitals, &form.Fields})
+	}
+	return form, err
+}
+
+// formVersion is the version of a form in the engine's record of it.
+func formVersion(setup json.RawMessage) string {
 	sum := sha256.Sum256(setup)
 	return hex.EncodeToString(sum[:8])
 }

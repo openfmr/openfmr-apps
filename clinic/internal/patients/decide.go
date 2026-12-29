@@ -6,6 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 )
 
@@ -223,9 +224,17 @@ func keys(names [][2]string) []string {
 type Comparison struct {
 	Version string  `json:"version"`
 	Read    Reading `json:"read"`
-	Typed   Details `json:"typed"`
+	Typed   Typed   `json:"typed"`
+	// Answers are those to the clinic's own questions that are saved now.
+	Answers []forms.Answer `json:"answers"`
 	// Gone are the fields whose value is not there any more, although others of its kind may be.
 	Gone []string `json:"gone"`
+}
+
+// Typed is what the form goes on with.
+type Typed struct {
+	Details
+	Answers forms.Values `json:"answers"`
 }
 
 // leaves reports whether the form never changed this field, also not in an earlier try.
@@ -235,9 +244,9 @@ func (f Form) leaves(of func(Details) string) bool {
 	})
 }
 
-func compare(record fhir.Record, f Form) Comparison {
+func compare(record, answers fhir.Record, f Form) Comparison {
 	p := decide(record, f)
-	c := Comparison{Version: fhir.Version(record), Read: reading(record), Gone: []string{}}
+	c := Comparison{Version: fhir.Version(record), Read: reading(record), Gone: []string{}, Answers: forms.In(answers)}
 	given, family := halves(p.name.read)
 	typedGiven, typedFamily := halves(p.name.typed)
 	if p.name.ask && !p.name.gone && f.Read != nil {
@@ -252,7 +261,18 @@ func compare(record fhir.Record, f Form) Comparison {
 		}
 	}
 	c.Read.Details = Details{given, family, p.birthDate.read, p.gender.read, p.phone.read, p.address.read}
-	c.Typed = Details{typedGiven, typedFamily, p.birthDate.typed, p.gender.typed, p.phone.typed, p.address.typed}
+	c.Typed.Details = Details{typedGiven, typedFamily, p.birthDate.typed, p.gender.typed, p.phone.typed, p.address.typed}
+	c.Read.Answers, c.Typed.Answers = forms.ValuesIn(answers), forms.ValuesIn(answers)
+	sent := f.sent()
+	for id, typed := range sent.Typed {
+		if !sent.Touched(id) {
+			continue
+		}
+		c.Typed.Answers[id] = typed
+		if sent.Read[id] != "" && c.Read.Answers[id] == "" {
+			c.Gone = append(c.Gone, id)
+		}
+	}
 	for _, g := range []struct {
 		decision
 		fields []string

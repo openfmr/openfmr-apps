@@ -175,8 +175,23 @@ func (s Sent) Touched(id string) bool {
 	})
 }
 
-// changes says what is left to do. It returns fhir.ErrChanged if somebody else changed an answer
-// that this form changes too.
+// Changes reports whether the form changed any answer.
+func (s Sent) Changes() bool {
+	for id := range s.Typed {
+		if s.Touched(id) {
+			return true
+		}
+	}
+	return false
+}
+
+// Conflict returns fhir.ErrChanged if somebody else changed an answer that this form changes too.
+func (s Sent) Conflict(now Values) error {
+	_, err := s.changes(now)
+	return err
+}
+
+// changes says what is left to do.
 func (s Sent) changes(now Values) (Values, error) {
 	left := Values{}
 	for id, typed := range s.Typed {

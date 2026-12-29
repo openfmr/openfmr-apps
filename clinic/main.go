@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
@@ -73,6 +74,7 @@ func run(ctx context.Context) error {
 	patients.Register(app, engine)
 	visits.Register(app, engine)
 	setup.Register(app, engine)
+	forms.Register(app, engine)
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
 	return server.Run(ctx, listen, app)
 }

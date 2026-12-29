@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
@@ -37,6 +38,8 @@ type Fields struct {
 	Gender     *string `json:"gender"`
 	Phone      *string `json:"phone"`
 	Address    *string `json:"address"`
+	// Answers are those to the clinic's own questions. The package forms looks after them.
+	Answers forms.Values `json:"answers"`
 }
 
 // over returns the details with the fields filled in over them.
@@ -64,6 +67,8 @@ type Reading struct {
 	Names     [][2]string `json:"names,omitempty"` // given and family name
 	Phones    []string    `json:"phones,omitempty"`
 	Addresses []string    `json:"addresses,omitempty"`
+
+	Answers forms.Values `json:"answers,omitempty"`
 }
 
 // Form is what the screens send. A clinic can leave fields out of its form, so an absent
@@ -74,6 +79,8 @@ type Form struct {
 	Read *Reading `json:"read"`
 	// Tried are earlier tries of this form whose answers got lost, the oldest first.
 	Tried []Fields `json:"tried"`
+	// Form is the version of the clinic's form that the screen showed. Absent if it is not known.
+	Form *string `json:"form"`
 }
 
 // Patient is one patient, for their own screen.
@@ -84,7 +91,11 @@ type Patient struct {
 	Inactive bool   `json:"inactive,omitempty"`
 	Deceased bool   `json:"deceased,omitempty"`
 	Details
-	Read Reading `json:"read"`
+	Read    Reading        `json:"read"`
+	Answers []forms.Answer `json:"answers"`
+	// AnswersProblem is the code of why the answers can't be read, or, after a save, why they are
+	// not saved although the patient is.
+	AnswersProblem string `json:"answersProblem,omitempty"`
 }
 
 // places leads from a problem that the engine found to a field of the form.
@@ -97,9 +108,10 @@ var places = map[string]string{
 	"Patient.address":     "address",
 }
 
-func patient(record fhir.Record) Patient {
+func patient(record, answers fhir.Record) Patient {
 	r := reading(record)
-	p := Patient{Version: fhir.Version(record), Name: Name(record), Details: r.Details, Read: r}
+	r.Answers = forms.ValuesIn(answers)
+	p := Patient{Answers: forms.In(answers), Version: fhir.Version(record), Name: Name(record), Details: r.Details, Read: r}
 	p.ID = text(record, "id")
 	p.Inactive, p.Deceased = inactive(record), deceased(record)
 	return p
