@@ -18,7 +18,7 @@ Written on 2026-12-29. The four setup lanes (S2-D forms, S2-E start page, S2-F s
 
 ## Open
 
-- **S2 isn't over.** What is left is [the check with two people](S2-check.md). Both cards were rehearsed with a script on a fresh clinic, with the restart in between, and work. That says nothing about whether a person finds the way.
+- **S2 isn't over.** What is left is [the check with two people](S2-check.md). The maintainer postponed it on 2026-12-29 and let S3 begin; it is not passed. Both cards were rehearsed with a script on a fresh clinic, with the restart in between, and work. That says nothing about whether a person finds the way.
 - Not checked by anyone: the Arabic by a native speaker, a screen reader, a real phone.
 - **Several copies of the server at once:** tried with two on one engine. When both change or finish the same thing, exactly one wins and the other is told, 25 times out of 25. Two first saves under the same new id are different: 24 times out of 25 both were told "saved" and one text was lost, with one copy just as with two. Ids are random for each row of a screen, so two people can't cause it, only one screen that saves the same row twice at once. The engine can't refuse it yet (see [engine requests](../engine-requests.md)). A login is known only to the copy that made it, because sessions are kept in memory. Until they have a store of their own, whoever runs several copies must send each person always to the same one.
 - A clinic whose own colours have edges that are hard to see on the page would now see the usual look, and a message, until it corrects them. A theme folder with such edges is refused at the start. Nobody has either yet.

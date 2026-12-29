@@ -65,6 +65,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if key == "" {
+		e.transaction(w, r)
+		return
+	}
 	if kind, ok := strings.CutSuffix(key, "/_search"); ok {
 		entries := []any{}
 		for key, record := range e.Records {
@@ -94,6 +98,34 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(e.Records[key])
+}
+
+// transaction saves everything or nothing.
+func (e *Engine) transaction(w http.ResponseWriter, r *http.Request) {
+	all, _ := decode(r.Body)["entry"].([]any)
+	records := []fhir.Record{}
+	for _, one := range all {
+		request, record := one.(map[string]any)["request"].(map[string]any), one.(map[string]any)["resource"].(map[string]any)
+		if want, _ := request["ifMatch"].(string); want != "" && want != `W/"`+fhir.Version(e.Records[request["url"].(string)])+`"` {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			return
+		}
+		records = append(records, record)
+	}
+	saved, lost := []any{}, false
+	for _, record := range records {
+		key := record["resourceType"].(string) + "/" + record["id"].(string)
+		e.Put(record)
+		e.Saves = append(e.Saves, key)
+		lost = lost || e.LoseAnswer != "" && record["resourceType"] == e.LoseAnswer
+		saved = append(saved, map[string]any{"resource": e.Records[key]})
+	}
+	if lost {
+		e.LoseAnswer = ""
+		w.WriteHeader(http.StatusBadGateway)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"resourceType": "Bundle", "entry": saved})
 }
 
 // Setup is a record that holds a clinic's setup, as the package setup keeps it.

@@ -28,6 +28,9 @@ async function ask(path: string, init: RequestInit = {}) {
 }
 const found = async (path: string): Promise<any[]> => ((await (await ask(path)).json()).entry ?? []).map((e: any) => e.resource)
 
+/** The answers that the patient's own record holds. */
+const answersOf = async (patient: string): Promise<any[]> => ((await (await ask(`Patient/${patient}`)).json()).contained ?? []).filter((r: any) => r.resourceType === 'QuestionnaireResponse')
+
 /** Switches a setup on without the screen. */
 async function use(page: Page, name: string, setup: object) {
   const address = `/api/setup/${name}`
@@ -95,7 +98,7 @@ test('an administrator adds a required choice, a receptionist fills it in, and t
 
   // The engine has it with its question, and the version of the form.
   const patient = new URL(desk.url()).pathname.split('/').pop()!
-  const [answers, ...more] = await found(`QuestionnaireResponse?patient=${patient}`)
+  const [answers, ...more] = await answersOf(patient)
   expect(more).toEqual([])
   const form = await (await ask('Questionnaire/clinic-patient-form')).json()
   expect(answers.questionnaire).toBe(`https://openfmr.com/fhir/clinic-patient-form|${form.version}`)
@@ -131,30 +134,28 @@ test('fields of the app get the clinic’s own name in each language', async ({ 
   await expect(field(page, 'Phone')).toHaveCount(0)
 })
 
-test('if only the answers can’t be saved, it says so, and saving again makes no second patient', async ({ page }) => {
+test('if the answer to a save is lost, saving again makes no second patient and keeps the clinic’s own answers', async ({ page }) => {
   await login(page)
   await use(page, 'patient-form', { fields: [...usualFields, village] })
   await page.goto('/patients/new')
   await field(page, 'Given name').fill('Pavika')
   await field(page, 'Village').fill('Hill')
-  // The patient is really saved. The answers are kept from the server, as if the engine failed in between.
-  let failed = false
+  let lost = false
   await page.route('**/api/patients/*', async (route) => {
-    if (failed || route.request().method() !== 'PUT') return route.continue()
-    failed = true
-    const saved = await (await route.fetch({ postData: { ...route.request().postDataJSON(), answers: {} } })).json()
-    await route.fulfill({ json: { ...saved, answersProblem: 'engine_unreachable' } })
+    if (lost || route.request().method() !== 'PUT') return route.continue()
+    lost = true
+    await route.fetch()
+    await route.abort()
   })
   await button(page, 'Save').click()
-  await expect(page.getByText(/The patient is saved.*Village/)).toBeVisible()
-  await expect(field(page, 'Village')).toHaveValue('Hill')
-  await accessible(page)
+  await expect(page.getByText('There is no connection.')).toBeVisible()
+  await field(page, 'Village').fill('Lake')
   await button(page, 'Save').click()
   await expect(heading(page, 'Pavika')).toBeVisible()
-  await expect(fact(page, 'Village')).toHaveText('Hill')
-  const id = new URL(page.url()).pathname.split('/').pop()
+  await expect(fact(page, 'Village')).toHaveText('Lake')
+  const id = new URL(page.url()).pathname.split('/').pop()!
   expect((await found('Patient?name=Pavika')).map((p) => p.id)).toEqual([id])
-  expect(await found(`QuestionnaireResponse?patient=${id}`)).toHaveLength(1)
+  expect(await answersOf(id)).toHaveLength(1)
 })
 
 test('two people answer at the same time: other answers both stay, the same one is asked about', async ({ page, browser }) => {

@@ -1,10 +1,10 @@
-import { Button, go, Link, Panel, Problem, ProblemNotice, useMistakes, useText, useUnsaved } from '@openfmr/kit'
+import { Button, go, Link, Panel, ProblemNotice, useMistakes, useText, useUnsaved } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 import { withAnswers, type FieldSetup } from '../forms/fields'
 import { OneField } from '../forms/OneField'
 import { useWords } from '../forms/useWords'
 import { Value } from '../forms/Value'
-import { compare, detailsOf, type Draft, duplicates, isProblem, type Line, mistakesIn, same, store, tidy } from './details'
+import { compare, type Draft, duplicates, isProblem, type Line, mistakesIn, same, store, tidy } from './details'
 import { nameFields, shown } from './fields'
 import type { FormProps } from './index'
 import { People } from './People'
@@ -17,7 +17,7 @@ const unsure = ['offline', 'engine_unreachable', 'internal']
 
 /** Registers a patient, or changes one if the draft has a version. */
 export function PatientForm({ form: { fields: asked, version: formVersion }, renew, start }: FormProps & { start: Draft }) {
-  const { t, language } = useText()
+  const { t } = useText()
   const words = useWords()
   const [draft, setDraft] = useState(start)
   const setup = withAnswers(asked, draft.answers)
@@ -27,7 +27,6 @@ export function PatientForm({ form: { fields: asked, version: formVersion }, ren
   const [error, setError] = useState<unknown>()
   const [mistakes, setMistakes] = useState<ReturnType<typeof mistakesIn>>({})
   const [formChanged, setFormChanged] = useState(false)
-  const [notSaved, setNotSaved] = useState<FieldSetup[]>([]) // answers that were not saved, although the patient was
   const [alike, setAlike] = useState<Line[]>([])
   const [alikeFailed, setAlikeFailed] = useState(false)
   const [conflict, setConflict] = useState<{ fields: string[]; gone: string[] }>()
@@ -122,10 +121,8 @@ export function PatientForm({ form: { fields: asked, version: formVersion }, ren
           setConflict({ gone, fields: fields.map((f) => f.id).filter((n) => next.before[n] !== (before[n] ?? '') || next.typed[n] !== next.before[n]) })
           setFocus({ on: 'conflict' })
         }
-        setNotSaved([])
-        let saved
         try {
-          saved = await store(now, fields, formVersion)
+          await store(now, fields, formVersion)
         } catch (e) {
           if (unsure.some((code) => isProblem(e, code))) setDraft({ ...now, tried: [...now.tried, details] })
           if (isProblem(e, 'form_changed')) {
@@ -135,15 +132,6 @@ export function PatientForm({ form: { fields: asked, version: formVersion }, ren
           }
           if (!isProblem(e, 'changed_by_someone_else')) throw e
           return await differ(now)
-        }
-        if (saved.answersProblem) {
-          // The patient is saved. From here on only the answers are left to save.
-          const known = detailsOf(setup.filter((f) => !f.own), saved.read)
-          const next: Draft = { ...now, version: saved.version, read: saved.read, before: { ...before, ...known }, typed: { ...details, ...known }, tried: [...now.tried, details] }
-          setDraft(next)
-          if (saved.answersProblem === 'changed_by_someone_else') return await differ(next)
-          setNotSaved(fields.filter((f) => f.own && details[f.id] !== (before[f.id] ?? '')))
-          throw new Problem(saved.answersProblem)
         }
       }
       if (open.current) go(`/patients/${id}`, { ask: false })
@@ -207,7 +195,6 @@ export function PatientForm({ form: { fields: asked, version: formVersion }, ren
           )}
         </div>
         {formChanged && <div className="notice" role="alert"><p>{t('patients.formChanged')}</p></div>}
-        {notSaved.length > 0 && <div className="notice" role="alert"><p>{t('patients.answersNotSaved', { names: new Intl.ListFormat(language).format(notSaved.map((f) => words(f.label))) })}</p></div>}
         {error !== undefined && <ProblemNotice error={error} />}
         {isNew && unsure.some((code) => isProblem(error, code)) && <p className="wide">{t('patients.saveAgain')}</p>}
         <div className="actions">

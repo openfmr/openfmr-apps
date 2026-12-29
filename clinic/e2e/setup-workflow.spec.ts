@@ -388,7 +388,7 @@ test('kinds of visit are chosen at the start, on a phone from right to left', as
   await button(page, 'Switch on now').click()
   await expect(page.getByText('Screens that are open now change')).toBeVisible()
 
-  const desk = await person(browser, 'staff')
+  const desk = await person(browser, 'nurse')
   const [patient] = await save([{ name: [{ text: 'ليلى مثال' }] }])
   await desk.setViewportSize({ width: 360, height: 740 })
   await desk.getByLabel('Language').selectOption('ar')

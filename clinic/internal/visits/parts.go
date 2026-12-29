@@ -98,7 +98,7 @@ func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
 		return nil, changed // someone finished the visit
 	}
 	if isNew {
-		if err := v.begin(r.Context(), s.Token, encounter, &form); err != nil {
+		if err := v.begin(r.Context(), s, encounter, &form); err != nil {
 			return nil, err
 		}
 	}

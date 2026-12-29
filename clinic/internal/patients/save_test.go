@@ -1,6 +1,7 @@
 package patients
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/enginetest"
 	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
+	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
@@ -73,7 +75,7 @@ func TestTheServerRequiresToo(t *testing.T) {
 		t.Errorf("saved %v", e.Saves)
 	}
 	// An older form is good enough if it has all that is required now.
-	if p, err := send(strings.Replace(whole, `"form":"1"`, `"form":"0"`, 1)); err != nil || p.AnswersProblem != "" || p.Read.Answers[village] != "Hill" || len(p.Answers) != 2 {
+	if p, err := send(strings.Replace(whole, `"form":"1"`, `"form":"0"`, 1)); err != nil || p.Read.Answers[village] != "Hill" || len(p.Answers) != 2 {
 		t.Errorf("got %+v, %v", p, err)
 	}
 	// Nobody knows what the clinic requires, so nothing is saved.
@@ -89,42 +91,22 @@ func TestTheServerRequiresToo(t *testing.T) {
 	}
 }
 
-// The patient is saved and the answers are not. The form goes on with what it got back.
-func TestTheSecondSaveFails(t *testing.T) {
-	for _, arrived := range []bool{false, true} {
+// The patient and the answers are one record, so there is no half of it. After a lost answer the form
+// is sent again, maybe corrected.
+func TestTheAnswerToASaveIsLost(t *testing.T) {
+	for _, typed := range []string{"no", "yes"} {
 		e, send := desk(t)
-		down := true
-		if arrived {
-			e.LoseAnswer = "QuestionnaireResponse"
-		} else {
-			e.Before = func(method, key string) int {
-				if down && method == http.MethodPut && strings.HasPrefix(key, "QuestionnaireResponse/") {
-					return http.StatusServiceUnavailable
-				}
-				return 0
-			}
+		e.LoseAnswer = "Patient"
+		if _, err := send(whole); !errors.Is(err, fhir.ErrUnreachable) {
+			t.Fatalf("got %v", err)
 		}
-		p, err := send(whole)
-		if err != nil || p.Version == "" || p.AnswersProblem != "engine_unreachable" || len(p.Read.Answers) != 0 {
-			t.Fatalf("arrived %v: got %+v, %v", arrived, p, err)
+		tried := strings.Replace(whole, `"form":"1",`, "", 1)
+		p, err := send(`{"tried":[` + tried + `],` + strings.Replace(whole, `:"no"`, `:"`+typed+`"`, 1)[1:])
+		if err != nil || p.Read.Answers[smokes] != typed || p.Read.Answers[village] != "Hill" {
+			t.Errorf("%s: got %+v, %v", typed, p, err)
 		}
-		again := func(typed string) string {
-			read, _ := json.Marshal(p.Read)
-			tried := strings.Replace(whole, `"form":"1",`, "", 1)
-			return `{"version":"` + p.Version + `","read":` + string(read) + `,"tried":[` + tried + `],` + typed[1:]
-		}
-		// Repeating it whole works too, as after a lost answer.
-		body := again(whole)
-		if p2, err := send(body); !arrived && (err != nil || p2.AnswersProblem == "") {
-			t.Errorf("still down: got %+v, %v", p2, err)
-		}
-		down = false
-		p, err = send(strings.Replace(body, `"form":"1","givenName":"Asha","phone":"1","answers":{"`+smokes+`":"no"`, `"form":"1","givenName":"Asha","phone":"1","answers":{"`+smokes+`":"yes"`, 1))
-		if err != nil || p.AnswersProblem != "" || p.Read.Answers[smokes] != "yes" || p.Read.Answers[village] != "Hill" {
-			t.Errorf("arrived %v: got %+v, %v", arrived, p, err)
-		}
-		if p.Version != "1" || count(e, "Patient") != 1 || count(e, "QuestionnaireResponse") != 1 {
-			t.Errorf("arrived %v: saved %v", arrived, e.Saves)
+		if want := map[string]string{"no": "1", "yes": "2"}[typed]; p.Version != want || count(e, "Patient") != 1 || count(e, "QuestionnaireResponse") != 0 {
+			t.Errorf("%s: version %s, saved %v", typed, p.Version, e.Saves)
 		}
 	}
 }
@@ -149,11 +131,11 @@ func TestAColleagueChangesAnAnswer(t *testing.T) {
 	}
 	var f Form
 	_ = json.Unmarshal([]byte(mine), &f)
-	record, answers, _, err := both(t.Context(), e.Client, "", patientID)
+	record, before, err := both(t.Context(), e.Client, "", patientID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := compare(record, answers, f)
+	c := compare(record, forms.Of(record, before.answers), f)
 	if c.Read.Answers[village] != "Lake" || c.Typed.Answers[village] != "Sea" || c.Typed.Answers[smokes] != "no" || c.Typed.FamilyName != "Rai" {
 		t.Errorf("got %+v", c)
 	}
@@ -167,28 +149,81 @@ func TestAColleagueChangesAnAnswer(t *testing.T) {
 	}
 }
 
-func TestWhoMayNotSeeAnswers(t *testing.T) {
-	e, send := desk(t)
-	if _, err := send(whole); err != nil {
-		t.Fatal(err)
+// old is a record with answers as this app kept them before S3.
+func old(e *enginetest.Engine, answers string) {
+	record, err := forms.Save(context.Background(), e.Client, "", forms.About{Patient: patientID},
+		setup.Form{Fields: []setup.Field{{ID: village, Kind: "text"}, {ID: smokes, Kind: "yesNo"}}}, forms.Sent{Typed: forms.Values{village: answers, smokes: "yes"}})
+	if err != nil || record == nil {
+		panic(err)
 	}
+}
+
+func TestAnswersFromBeforeMoveIntoThePatient(t *testing.T) {
+	e, send := desk(t)
+	e.Put(fhir.Record{"resourceType": "Patient", "id": patientID, "name": []any{map[string]any{"given": []any{"Asha"}}}, "contained": []any{map[string]any{"resourceType": "Organization", "id": "x"}}})
+	old(e, "Hill")
+	answer, err := show(t.Context(), e.Client, "", patientID)
+	if p, _ := answer.(Patient); err != nil || p.Read.Answers[village] != "Hill" || p.Read.Answers[smokes] != "yes" {
+		t.Fatalf("got %+v, %v", answer, err)
+	}
+	read := `"form":"1","version":"1","read":{"givenName":"Asha","answers":{"` + smokes + `":"yes","` + village + `":"Hill"}}`
+	p, err := send(`{` + read + `,"phone":"1","answers":{"` + village + `":""}}`)
+	if err != nil || p.Read.Answers[village] != "" || p.Read.Answers[smokes] != "yes" {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	// What was removed stays removed, although the old record still has it.
+	answer, _ = show(t.Context(), e.Client, "", patientID)
+	if p := answer.(Patient); p.Read.Answers[village] != "" || p.Read.Answers[smokes] != "yes" {
+		t.Errorf("it came back: %+v", p)
+	}
+	if all := e.Records["Patient/"+patientID]["contained"].([]any); len(all) != 2 {
+		t.Errorf("another program's part is gone: %v", all)
+	}
+}
+
+// Reception may not read answers given in a visit, and so not the old ones either.
+func TestReceptionAnswersTheClinicsQuestions(t *testing.T) {
+	e, send := desk(t)
+	old(e, "Hill")
 	e.Before = func(_, key string) int {
-		if strings.HasPrefix(key, "QuestionnaireResponse/") {
+		if strings.HasPrefix(key, "QuestionnaireResponse") {
 			return http.StatusForbidden
 		}
 		return 0
 	}
+	p, err := send(`{"form":"1","givenName":"Asha","phone":"1","answers":{"` + smokes + `":"no"}}`)
+	if err != nil || p.Read.Answers[smokes] != "no" || p.Read.Answers[village] != "" {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	// Somebody who may see the old ones is shown both, the newer answer first.
+	e.Before = nil
 	answer, err := show(t.Context(), e.Client, "", patientID)
-	if p, _ := answer.(Patient); err != nil || p.Name != "Asha" || p.AnswersProblem != "not_allowed" || p.Answers == nil {
+	if p, _ := answer.(Patient); err != nil || p.Read.Answers[smokes] != "no" || p.Read.Answers[village] != "Hill" {
 		t.Errorf("got %+v, %v", answer, err)
 	}
-	if p, err := send(`{"form":"1","version":"1","read":{"givenName":"Asha","phone":"1"},"phone":"2"}`); err != nil || p.Read.Phone != "2" {
-		t.Errorf("a correction of the phone: got %+v, %v", p, err)
+}
+
+func TestAnAnswerInTheSameMomentIsNotLost(t *testing.T) {
+	e, send := desk(t)
+	p, err := send(whole)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if p, err := send(`{"form":"1","version":"2","read":{"givenName":"Asha","phone":"2"},"answers":{"` + smokes + `":"yes"}}`); err != nil || p.AnswersProblem != "not_allowed" {
-		t.Errorf("an answer: got %+v, %v", p, err)
+	read, _ := json.Marshal(p.Read)
+	first := true
+	e.Before = func(method, key string) int {
+		if first && method == http.MethodPut && key == "Patient/"+patientID {
+			first = false
+			var f Form
+			_ = json.Unmarshal([]byte(`{"form":"1","version":"1","read":`+string(read)+`,"answers":{"`+village+`":"Lake"}}`), &f)
+			if _, err := save(t.Context(), e.Client, "", patientID, f); err != nil {
+				t.Error(err)
+			}
+		}
+		return 0
 	}
-	if _, answers, _, _ := both(t.Context(), e.Client, "", patientID); forms.ValuesIn(answers)[smokes] != "" {
-		t.Error("leaked an answer")
+	p, err = send(`{"form":"1","version":"1","read":` + string(read) + `,"answers":{"` + smokes + `":"yes"}}`)
+	if err != nil || p.Read.Answers[village] != "Lake" || p.Read.Answers[smokes] != "yes" {
+		t.Errorf("got %+v, %v", p, err)
 	}
 }

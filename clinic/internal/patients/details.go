@@ -93,9 +93,6 @@ type Patient struct {
 	Details
 	Read    Reading        `json:"read"`
 	Answers []forms.Answer `json:"answers"`
-	// AnswersProblem is the code of why the answers can't be read, or, after a save, why they are
-	// not saved although the patient is.
-	AnswersProblem string `json:"answersProblem,omitempty"`
 }
 
 // places leads from a problem that the engine found to a field of the form.
@@ -108,7 +105,8 @@ var places = map[string]string{
 	"Patient.address":     "address",
 }
 
-func patient(record, answers fhir.Record) Patient {
+func patient(record fhir.Record, before earlier) Patient {
+	answers := forms.Of(record, before.answers)
 	r := reading(record)
 	r.Answers = forms.ValuesIn(answers)
 	p := Patient{Answers: forms.In(answers), Version: fhir.Version(record), Name: Name(record), Details: r.Details, Read: r}
@@ -144,13 +142,16 @@ func reading(record fhir.Record) Reading {
 
 // register saves a new patient under the id that the form chose. If an earlier try arrived
 // although its answer got lost, it goes on from there.
-func register(ctx context.Context, engine *fhir.Client, token, id string, f Form) (fhir.Record, error) {
+func register(ctx context.Context, engine *fhir.Client, token, id string, f Form, answer answering) (fhir.Record, error) {
 	if err := check(f); err != nil {
 		return nil, err
 	}
 	record := fhir.Record{"resourceType": "Patient"}
 	p := decide(record, Form{Fields: f.Fields})
 	p.apply(record)
+	if _, err := answer(record); err != nil {
+		return nil, err
+	}
 	wanted := reading(record).Details
 	saved, err := engine.CreateAs(ctx, token, id, record)
 	if err != nil {
@@ -159,11 +160,11 @@ func register(ctx context.Context, engine *fhir.Client, token, id string, f Form
 	if len(f.Tried) == 0 && reading(saved).Details != wanted {
 		return nil, fhir.ErrChanged // the id is taken, and the form knows nothing of that
 	}
-	return finish(ctx, engine, token, saved, f)
+	return finish(ctx, engine, token, saved, f, answer)
 }
 
 // update changes the record that was read, and nothing in it that the form didn't change.
-func update(ctx context.Context, engine *fhir.Client, token, id string, f Form) (fhir.Record, error) {
+func update(ctx context.Context, engine *fhir.Client, token, id string, f Form, answer answering) (fhir.Record, error) {
 	if err := check(f); err != nil {
 		return nil, err
 	}
@@ -171,17 +172,25 @@ func update(ctx context.Context, engine *fhir.Client, token, id string, f Form) 
 	if err != nil {
 		return nil, err
 	}
-	return finish(ctx, engine, token, record, f)
+	return finish(ctx, engine, token, record, f, answer)
 }
 
+// answering writes the answers of the form into a patient that is still to be saved, and reports
+// whether there was anything to write.
+type answering func(fhir.Record) (bool, error)
+
 // finish does what is left to do of a form. If an earlier try did it all, it saves nothing.
-func finish(ctx context.Context, engine *fhir.Client, token string, record fhir.Record, f Form) (fhir.Record, error) {
+func finish(ctx context.Context, engine *fhir.Client, token string, record fhir.Record, f Form, answer answering) (fhir.Record, error) {
 	for again := false; ; again = true {
 		p := decide(record, f)
 		if p.asks(f, fhir.Version(record) != f.Version) {
 			return nil, fhir.ErrChanged
 		}
-		if !p.acts() {
+		answered, err := answer(record)
+		if err != nil {
+			return nil, err
+		}
+		if !p.acts() && !answered {
 			return record, nil
 		}
 		p.apply(record)

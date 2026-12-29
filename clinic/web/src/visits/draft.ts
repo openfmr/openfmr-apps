@@ -26,6 +26,8 @@ export type VisitRecord = { id: string; version: string; patient: Person; starte
   /** Why the usual steps are shown although the visit has its own. */
   workflowProblem?: string
   skipped?: Skipped[]
+  /** What this person may not see. */
+  refused?: (PartName | 'answers')[]
 }
 /** A step that was left out, and why. The names and the parts are there in case the visit's own steps can't be read. */
 export type Skipped = { step: string; names?: Names; parts: PartName[]; reason: string; by?: string; role?: Role | string; at: string }
@@ -163,6 +165,8 @@ export class Draft {
     }
   }
 
+  mayNotSee = (part: PartName) => !!this.visit?.refused?.includes(part)
+
   isDone = (step: Step) => {
     const { parts, vitals } = this.lacking(step)
     return this.skipsOf(step).length > 0 || !(parts.length || vitals.length)
@@ -172,7 +176,7 @@ export class Draft {
   waitsFor = (step: Step) => this.steps.filter((s) => !s.hidden && step.after?.includes(s.id) && !this.isDone(s))
 
   /** Whether something depends on this step: the end of the visit, or another step. */
-  matters = (step: Step) => !step.hidden && (!!step.required || this.lacking(step).vitals.length > 0 || this.steps.some((s) => !s.hidden && s.after?.includes(step.id)))
+  matters = (step: Step) => !step.hidden && !step.parts.some(this.mayNotSee) && (!!step.required || this.lacking(step).vitals.length > 0 || this.steps.some((s) => !s.hidden && s.after?.includes(step.id)))
 
   /** What this clinic requires and is neither saved nor skipped: whole steps, parts of a step, the keys of the texts of vital signs, or its own questions. */
   get missing(): ({ step: Step; part?: PartName } | { question: Label } | string)[] {

@@ -21,10 +21,10 @@ export function StepPanel({ draft, step, over }: { draft: Draft; step: Step; ove
   const [busy, setBusy] = useState(false)
   const title = stepName(step)
   const skips = draft.skipsOf(step)
-  const waits = over ? [] : draft.waitsFor(step)
+  const waits = over || step.parts.every(draft.mayNotSee) ? [] : draft.waitsFor(step)
   const rowsOf = (part: PartName) => draft.rowsOf(step, part).filter((r) => !over || r.saved)
   // What is recorded always shows, also in a part that is hidden or must wait.
-  const parts = step.parts.filter((p) => rowsOf(p).length || !(step.hidden || waits.length || (p === 'vitals' && !draft.asksVitals)))
+  const parts = step.parts.filter((p) => rowsOf(p).length || (draft.mayNotSee(p) && !step.hidden) || !(step.hidden || waits.length || (p === 'vitals' && !draft.asksVitals)))
   if (!parts.length && !waits.length && !(skips.length && !step.hidden)) return null
 
   const alone = step.parts.length === 1
@@ -33,7 +33,7 @@ export function StepPanel({ draft, step, over }: { draft: Draft; step: Step; ove
   const typed = draft.reasons.get(step.id)
   // If a colleague was faster, what is typed stays until the person drops it.
   const skipping = !over && typed !== undefined && (!done || !!typed.trim())
-  const mayAdd = (part: PartName) => !over && !step.hidden && !waits.length && part !== 'vitals' && rowsOf(part).every((r) => draft.stateOf(r) !== 'empty')
+  const mayAdd = (part: PartName) => !over && !step.hidden && !waits.length && part !== 'vitals' && !draft.mayNotSee(part) && rowsOf(part).every((r) => draft.stateOf(r) !== 'empty')
   const add = (part: PartName) => mayAdd(part) && <Button kind="other" onClick={() => draft.add(step, part)}>{t(`visits.add.${kindOf[part]}`)}</Button>
   const skipButton = `skip-${step.id}`
 
@@ -86,7 +86,7 @@ export function StepPanel({ draft, step, over }: { draft: Draft; step: Step; ove
       )}
       {parts.map((part) => {
         const rows = rowsOf(part)
-        const content = over ? <Recorded draft={draft} part={part} rows={rows} /> : <Editable draft={draft} part={part} rows={rows} />
+        const content = draft.mayNotSee(part) ? <p>{t('visits.notAllowed')}</p> : over ? <Recorded draft={draft} part={part} rows={rows} /> : <Editable draft={draft} part={part} rows={rows} />
         return alone ? <Fragment key={part}>{content}</Fragment> : (
           <div key={part} className="visit-part">
             <div className="visit-line"><h3>{t(`visits.${part}`)}</h3>{add(part)}</div>

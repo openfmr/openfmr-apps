@@ -10,15 +10,12 @@ export default function EditPatient({ id, form, renew }: { id: string } & FormPr
   const { t } = useText()
   const { saved, error, again } = usePatient(id)
   useEffect(() => refocus(document.querySelector<HTMLElement>('h1')), [saved, error]) // "Try again" is gone
-  // Whoever may not read the answers can't change them either.
-  const fields = form.fields.filter((f) => !f.own || !saved?.answersProblem)
-  const before = detailsOf(fields, saved?.read)
+  const before = detailsOf(form.fields, saved?.read)
   return (
     <Page title={t('patients.edit')} tab={t('patients.edit')} back={{ href: `/patients/${id}`, label: t('patients.back') }}>
       {error !== undefined && <ProblemNotice error={error} retry={again} />}
       {!saved && !error && <p role="status">{t('loading')}</p>}
-      {saved?.answersProblem && <p className="notice">{t('patients.answersHidden')}</p>}
-      {saved && <PatientForm form={{ ...form, fields }} renew={renew} start={{ id, version: saved.version, read: saved.read, answers: saved.answers, before, typed: before, tried: [] }} />}
+      {saved && <PatientForm form={form} renew={renew} start={{ id, version: saved.version, read: saved.read, answers: saved.answers, before, typed: before, tried: [] }} />}
     </Page>
   )
 }

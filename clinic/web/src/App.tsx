@@ -1,15 +1,17 @@
 import { Boundary, call, Frame, Link, mayLeave, Page, personLeft, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { appointmentScreen, maySeeAppointments } from './appointments'
 import { Dashboard } from './dashboard/Dashboard'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
 import { MyRole, roleOf, type Role } from './roles'
 import { maySetUp, Setups, setupScreen } from './setup'
+import { staffScreen } from './staff'
 import { ThemeInUse } from './theme/ThemeInUse'
 import { hasUnsavedVisits, visitScreen } from './visits'
 
-type Session = { loggedIn: boolean; login: string; userName?: string; rights?: string; role?: string }
+type Session = { loggedIn: boolean; login: string; userName?: string; rights?: string; roles?: string[]; /** Always the same for the same person, unlike a name. */ person?: string }
 
 export function App() {
   const { t } = useText()
@@ -28,11 +30,11 @@ export function App() {
       setSession(next)
       if (!next.loggedIn) return
       // What someone typed waits for them, but never for anybody else.
-      if (user.current !== undefined && user.current !== (next.userName ?? '')) {
+      if (user.current !== undefined && user.current !== (next.person ?? '')) {
         personLeft()
         setPerson((n) => n + 1)
       }
-      user.current = next.userName ?? ''
+      user.current = next.person ?? ''
       setEnded(false)
       document.getElementById('content')?.focus()
     } catch (e) {
@@ -66,6 +68,7 @@ export function App() {
   const loggedIn = session?.loggedIn
   const places = [
     { href: '/', label: t('patients.title'), holds: (path: string) => path === '/' || /^\/(patients|visits)\//.test(path) },
+    ...(maySeeAppointments(session?.rights) ? [{ href: '/appointments', label: t('appointments.title') }] : []),
     ...(maySetUp(session?.rights) ? [{ href: '/setup', label: t('setup.title'), holds: (path: string) => path === '/setup' || path.startsWith('/setup/') }] : []),
     { href: '/settings', label: t('settings.title') },
   ]
@@ -73,7 +76,7 @@ export function App() {
     <Frame places={loggedIn ? places : []} onLogout={loggedIn ? logout : undefined} userName={loggedIn ? session.userName : undefined}>
       {error !== undefined && <div className="content">{retry === 'logout' && <p>{t('logoutFailed')}</p>}<ProblemNotice error={error} retry={retry === 'logout' ? logout : load} /></div>}
       {session && !loggedIn && <Login ended={ended} onDone={load} />}
-      {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen role={roleOf(session?.role)} rights={session?.rights} /></div>}
+      {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen role={roleOf(session?.roles?.[0])} rights={session?.rights} /></div>}
     </Frame>
   )
 }
@@ -86,7 +89,7 @@ function Screen({ role, rights }: { role: Role; rights?: string }) {
 }
 
 function Area({ path }: { path: string; role: Role }) {
-  return patientScreen(path) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
+  return patientScreen(path) ?? visitScreen(path) ?? appointmentScreen(path) ?? staffScreen(path) ?? setupScreen(path) ?? <NotFound />
 }
 
 function NotFound() {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
@@ -64,11 +65,11 @@ func Register(app *server.App, engine *fhir.Client) {
 		if err := server.Read(r, &f); err != nil {
 			return nil, err
 		}
-		record, answers, _, err := both(r.Context(), engine, s.Token, r.PathValue("id"))
+		record, before, err := both(r.Context(), engine, s.Token, r.PathValue("id"))
 		if err != nil {
 			return nil, err
 		}
-		return compare(record, answers, f), nil
+		return compare(record, forms.Of(record, before.answers), f), nil
 	})
 	app.Handle("PUT /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
 		var f Form

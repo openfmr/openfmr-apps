@@ -244,7 +244,7 @@ func TestSkippingNeedsAReasonAndIsKept(t *testing.T) {
 		i.refuses(want, i.skip, body, newID, "")
 	}
 	const skip = `{"step":"nurse","version":"1","reason":" Thermometer broken "}`
-	who := server.Session{Token: "t", UserName: "Nila", Role: "doctor"}
+	who := server.Session{Token: "t", UserName: "Nila", Roles: []string{"doctor"}}
 	i.saves, i.loseAnswer = 0, true
 	if _, err := i.skipAs(who, skip); !errors.Is(err, fhir.ErrUnreachable) {
 		t.Fatalf("got %v", err)

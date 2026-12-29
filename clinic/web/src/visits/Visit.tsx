@@ -4,6 +4,7 @@ import { AnswersInVisit } from '../forms/AnswersInVisit'
 import { useWords } from '../forms/useWords'
 import { answersOf } from '../forms/visitAnswers'
 import { WithVisitForm } from '../forms/WithVisitForm'
+import { Allergies } from '../medicines'
 import { closed, keepDraft, openDraft, type Draft, type Row, type VisitRecord } from './draft'
 import { Amount, focusTitle, useVitalName, VisitState } from './rows'
 import { wordsIn, type PartName, type Setup, type Step } from './setup'
@@ -121,7 +122,8 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
     draft.anythingUnsaved ? t('visits.finishUnsaved', { names: list([...unsaved.map(nameOf), ...reasons.map((r) => r.name)]) })
     : draft.missing.length ? t('visits.finishMissing', { names: list(draft.missing.map((m) => (typeof m === 'string' ? t(m) : 'question' in m ? words(m.question) : m.part ? inStep(t(`visits.${m.part}`), m.part, m.step) : stepName(m.step)))) })
     : '')
-  const actions = over ? undefined : asking ? (
+  // Who can't see all of it can't tell whether something is missing, so the server would refuse.
+  const actions = over || visit.refused?.length ? undefined : asking ? (
     <>
       <p id="visit-sure" className="hint">{t('visits.finishSure')}</p>
       <Button busy={busy} onClick={() => finish(true)} aria-describedby="visit-sure">{t('visits.finishYes')}</Button>
@@ -138,6 +140,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       {news.length > 0 && !busy && <div className="notice" role="alert"><p>{t('visits.news', { names: list(news) })}</p></div>}
       {visit.workflowProblem && <div className="notice" role="status"><p>{t('visits.workflowProblem')}</p></div>}
       {children}
+      <Allergies patientId={patient.id} />
       <dl className="facts">
         <div><dt>{t('visits.patient')}</dt><dd><Link href={back.href}><bdi>{patient.name || t('patients.noName')}</bdi></Link></dd></div>
         {patient.birthDate && <div><dt>{t('visits.birthDate')}</dt><dd>{formatDate(patient.birthDate, language)}</dd></div>}
@@ -150,7 +153,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       {over && draft.anythingUnsaved && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} reasons={reasons} />}
       {steps.map((step) => <StepPanel key={step.id} draft={draft} step={step} over={over} />)}
       <OtherSkips skips={visit.skipped?.filter((k) => !steps.some((s) => s.id === k.step && !s.hidden))} />
-      <AnswersInVisit visitId={visit.id} closed={over} onChanged={() => draft.load().catch(() => {})} />
+      {visit.refused?.includes('answers') ? <Panel title={t('forms.title')}><p>{t('visits.notAllowed')}</p></Panel> : <AnswersInVisit visitId={visit.id} closed={over} onChanged={() => draft.load().catch(() => {})} />}
     </Page>
   )
 }

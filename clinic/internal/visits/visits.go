@@ -49,6 +49,9 @@ type Visit struct {
 	Workflow        *setup.VisitType `json:"workflow,omitempty"`
 	WorkflowProblem string           `json:"workflowProblem,omitempty"`
 	Skipped         []Skipped        `json:"skipped"`
+
+	// Refused are the parts that this person may not see: "vitals", "notes", "diagnoses" or "answers".
+	Refused []string `json:"refused,omitempty"`
 }
 
 // Visits that are only planned, were cancelled or were entered by mistake are not shown.
@@ -59,9 +62,28 @@ var (
 
 var (
 	badRequest = &server.Problem{Status: http.StatusBadRequest, Code: "bad_request"}
+	notAllowed = &server.Problem{Status: http.StatusForbidden, Code: "not_allowed"}
 	notFound   = &server.Problem{Status: http.StatusNotFound, Code: "not_found"}
 	changed    = &server.Problem{Status: http.StatusConflict, Code: "changed_by_someone_else"}
 )
+
+// Each part of a visit is a type of record, and people have rights for each type.
+var seen = []struct{ part, kind string }{
+	{"vitals", "Observation"}, {"notes", "ClinicalImpression"}, {"diagnoses", "Condition"}, {"answers", "QuestionnaireResponse"},
+}
+
+// sees returns what to ask the engine for together with a visit, and the parts that this person may
+// not see. The engine would refuse the whole question because of one of them.
+func sees(s server.Session) (include, refused []string) {
+	for _, one := range seen {
+		if !s.May("rs", one.kind) {
+			refused = append(refused, one.part)
+		} else if one.part != "answers" { // the package forms reads these
+			include = append(include, one.kind+":encounter")
+		}
+	}
+	return include, refused
+}
 
 type visits struct {
 	engine *fhir.Client
@@ -88,20 +110,27 @@ func (v *visits) list(r *http.Request, s server.Session) (any, error) {
 	if err := server.Read(r, &question); err != nil {
 		return nil, err
 	}
-	page, err := v.engine.Search(r.Context(), s.Token, "Encounter", url.Values{
-		"patient":     {patient},
-		"status":      {strings.Join(append(slices.Clone(open), closed...), ",")},
-		"_sort":       {"-date"},
-		"_count":      {"20"},
-		"_revinclude": {"Condition:encounter"},
-	}, question.Cursor)
+	conditions := url.Values{
+		"patient": {patient},
+		"status":  {strings.Join(append(slices.Clone(open), closed...), ",")},
+		"_sort":   {"-date"},
+		"_count":  {"20"},
+	}
+	var refused []string
+	if s.May("rs", "Condition") {
+		conditions.Set("_revinclude", "Condition:encounter")
+	} else {
+		refused = []string{"diagnoses"}
+	}
+	page, err := v.engine.Search(r.Context(), s.Token, "Encounter", conditions, question.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	answer := struct {
-		Visits []Line `json:"visits"`
-		Cursor string `json:"cursor,omitempty"`
-	}{[]Line{}, page.Cursor}
+		Visits  []Line   `json:"visits"`
+		Cursor  string   `json:"cursor,omitempty"`
+		Refused []string `json:"refused,omitempty"`
+	}{[]Line{}, page.Cursor, refused}
 	for _, encounter := range page.Matches {
 		line := Line{ID: text(encounter, "id"), Started: started(encounter), Finished: isFinished(encounter), Unclear: isUnclear(encounter)}
 		for _, part := range partsOf(encounter, page.Included) {
@@ -113,18 +142,19 @@ func (v *visits) list(r *http.Request, s server.Session) (any, error) {
 }
 
 func (v *visits) show(r *http.Request, s server.Session) (any, error) {
-	return v.load(r.Context(), s.Token, r.PathValue("id"))
+	return v.load(r.Context(), s, r.PathValue("id"))
 }
 
-func (v *visits) load(ctx context.Context, token, id string) (*Visit, error) {
+func (v *visits) load(ctx context.Context, who server.Session, id string) (*Visit, error) {
 	if !fhir.ValidID(id) {
 		return nil, notFound
 	}
+	include, refused := sees(who)
 	// The engine refuses to include more than 1,000 records, so this list is never cut off in silence.
-	page, err := v.engine.Search(ctx, token, "Encounter", url.Values{
+	page, err := v.engine.Search(ctx, who.Token, "Encounter", url.Values{
 		"_id":         {id},
 		"_include":    {"Encounter:subject:Patient"},
-		"_revinclude": {"Observation:encounter", "Condition:encounter", "ClinicalImpression:encounter"},
+		"_revinclude": include,
 	}, "")
 	if err != nil {
 		return nil, err
@@ -134,7 +164,7 @@ func (v *visits) load(ctx context.Context, token, id string) (*Visit, error) {
 	}
 	encounter := page.Matches[0]
 	visit := &Visit{ID: id, Version: fhir.Version(encounter), Started: started(encounter),
-		Finished: isFinished(encounter), Unclear: isUnclear(encounter), Parts: partsOf(encounter, page.Included), Skipped: skippedIn(encounter)}
+		Finished: isFinished(encounter), Unclear: isUnclear(encounter), Parts: partsOf(encounter, page.Included), Skipped: skippedIn(encounter), Refused: refused}
 	if visit.Finished {
 		visit.Ended = text(object(encounter["period"]), "end")
 	}
@@ -157,7 +187,9 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	var form struct {
 		PatientID string `json:"patientId"`
 		Type      string `json:"type"`
-		Language  string `json:"language"` // of the screen, for the words in Encounter.type
+		// AppointmentID says that the patient came for an appointment. An appointment has one visit at most.
+		AppointmentID string `json:"appointmentId"`
+		Language      string `json:"language"` // of the screen, for the words in Encounter.type
 	}
 	if err := server.Read(r, &form); err != nil {
 		return nil, err
@@ -168,6 +200,17 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	// The engine would refuse an unknown patient too, but with an answer that looks like a mistake in a form.
 	if _, err := v.engine.Read(r.Context(), s.Token, "Patient", form.PatientID); err != nil {
 		return nil, err
+	}
+	var appointment fhir.Record
+	if form.AppointmentID != "" {
+		var visit string
+		var err error
+		if appointment, visit, err = v.arriving(r.Context(), s.Token, form.AppointmentID, form.PatientID); err != nil {
+			return nil, err
+		}
+		if visit != "" {
+			return v.load(r.Context(), s, visit) // the patient is checked in already
+		}
 	}
 	encounter, err := v.engine.Read(r.Context(), s.Token, "Encounter", id)
 	if absent(err) {
@@ -186,6 +229,13 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 		if err := start.keep(record, form.Language); err != nil {
 			return nil, err
 		}
+		if appointment != nil {
+			visit, err := v.checkIn(r.Context(), s.Token, appointment, record, id)
+			if err != nil {
+				return nil, err
+			}
+			return v.load(r.Context(), s, visit)
+		}
 		if encounter, err = v.engine.CreateAs(r.Context(), s.Token, id, record); err != nil {
 			return nil, err
 		}
@@ -195,7 +245,7 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	if reference(encounter, "subject") != "Patient/"+form.PatientID {
 		return nil, notFound // the id belongs to a visit of another patient
 	}
-	visit, err := v.load(r.Context(), s.Token, id)
+	visit, err := v.load(r.Context(), s, id)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +278,7 @@ func (v *visits) finish(r *http.Request, s server.Session) (any, error) {
 		if fhir.Version(encounter) != form.Version {
 			return nil, changed
 		}
-		if err := v.complete(r.Context(), s.Token, encounter); err != nil {
+		if err := v.complete(r.Context(), s, encounter); err != nil {
 			return nil, err
 		}
 		encounter["status"] = "finished"
@@ -246,7 +296,7 @@ func (v *visits) finish(r *http.Request, s server.Session) (any, error) {
 			return nil, err
 		}
 	}
-	return v.load(r.Context(), s.Token, id)
+	return v.load(r.Context(), s, id)
 }
 
 // read returns the record of a visit, if it is one that the app shows.

@@ -149,7 +149,7 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	visit, err := v.load(r.Context(), s.Token, id)
+	visit, err := v.load(r.Context(), s, id)
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +165,11 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if step == nil {
 		return nil, notFound
 	}
+	for _, part := range step.Parts {
+		if slices.Contains(visit.Refused, part) {
+			return nil, notAllowed // it may be done already
+		}
+	}
 	// Something may be recorded in it already, and the rest be impossible to get.
 	if !isOpen(encounter) || fhir.Version(encounter) != form.Version {
 		return nil, changed
@@ -173,8 +178,8 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if s.UserName != "" {
 		parts = append(parts, value("by", "valueString", s.UserName))
 	}
-	if s.Role != "" {
-		parts = append(parts, value("role", "valueCode", s.Role))
+	if role := s.Role(); role != "" {
+		parts = append(parts, value("role", "valueCode", role))
 	}
 	if len(step.Names) > 0 {
 		parts = append(parts, map[string]any{"url": "name", "extension": step.Names.Translations()})
@@ -187,7 +192,7 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if _, err := v.engine.Update(r.Context(), s.Token, encounter); err != nil {
 		return nil, err
 	}
-	return v.load(r.Context(), s.Token, id)
+	return v.load(r.Context(), s, id)
 }
 
 func skippedIn(encounter fhir.Record) []Skipped {
@@ -289,7 +294,7 @@ func (visit *Visit) done(s setup.Step, form asked) bool {
 }
 
 // begin checks the step of something new, and fills it in if only one is possible.
-func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record, form *Part) error {
+func (v *visits) begin(ctx context.Context, who server.Session, encounter fhir.Record, form *Part) error {
 	refused := &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "step", Code: "invalid"}}}
 	visit := &Visit{}
 	visit.Workflow, _ = workflowOf(encounter)
@@ -312,11 +317,11 @@ func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record,
 	if len(step.After) == 0 {
 		return nil
 	}
-	visit, err := v.load(ctx, token, text(encounter, "id"))
+	visit, err := v.load(ctx, who, text(encounter, "id"))
 	if err != nil {
 		return err
 	}
-	visitForm, err := setup.FormInUse(ctx, v.engine, token, "visit-form")
+	visitForm, err := setup.FormInUse(ctx, v.engine, who.Token, "visit-form")
 	if err != nil {
 		return err
 	}
@@ -329,13 +334,16 @@ func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record,
 // complete refuses to finish a visit that lacks what the clinic requires: a step that is neither
 // done nor skipped with a reason, a vital sign, or an answer to one of its own questions. The
 // screen says so earlier; this counts for whatever else calls the server.
-func (v *visits) complete(ctx context.Context, token string, encounter fhir.Record) error {
+func (v *visits) complete(ctx context.Context, who server.Session, encounter fhir.Record) error {
 	id := text(encounter, "id")
-	visit, err := v.load(ctx, token, id)
+	visit, err := v.load(ctx, who, id)
 	if err != nil {
 		return err
 	}
-	form, err := setup.FormInUse(ctx, v.engine, token, "visit-form")
+	if len(visit.Refused) > 0 {
+		return notAllowed // who can't see what is recorded can't tell whether anything is missing
+	}
+	form, err := setup.FormInUse(ctx, v.engine, who.Token, "visit-form")
 	if err != nil {
 		return err // nobody knows what is required
 	}
@@ -352,7 +360,7 @@ func (v *visits) complete(ctx context.Context, token string, encounter fhir.Reco
 	if visit.step(func(s setup.Step) bool { return slices.Contains(s.Parts, "vitals") && !visit.skipped(s) }) != nil {
 		missing(visit.lacking(form.Vitals)...)
 	}
-	unanswered, err := forms.UnansweredIn(ctx, v.engine, token, form, forms.About{Patient: visit.Patient.ID, Visit: id})
+	unanswered, err := forms.UnansweredIn(ctx, v.engine, who.Token, form, forms.About{Patient: visit.Patient.ID, Visit: id})
 	if err != nil {
 		return err
 	}

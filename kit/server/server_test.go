@@ -172,7 +172,7 @@ func TestPracticeLoginWithFewerRights(t *testing.T) {
 	}))
 	defer engine.Close()
 	near, _ := url.Parse("http://127.0.0.1:8091")
-	login, err := NewPractice(near, "127.0.0.1:1", engine.URL, map[string]string{"reader": "system/*.rs"})
+	login, err := NewPractice(near, "127.0.0.1:1", engine.URL, map[string]Session{"": {}, "reader": {Rights: "system/*.rs"}})
 	if err != nil {
 		t.Fatal(err)
 	}

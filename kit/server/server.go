@@ -25,8 +25,11 @@ type Config struct {
 	Screens  fs.FS    // the built screens, with an index.html
 	Login    Login
 	Sessions Store
-	Log      *slog.Logger
-	Look     *theme.Look // of the theme folder; the default look if nil
+	// Who finds the clinic's own record of a person who logs in. It may be nil. A login never fails
+	// because of it: if it finds nobody, the person has no record.
+	Who  func(ctx context.Context, s Session) (practitioner, name string, err error)
+	Log  *slog.Logger
+	Look *theme.Look // of the theme folder; the default look if nil
 	// LookCache is a file that keeps the look a clinic chose on screen, so that the login screen
 	// has it after a restart too. It may be empty.
 	LookCache string
@@ -181,6 +184,17 @@ func (a *App) setCookie(w http.ResponseWriter, value string, maxAge int) {
 // start begins a session. An older one of the same browser ends.
 func (a *App) start(w http.ResponseWriter, r *http.Request, s Session) error {
 	a.end(r)
+	if a.Who != nil {
+		practitioner, name, err := a.Who(r.Context(), s)
+		if err != nil {
+			a.Log.Error("nobody could look up who logged in", "problem", describe(err))
+		} else if practitioner != "" {
+			s.Practitioner = practitioner
+			if name != "" {
+				s.UserName = name
+			}
+		}
+	}
 	id, err := a.Sessions.Create(r.Context(), s)
 	if err != nil {
 		return err
@@ -229,7 +243,8 @@ func (a *App) showSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if found {
-			answer["loggedIn"], answer["userName"], answer["rights"], answer["role"] = true, s.UserName, s.Rights, s.Role
+			answer["loggedIn"], answer["userName"], answer["rights"] = true, s.UserName, s.Rights
+			answer["roles"], answer["person"], answer["practitioner"] = s.Roles, s.Person.Key(), s.Practitioner
 		}
 	}
 	Send(w, http.StatusOK, answer)

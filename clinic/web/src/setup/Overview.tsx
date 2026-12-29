@@ -2,6 +2,7 @@ import { call, Link, Page, Status, useText } from '@openfmr/kit'
 import { useEffect, useState } from 'react'
 import { useSetups } from './InUse'
 import { kinds } from './kinds'
+import '../staff/text'
 import './overviewText'
 import { draftWaits, type Both } from './setups'
 
@@ -37,6 +38,7 @@ export default function Overview() {
           ))}
         </tbody>
       </table>
+      <p><Link href="/setup/staff">{t('staff.title')}</Link></p>
     </Page>
   )
 }

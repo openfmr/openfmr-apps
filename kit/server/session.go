@@ -4,7 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -18,9 +22,57 @@ type Session struct {
 	// Rights are the scopes of the token, or "" if they are not known. The screens use them only
 	// to leave out what someone can't do. Whether they may is always the engine's decision.
 	Rights string
-	// Role is what the person does in the clinic, such as "nurse", or "" if it is not known. It
-	// only chooses what the screens offer first, and never gives or takes a right.
-	Role string
+	// Roles are what the person does in the clinic, such as "nurse". The first chooses what the
+	// screens offer. A role never gives or takes a right.
+	Roles []string
+	// Person is who logged in: the login server, and the person there. It never changes for the
+	// same person, unlike a name, which two people can share.
+	Person Person
+	// Practitioner is the id of this person's record in the clinic, or "" if there is none.
+	Practitioner string
+}
+
+// Person is one login. Both parts together say who it is.
+type Person struct{ Issuer, Subject string }
+
+// Key is the same for the same person, and says nothing else. The screens may have it.
+func (p Person) Key() string {
+	if p == (Person{}) {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strconv.Itoa(len(p.Issuer)) + " " + p.Issuer + p.Subject))
+	return hex.EncodeToString(sum[:16])
+}
+
+// Role is the first role, or "".
+func (s Session) Role() string {
+	if len(s.Roles) == 0 {
+		return ""
+	}
+	return s.Roles[0]
+}
+
+var scope = regexp.MustCompile(`^(?:system|user)/([A-Za-z]+|[*])[.]([*]|read|write|c?r?u?d?s?)$`)
+
+// May reports whether the rights allow this with a type of record: "c" to create, "r" to read, "u" to
+// change, "s" to search, or several of them. If the rights are not known it says yes, because the
+// engine decides anyway. Use it only to leave out what would be refused.
+func (s Session) May(what, kind string) bool {
+	if s.Rights == "" {
+		return true
+	}
+	allowed := ""
+	for _, one := range strings.Fields(s.Rights) {
+		if part := scope.FindStringSubmatch(one); part != nil && (part[1] == "*" || part[1] == kind) {
+			allowed += map[string]string{"*": "cruds", "read": "rs", "write": "cud"}[part[2]] + part[2]
+		}
+	}
+	for _, letter := range what {
+		if !strings.ContainsRune(allowed, letter) {
+			return false
+		}
+	}
+	return true
 }
 
 // Store keeps sessions. Use one that several servers can share when you run more than one.

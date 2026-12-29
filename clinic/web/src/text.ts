@@ -1,4 +1,5 @@
 import type { Languages } from '@openfmr/kit'
+import { appointments } from './appointments/text'
 import { dashboard } from './dashboard/text'
 import { forms } from './forms/text'
 import { patients } from './patients/text'
@@ -115,6 +116,6 @@ const ar: typeof en = {
 }
 
 export const languages: Languages<Record<string, string>> = {
-  en: { name: 'English', messages: { ...en, ...patients.en, ...visits.en, ...setup.en, ...dashboard.en, ...forms.en, ...theme.en } },
-  ar: { name: 'العربية', messages: { ...ar, ...patients.ar, ...visits.ar, ...setup.ar, ...dashboard.ar, ...forms.ar, ...theme.ar } },
+  en: { name: 'English', messages: { ...en, ...appointments.en, ...patients.en, ...visits.en, ...setup.en, ...dashboard.en, ...forms.en, ...theme.en } },
+  ar: { name: 'العربية', messages: { ...ar, ...appointments.ar, ...patients.ar, ...visits.ar, ...setup.ar, ...dashboard.ar, ...forms.ar, ...theme.ar } },
 }

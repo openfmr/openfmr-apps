@@ -23,6 +23,13 @@ type Record = map[string]any
 // ErrUnreachable means that the engine gave no usable answer. A save may or may not have happened.
 var ErrUnreachable = errors.New("the engine can't be reached")
 
+// ErrLost means that a transaction was sent and its answer got lost, so all of it may be saved, or
+// nothing. It is an ErrUnreachable too. After any other error nothing was saved.
+var ErrLost = fmt.Errorf("%w, and nobody knows whether everything was saved", ErrUnreachable)
+
+// errBusy is the engine's own word that it did nothing.
+var errBusy = fmt.Errorf("%w for now", ErrUnreachable)
+
 // ErrChanged means that someone else saved the record after it was read.
 var ErrChanged = errors.New("the record was changed by someone else")
 
@@ -297,6 +304,71 @@ func (c *Client) Update(ctx context.Context, token string, record Record) (Recor
 	return c.save(ctx, token, http.MethodPut, kind+"/"+id, record, `W/"`+version+`"`)
 }
 
+// Transaction saves several records together, or none of them, and returns them in the same order.
+// One that was read is saved with its version, like Update: if any of them is no longer the newest,
+// the answer is ErrChanged. One without a version is new, and needs an id that the caller chose, a
+// random UUID.
+//
+// After ErrLost, read one of the new records: if it is there, all of them were saved. Don't just send
+// it again, because the engine saves a new record over one with the same id. If at least one record
+// has a version, sending it again is safe: it gives ErrChanged if the first one arrived.
+func (c *Client) Transaction(ctx context.Context, token string, records ...Record) ([]Record, error) {
+	type request struct {
+		Method  string `json:"method"`
+		URL     string `json:"url"`
+		IfMatch string `json:"ifMatch,omitempty"`
+	}
+	type entry struct {
+		Request  request `json:"request"`
+		Resource Record  `json:"resource"`
+	}
+	entries := []entry{}
+	for _, record := range records {
+		kind, _ := record["resourceType"].(string)
+		id, _ := record["id"].(string)
+		if !validType(kind) || !ValidID(id) {
+			return nil, ErrBadAddress
+		}
+		one := request{Method: http.MethodPut, URL: kind + "/" + id}
+		if version := Version(record); version != "" {
+			if !ValidID(version) {
+				return nil, ErrBadAddress
+			}
+			one.IfMatch = `W/"` + version + `"`
+		}
+		entries = append(entries, entry{one, record})
+	}
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	body, err := json.Marshal(map[string]any{"resourceType": "Bundle", "type": "transaction", "entry": entries})
+	if err != nil {
+		return nil, errors.New("the records can't be written as JSON")
+	}
+	var answer struct {
+		ResourceType string
+		Entry        []struct{ Resource Record }
+	}
+	err = c.do(ctx, token, http.MethodPost, "", "application/fhir+json", bytes.NewReader(body), "", &answer)
+	var refused *Refused
+	switch {
+	case errors.Is(err, errBusy), errors.Is(err, ErrChanged), errors.Is(err, ErrBadAddress), errors.As(err, &refused) && refused.Status < 500:
+		return nil, err
+	case err != nil:
+		return nil, ErrLost // also if the caller stopped waiting
+	case answer.ResourceType != "Bundle" || len(answer.Entry) != len(records):
+		return nil, ErrLost
+	}
+	saved := make([]Record, len(records))
+	for i, one := range answer.Entry {
+		if one.Resource["resourceType"] != records[i]["resourceType"] || one.Resource["id"] != records[i]["id"] {
+			return nil, ErrLost
+		}
+		saved[i] = one.Resource
+	}
+	return saved, nil
+}
+
 // Version is the version of a record that was read, or "".
 func Version(record Record) string {
 	meta, _ := record["meta"].(map[string]any)
@@ -322,7 +394,7 @@ func (c *Client) save(ctx context.Context, token, method, path string, record Re
 const maxAnswer = 32 << 20
 
 func (c *Client) do(ctx context.Context, token, method, path, contentType string, body io.Reader, ifMatch string, into any) error {
-	r, err := http.NewRequestWithContext(ctx, method, c.base+"/"+path, body)
+	r, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.base+"/"+path, "/"), body)
 	if err != nil {
 		return ErrBadAddress
 	}
@@ -353,7 +425,9 @@ func (c *Client) do(ctx context.Context, token, method, path, contentType string
 		return nil
 	case res.StatusCode == http.StatusPreconditionFailed:
 		return ErrChanged
-	case res.StatusCode == http.StatusBadGateway, res.StatusCode == http.StatusServiceUnavailable, res.StatusCode == http.StatusGatewayTimeout:
+	case res.StatusCode == http.StatusServiceUnavailable:
+		return errBusy
+	case res.StatusCode == http.StatusBadGateway, res.StatusCode == http.StatusGatewayTimeout:
 		return ErrUnreachable
 	}
 	refused := &Refused{Status: res.StatusCode}

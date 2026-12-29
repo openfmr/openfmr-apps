@@ -2,6 +2,7 @@ import { Link, Page, Panel, ProblemNotice, useText } from '@openfmr/kit'
 import { withAnswers } from '../forms/fields'
 import { useWords } from '../forms/useWords'
 import { Value } from '../forms/Value'
+import { Allergies } from '../medicines'
 import { useSetup } from '../setup/InUse'
 import { patientFields, patientForm, type PatientFormSetup } from '../setup/patientForm'
 import { PatientSummary } from '../summary'
@@ -27,11 +28,11 @@ export function Patient({ id }: { id: string }) {
   const fields = all.filter((f) => shown(all).includes(f) || details[f.id])
   return (
     <Page title={<bdi>{saved.name || t('patients.noName')}</bdi>} tab={t('patients.one')} back={back} actions={<Link className="button other" href={`/patients/${id}/edit`}>{t('patients.edit')}</Link>}>
+      <Allergies patientId={id} />
       <Panel title={t('patients.details')} actions={<States of={saved} />}>
         <dl className="facts">
           {fields.map((f) => <div key={f.id}><dt>{words(f.label)}</dt><dd><Value field={f} value={details[f.id]!} /></dd></div>)}
         </dl>
-        {saved.answersProblem && <p className="hint">{t('patients.answersHidden')}</p>}
       </Panel>
       <PatientSummary patientId={id} />
       <PatientVisits patientId={id} />

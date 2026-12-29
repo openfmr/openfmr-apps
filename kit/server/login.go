@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,23 +24,25 @@ type Login interface {
 // It only works when the app and the engine's login are on this computer.
 type Practice struct {
 	tokenURL string
-	rights   map[string]string
+	logins   map[string]Session
 	http     *http.Client
 }
 
 // NewPractice needs the public address of the app, the address it listens on, and the one that gives tokens.
-// Rights names logins that may do less, with their scopes, such as "reader": "system/*.rs".
-// They are for trying out what someone without permission sees. Each is also the person's role;
-// without one it is "administrator".
-func NewPractice(public *url.URL, listen, tokenURL string, rights map[string]string) (*Practice, error) {
+// Logins says who one can be, by name, with their Rights and Roles. The one named "" is for everybody who
+// presses the button. The others are for trying out what someone with fewer rights sees.
+func NewPractice(public *url.URL, listen, tokenURL string, logins map[string]Session) (*Practice, error) {
 	token, err := url.Parse(tokenURL)
 	host, _, listenErr := net.SplitHostPort(listen)
 	// The listen address counts most: who calls from the network can claim any host name.
 	if err != nil || listenErr != nil || !local(host) || !local(public.Hostname()) || !local(token.Hostname()) {
 		return nil, errors.New("the practice login lets everybody in, so it only works on this computer")
 	}
-	return &Practice{tokenURL: tokenURL, rights: rights, http: &http.Client{Timeout: 10 * time.Second}}, nil
+	return &Practice{tokenURL: tokenURL, logins: logins, http: &http.Client{Timeout: 10 * time.Second}}, nil
 }
+
+// PracticeIssuer stands for the login server of the practice logins.
+const PracticeIssuer = "urn:openfmr:practice"
 
 func local(host string) bool {
 	ip := net.ParseIP(host)
@@ -59,16 +60,14 @@ func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, 
 				return
 			}
 		}
+		s, known := p.logins[who.As]
+		if !known {
+			Fail(w, http.StatusBadRequest, "bad_request")
+			return
+		}
 		form := url.Values{}
-		rights := ""
-		if who.As != "" {
-			scope, known := p.rights[who.As]
-			if !known {
-				Fail(w, http.StatusBadRequest, "bad_request")
-				return
-			}
-			rights = scope
-			form.Set("scope", scope)
+		if s.Rights != "" {
+			form.Set("scope", s.Rights)
 		}
 		asked := time.Now()
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, p.tokenURL, strings.NewReader(form.Encode()))
@@ -91,7 +90,11 @@ func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, 
 			Fail(w, http.StatusBadGateway, "engine_unreachable")
 			return
 		}
-		s := Session{Rights: rights, Role: cmp.Or(who.As, "administrator"), Token: answer.Token, Expires: asked.Add(time.Duration(answer.Seconds) * time.Second)}
+		s.Token, s.Expires = answer.Token, asked.Add(time.Duration(answer.Seconds)*time.Second)
+		s.Person = Person{PracticeIssuer, "everybody"}
+		if who.As != "" {
+			s.Person.Subject = who.As
+		}
 		if err := start(w, r, s); err != nil {
 			Fail(w, http.StatusInternalServerError, "internal")
 			return
