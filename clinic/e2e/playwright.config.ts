@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const address = 'http://127.0.0.1:8093'
+const enginePort = Number(process.env.OPENFMR_TEST_PORT ?? 8092)
+const address = `http://127.0.0.1:${enginePort + 1}`
 
 export default defineConfig({
   testDir: '.',
@@ -13,10 +14,10 @@ export default defineConfig({
     command: '../../bin/clinic',
     url: `${address}/livez`,
     env: {
-      CLINIC_LISTEN: '127.0.0.1:8093',
+      CLINIC_LISTEN: `127.0.0.1:${enginePort + 1}`,
       CLINIC_PUBLIC_URL: address,
-      CLINIC_FHIR_URL: 'http://127.0.0.1:8092/demo/fhir',
-      CLINIC_PRACTICE_TOKEN_URL: 'http://127.0.0.1:8092/dev/token',
+      CLINIC_FHIR_URL: `http://127.0.0.1:${enginePort}/demo/fhir`,
+      CLINIC_PRACTICE_TOKEN_URL: `http://127.0.0.1:${enginePort}/dev/token`,
     },
   },
 })

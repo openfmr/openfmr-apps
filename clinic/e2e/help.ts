@@ -2,7 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 
-export const engine = 'http://127.0.0.1:8092'
+export const enginePort = Number(process.env.OPENFMR_TEST_PORT ?? 8092)
+export const engine = `http://127.0.0.1:${enginePort}`
 
 /** Logs in with every right, or as "reader", who can't save, or "nobody", who can't look either. */
 export async function login(page: Page, as?: 'reader' | 'nobody') {

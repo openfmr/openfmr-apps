@@ -1,14 +1,14 @@
 # A fresh, empty engine for the tests. Its database lives in memory and is gone afterwards.
-name: openfmr-apps-test
+name: openfmr-apps-test-${OPENFMR_TEST_PORT:-8092}
 services:
   engine:
     image: openfmr-apps-engine:dev
     build: "${OPENFMR_SOURCE:-https://github.com/openfmr/openfmr.git}"
     restart: on-failure # it stops if the database is not ready yet
-    command: ["dev", "-container", "-port", "8092"]
+    command: ["dev", "-container", "-port", "${OPENFMR_TEST_PORT:-8092}"]
     environment:
       OPENFMR_ADMIN_DATABASE_URL: postgres://postgres:openfmr-dev@postgres:5432/postgres
-    ports: ["127.0.0.1:8092:8092"]
+    ports: ["127.0.0.1:${OPENFMR_TEST_PORT:-8092}:${OPENFMR_TEST_PORT:-8092}"]
     depends_on:
       postgres: { condition: service_healthy }
   postgres:

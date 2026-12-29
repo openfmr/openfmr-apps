@@ -2,6 +2,8 @@
 # Every check. The browser tests use a fresh engine and a real Chrome.
 # Parts that don't need each other run at the same time.
 set -eu
+# The engine gets this port and the app the next one. Choose another to test two worktrees at once.
+export OPENFMR_TEST_PORT="${OPENFMR_TEST_PORT:-8092}"
 cd "$(dirname "$0")/.."
 logs=$(mktemp -d)
 test_engine() { docker compose -f compose.test.yaml "$@"; }
@@ -17,7 +19,7 @@ go_checks() {
 start_engine() {
   test_engine down -v && test_engine up -d --wait || return 1
   tries=0
-  until curl -sf http://127.0.0.1:8092/readyz >/dev/null; do
+  until curl -sf "http://127.0.0.1:$OPENFMR_TEST_PORT/readyz" >/dev/null; do
     tries=$((tries + 1))
     [ $tries -lt 180 ] || { test_engine logs engine; return 1; }
     sleep 0.5
