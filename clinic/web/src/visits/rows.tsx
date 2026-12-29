@@ -31,20 +31,16 @@ export function VitalRow({ draft, row }: { draft: Draft; row: Row }) {
           <div className="field visit-pair">
             <input id={id} size={6} value={row.typed.value} onChange={(e) => draft.type(row, { value: e.target.value })} aria-label={hasLower(vital) ? t('visits.upper', { name }) : undefined} {...typing} />
             {hasLower(vital) && <><span aria-hidden="true">/</span><input size={6} value={row.typed.lowerValue} onChange={(e) => draft.type(row, { lowerValue: e.target.value })} aria-label={t('visits.lower', { name })} {...typing} /></>}
-          </div>
-        </td>
-        <td>
-          {units.length > 1 ? (
-            <div className="field">
+            {units.length > 1 ? (
               <select value={row.typed.unit} onChange={(e) => draft.type(row, { unit: e.target.value })} aria-label={t('visits.unitOf', { name })}>
                 {units.map((u) => <option key={u.code} value={u.code}>{unitName(u.code, u.label)}</option>)}
               </select>
-            </div>
-          ) : units.map((u) => <bdi key={u.code}>{unitName(u.code, u.label)}</bdi>)}
+            ) : units.map((u) => <bdi key={u.code} className="visit-unit">{unitName(u.code, u.label)}</bdi>)}
+          </div>
         </td>
         <td><RowState draft={draft} row={row} /></td>
       </tr>
-      {message && <tr><td colSpan={4}><Message id={`${id}-message`} draft={draft} row={row} message={message} /></td></tr>}
+      {message && <tr><td colSpan={3}><Message id={`${id}-message`} draft={draft} row={row} message={message} /></td></tr>}
     </>
   )
 }

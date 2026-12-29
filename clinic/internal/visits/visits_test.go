@@ -223,7 +223,11 @@ func TestSomeoneElseChangedIt(t *testing.T) {
 func TestAFinishedVisitStaysAsItIs(t *testing.T) {
 	i := begin(t)
 	i.must(i.do(i.savePart, fever, visitID, partID))
-	i.must(i.do(i.finish, `{"version":"1"}`, visitID, ""))
+	// A colleague's part does not change the version of the visit, so finishing must answer with everything.
+	i.must(i.do(i.savePart, `{"kind":"note","text":"From a colleague"}`, visitID, "55555555-5555-4555-8555-555555555555"))
+	if visit := i.must(i.do(i.finish, `{"version":"1"}`, visitID, "")).(*Visit); !visit.Finished || len(visit.Parts) != 2 {
+		t.Errorf("got %+v", visit)
+	}
 	i.refuses("changed_by_someone_else", i.savePart, `{"version":"1","kind":"vital","vital":"temperature","value":"41.0","unit":"Cel"}`, visitID, partID)
 	i.refuses("changed_by_someone_else", i.savePart, `{"kind":"note","text":"Late"}`, visitID, "44444444-4444-4444-8444-444444444444")
 	i.must(i.do(i.savePart, fever, visitID, partID)) // only a repeated save

@@ -1,8 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { accessible, compose, engine, login, save } from './help'
 
-test.describe.configure({ mode: 'serial' })
-
 type Saved = { id: string; meta: { versionId: string }; [key: string]: any }
 
 /** Asks the engine itself what it has. */
@@ -27,9 +25,12 @@ const field = (page: Page, name: string) => page.getByRole('textbox', { name, ex
 /** The row of a vital sign, or the line above a note or diagnosis. */
 const row = (page: Page, name: string): Locator => page.locator('tr, .visit-line').filter({ has: page.getByText(name, { exact: true }) }).first()
 
+const saved = (page: Page, name: string) => expect(row(page, name).getByText('Saved', { exact: true })).toBeVisible()
+
+/** Types something and leaves the field, which saves it. */
 async function type(page: Page, name: string, value: string) {
   await field(page, name).fill(value)
-  await field(page, name).press('Tab')
+  await field(page, name).blur()
 }
 
 /** Saves reach the server, but their answers don't come back. */
@@ -46,7 +47,7 @@ test('a whole visit, from the start to the list of the patient', async ({ page }
   await accessible(page)
 
   await type(page, 'Temperature', '37.0')
-  await expect(row(page, 'Temperature')).toContainText('Saved')
+  await saved(page, 'Temperature')
   await field(page, 'Blood pressure, upper value').fill('120')
   await field(page, 'Blood pressure, upper value').press('Tab')
   await expect(page.getByText('Type both values.')).toBeHidden() // still in the same row
@@ -102,23 +103,22 @@ test('impossible values are refused, unusual ones questioned, and digits of any 
   expect(await records('Observation', visit)).toHaveLength(0)
 
   await type(page, 'Temperature', '٣٧٫٠') // 37.0 in Arabic
-  await expect(row(page, 'Temperature')).toContainText('Saved')
+  await saved(page, 'Temperature')
   await type(page, 'Weight', '70,50')
-  await expect(row(page, 'Weight')).toContainText('Saved')
+  await saved(page, 'Weight')
 
   await type(page, 'Pulse', '250')
   await expect(page.getByText(/250.*is unusual/)).toBeVisible()
   await expect(row(page, 'Pulse')).toContainText('Not saved')
   await page.getByRole('button', { name: 'Yes, save it' }).click()
-  await expect(row(page, 'Pulse')).not.toContainText('Not saved')
-  await expect(row(page, 'Pulse')).toContainText('Saved')
+  await saved(page, 'Pulse')
 
   await field(page, 'Blood pressure, upper value').fill('80')
   await type(page, 'Blood pressure, lower value', '120')
   await expect(page.getByText('The first value must be higher')).toBeVisible()
   await page.getByLabel('Unit: Height').selectOption({ label: 'in' })
   await type(page, 'Height', '५८') // 58 in Devanagari
-  await expect(row(page, 'Height')).toContainText('Saved')
+  await saved(page, 'Height')
 
   // The number and the unit are exactly what was recorded. The text shows that zeros at the end stay.
   const raw = await page.request.get(`/api/visits/${visit}`).then((r) => r.json())
@@ -129,11 +129,10 @@ test('impossible values are refused, unusual ones questioned, and digits of any 
 
   await page.reload()
   await expect(field(page, 'Temperature')).toHaveValue('37.0')
-  await field(page, 'Temperature').fill('')
-  await field(page, 'Temperature').press('Tab')
+  await type(page, 'Temperature', '')
   await expect(page.getByText('can’t be removed')).toBeVisible()
   await page.getByRole('button', { name: 'Put back' }).click()
-  await expect(row(page, 'Temperature')).toContainText('Saved')
+  await saved(page, 'Temperature')
 })
 
 test('when answers get lost, trying again saves nothing twice', async ({ page }) => {
@@ -159,8 +158,7 @@ test('when answers get lost, trying again saves nothing twice', async ({ page })
   await page.unrouteAll()
   await page.getByRole('button', { name: 'Try again' }).last().click()
   await type(page, 'Temperature', '38.6') // changed before knowing that 38.5 had arrived
-  await expect(row(page, 'Temperature')).not.toContainText('Not saved')
-  await expect(row(page, 'Temperature')).toContainText('Saved')
+  await saved(page, 'Temperature')
   const [temperature, ...more] = await records('Observation', visit)
   expect(more).toHaveLength(0)
   expect(temperature).toMatchObject({ meta: { versionId: '2' }, valueQuantity: { value: 38.6 } })
@@ -178,12 +176,12 @@ test('when answers get lost, trying again saves nothing twice', async ({ page })
 test('two people in the same visit', async ({ page, browser }) => {
   const { visit } = await begin(page)
   await type(page, 'Temperature', '38.0')
-  await expect(row(page, 'Temperature')).toContainText('Saved')
+  await saved(page, 'Temperature')
   const other = await (await browser.newContext()).newPage()
   await login(other)
   await other.goto(`/visits/${visit}`)
   await type(other, 'Temperature', '38.4')
-  await expect(row(other, 'Temperature')).toContainText('Saved')
+  await saved(other, 'Temperature')
 
   await type(page, 'Temperature', '39.0')
   await expect(page.getByText(/Someone else saved this meanwhile:.*38\.4/)).toBeVisible()
@@ -191,7 +189,7 @@ test('two people in the same visit', async ({ page, browser }) => {
   await accessible(page)
   await page.getByRole('button', { name: 'Use mine' }).click()
   await expect(page.getByText('Someone else saved this')).toBeHidden()
-  await expect(row(page, 'Temperature')).not.toContainText('Not saved')
+  await saved(page, 'Temperature')
   expect((await records('Observation', visit)).map((o) => o.valueQuantity.value)).toEqual([39])
 
   // The other one finishes while a note is being typed here.
@@ -275,14 +273,14 @@ test('the engine stops halfway: nothing is lost, doubled or left in the browser'
   test.setTimeout(150_000)
   const { visit } = await begin(page)
   await type(page, 'Temperature', '38.5')
-  await expect(row(page, 'Temperature')).toContainText('Saved')
+  await saved(page, 'Temperature')
   try {
     compose('stop', 'engine')
     await type(page, 'Pulse', '92')
     await type(page, 'Note', 'Typed while nothing worked')
     await expect(page.getByRole('alert').first()).toContainText('can’t be reached', { timeout: 20_000 })
     await expect(row(page, 'Pulse')).toContainText('Not saved')
-    await expect(row(page, 'Temperature')).not.toContainText('Not saved')
+    await saved(page, 'Temperature')
     await page.getByRole('button', { name: 'Finish visit' }).click()
     await expect(page.getByText(/Not saved: Pulse and Note/)).toBeVisible({ timeout: 20_000 })
     await accessible(page)
@@ -299,8 +297,8 @@ test('the engine stops halfway: nothing is lost, doubled or left in the browser'
   await expect(page.getByText('What you typed before is still here')).toBeVisible()
   await expect(field(page, 'Pulse')).toHaveValue('92')
   await page.getByRole('button', { name: 'Save now' }).click()
-  await expect(row(page, 'Pulse')).not.toContainText('Not saved')
-  await expect(row(page, 'Note')).not.toContainText('Not saved')
+  await saved(page, 'Pulse')
+  await saved(page, 'Note')
   await page.getByRole('button', { name: 'Finish visit' }).click()
   await page.getByRole('button', { name: 'Finish now' }).click()
   await expect(page.getByText('Finished', { exact: true })).toBeVisible()

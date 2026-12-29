@@ -1,7 +1,10 @@
-/* Only how things are placed. Colours, sizes and spacing come from the kit. */
+/* Only how things are placed. Colours, text and spacing come from the kit. */
 @layer kit {
-  .visit-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
-  .visit-pair { display: flex; align-items: center; gap: var(--gap); }
+  .visit-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem var(--gap); }
   .visit-text { white-space: pre-wrap; }
-  .visit-vitals td, .visit-vitals tbody th { vertical-align: middle; }
+  .visit-vitals tbody > tr > * { vertical-align: middle; overflow-wrap: normal; }
+  /* A value and its unit. On a narrow screen the unit goes below. */
+  .visit-pair { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+  .visit-pair.visit-pair input { flex: 1 1 3.5rem; width: 3.5rem; max-width: 9rem; }
+  .visit-pair.visit-pair select, .visit-unit { flex: none; width: 6rem; }
 }

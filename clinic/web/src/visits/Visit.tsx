@@ -98,7 +98,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
         {patient.gender && <div><dt>{t('visits.gender')}</dt><dd>{t(`gender.${patient.gender}`)}</dd></div>}
         <div><dt>{t('visits.started')}</dt><dd>{formatMoment(visit.started, language)}</dd></div>
         {visit.ended && <div><dt>{t('visits.ended')}</dt><dd>{formatMoment(visit.ended, language)}</dd></div>}
-        <div><dt>{t('visits.state')}</dt><dd role="status"><Status kind={visit.finished ? 'plain' : 'warn'}>{t(visit.finished ? 'visits.finished' : 'visits.unfinished')}</Status></dd></div>
+        <div><dt>{t('visits.state')}</dt><dd><span role="status"><Status kind={visit.finished ? 'plain' : 'warn'}>{t(visit.finished ? 'visits.finished' : 'visits.unfinished')}</Status></span></dd></div>
       </dl>
       {visit.finished && unsaved.length > 0 && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} />}
       {stepsOf(draft.setup).map((step) => visit.finished
@@ -119,7 +119,7 @@ function Editable({ draft, step }: { draft: Draft; step: Step }) {
     return (
       <Panel title={t('visits.vitals')}>
         <table className="table visit-vitals" aria-label={t('visits.vitals')}>
-          <thead><tr>{['visits.measured', 'visits.value', 'visits.unit', 'visits.savedHeading'].map((k) => <th key={k} scope="col">{t(k)}</th>)}</tr></thead>
+          <thead><tr>{['visits.measured', 'visits.value', 'visits.savedHeading'].map((k) => <th key={k} scope="col">{t(k)}</th>)}</tr></thead>
           <tbody>{rows.map((r) => <VitalRow key={r.id} draft={draft} row={r} />)}</tbody>
         </table>
       </Panel>
