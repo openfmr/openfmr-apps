@@ -66,7 +66,7 @@ func save(ctx context.Context, engine *fhir.Client, token, id string, f Form) (a
 	if allowed {
 		now := forms.ValuesIn(answers)
 		wrong = append(wrong, forms.Check(form.Fields, now, &sent)...)
-		wrong = append(wrong, forms.Missing(form.Fields, now, sent.Typed)...)
+		wrong = append(wrong, forms.Unanswered(form.Fields, now, sent.Typed)...)
 	}
 	if len(wrong) > 0 {
 		return nil, forms.Refuse(wrong, f.Form, form)

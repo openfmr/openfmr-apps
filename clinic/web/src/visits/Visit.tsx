@@ -88,7 +88,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       await own.saveAll()
       draft.news = []
       if (!draft.unsaved.length) await draft.load()
-      const ready = !draft.unsaved.length && !draft.missing.length && !own.missing.length && !(draft.visit && closed(draft.visit))
+      const ready = !draft.unsaved.length && !draft.missing.length && !(draft.visit && closed(draft.visit))
       const finishing = sure && ready && !draft.news.length
       if (finishing) await draft.finish()
       setAsking(ready && !finishing)
@@ -103,7 +103,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const unsaved = draft.unsaved
   const blocked = !busy && tried && !over && (
     unsaved.length ? t('visits.finishUnsaved', { names: names(unsaved.map(nameOf), language) })
-    : draft.missing.length + own.missing.length ? t('visits.finishMissing', { names: names([...draft.missing.map((k) => t(k)), ...own.missing.map(words)], language) })
+    : draft.missing.length ? t('visits.finishMissing', { names: names(draft.missing.map(words), language) })
     : '')
   const actions = over ? undefined : asking ? (
     <>

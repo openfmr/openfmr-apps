@@ -2,7 +2,7 @@ import { useText } from '@openfmr/kit'
 
 // The words of the editors. They load with them, because only administrators need them.
 const en = {
-  'fields.kind': 'Kind',
+  'fields.details': 'Details',
   'fields.kind.text': 'Short text',
   'fields.kind.longText': 'Long text',
   'fields.kind.number': 'Number',
@@ -42,11 +42,12 @@ const en = {
   'fields.vital': 'Vital sign',
   'fields.unit': 'Unit to start with',
   'fields.unitOf': 'Unit of {field}',
+  'fields.visitHint': 'These are the things that a visit will ask for, in this order. Nothing you type here is saved.',
   'fields.vitalsStay': 'What was recorded stays visible after you hide a vital sign. The limits that catch slips of the finger always stay on.',
 }
 
 const ar: typeof en = {
-  'fields.kind': 'النوع',
+  'fields.details': 'التفاصيل',
   'fields.kind.text': 'نص قصير',
   'fields.kind.longText': 'نص طويل',
   'fields.kind.number': 'رقم',
@@ -86,6 +87,7 @@ const ar: typeof en = {
   'fields.vital': 'العلامة الحيوية',
   'fields.unit': 'الوحدة عند البدء',
   'fields.unitOf': 'وحدة {field}',
+  'fields.visitHint': 'هذا ما ستسأل عنه الزيارة، بهذا الترتيب. لا يُحفظ شيء مما تكتبه هنا.',
   'fields.vitalsStay': 'ما سُجّل يبقى ظاهرًا بعد إخفاء العلامة الحيوية. وتبقى الحدود التي تكشف أخطاء الكتابة مفعّلة دائمًا.',
 }
 

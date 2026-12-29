@@ -101,39 +101,43 @@ func Refuse(wrong []string, shown *string, now setup.Form) error {
 	return problem
 }
 
-// MissingInVisit returns the ids of the vital signs and own fields that the clinic requires and
-// that are not recorded in this visit. Ask it before a visit is finished.
-func MissingInVisit(ctx context.Context, engine *fhir.Client, token, visitID string) ([]string, error) {
-	missing := []string{}
+// Missing are the ids of what the clinic requires in a visit and what is not recorded.
+type Missing struct{ Vitals, Fields []string }
+
+// MissingInVisit looks for what is still missing. Ask it before a visit is finished. The vital
+// signs are apart, because the step that asks for them can be skipped. After an error nobody knows.
+func MissingInVisit(ctx context.Context, engine *fhir.Client, token, visitID string) (Missing, error) {
+	missing := Missing{Vitals: []string{}, Fields: []string{}}
 	form, err := setup.FormInUse(ctx, engine, token, "visit-form")
 	if err != nil {
-		return nil, err
+		return Missing{}, err
 	}
 	needed := func(v setup.Vital) bool { return v.Required && !v.Hidden }
 	if slices.ContainsFunc(form.Vitals, needed) {
 		recorded, err := vitalsIn(ctx, engine, token, visitID)
 		if err != nil {
-			return nil, err
+			return Missing{}, err
 		}
 		for _, v := range form.Vitals {
 			if needed(v) && !recorded[v.ID] {
-				missing = append(missing, v.ID)
+				missing.Vitals = append(missing.Vitals, v.ID)
 			}
 		}
 	}
-	if len(Missing(form.Fields, nil, nil)) == 0 {
+	if len(Unanswered(form.Fields, nil, nil)) == 0 {
 		return missing, nil
 	}
 	v := &inVisit{engine}
 	_, whose, err := v.visit(ctx, token, visitID)
 	if err != nil {
-		return nil, err
+		return Missing{}, err
 	}
 	record, err := Read(ctx, engine, token, whose)
 	if err != nil {
-		return nil, err
+		return Missing{}, err
 	}
-	return append(missing, Missing(form.Fields, ValuesIn(record), nil)...), nil
+	missing.Fields = append(missing.Fields, Unanswered(form.Fields, ValuesIn(record), nil)...)
+	return missing, nil
 }
 
 // vitalsIn returns the names of the vital signs that have a value in a visit.

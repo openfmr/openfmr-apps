@@ -4,6 +4,7 @@ import { useEditorText } from '../forms/editorText'
 import { FieldTable } from '../forms/FieldTable'
 import { Preview } from '../forms/Preview'
 import { useUnitName } from '../visits/rows'
+import { hasLower } from '../visits/values'
 import { clinicVitals, ownFields, type VisitFormSetup, type VitalSetup } from './visitForm'
 
 /** The vital signs and the clinic's own fields of a visit. */
@@ -38,10 +39,12 @@ export default function VisitFormEditor({ setup, onChange }: { setup: VisitFormS
       </Panel>
       <p className="hint">{t('fields.vitalsStay')}</p>
       <EditFields title={t('fields.own')} fields={setup.fields} onChange={(fields) => onChange({ ...setup, fields })} />
-      <Preview fields={ownFields(setup)}>
-        {vitals.filter((v) => !v.hidden).map((v) => {
-          const name = `${t(v.label)} (\u2068${unitName(v.defaultUnit, v.units.find((u) => u.code === v.defaultUnit)!.label)}\u2069)`
-          return <Field key={v.id} label={v.required ? t('patients.required', { field: name }) : name} inputMode="decimal" autoComplete="off" maxLength={20} />
+      <Preview fields={ownFields(setup)} hint={t('fields.visitHint')}>
+        {vitals.filter((v) => !v.hidden).flatMap((v) => {
+          const label = t(v.label)
+          const boxes = hasLower(v) ? [t('visits.upper', { name: label }), t('visits.lower', { name: label })] : [label]
+          const unit = ` (\u2068${unitName(v.defaultUnit, v.units.find((u) => u.code === v.defaultUnit)!.label)}\u2069)`
+          return boxes.map((box) => <Field key={box} label={v.required ? t('patients.required', { field: box + unit }) : box + unit} inputMode="decimal" autoComplete="off" maxLength={20} />)
         })}
       </Preview>
     </>

@@ -4,12 +4,12 @@ import type { FieldSetup } from './fields'
 import { OneField } from './OneField'
 
 /** The form as people will see it, to be tried but not saved. */
-export function Preview({ fields, children }: { fields: FieldSetup[]; children?: ReactNode }) {
+export function Preview({ fields, hint, children }: { fields: FieldSetup[]; hint?: string; children?: ReactNode }) {
   const { t } = useText()
   const [tried, setTried] = useState<Record<string, string>>({})
   return (
     <Panel title={t('setup.preview')}>
-      <p className="hint">{t('setup.previewHint')}</p>
+      <p className="hint">{hint ?? t('setup.previewHint')}</p>
       <div className="form">
         {children}
         {fields.filter((f) => !f.hidden).map((f) => (

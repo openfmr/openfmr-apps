@@ -12,7 +12,7 @@ export function FieldTable<R extends Shown>({ rows, heading, label, nameOf, mayH
   label: string
   nameOf: (row: R) => string
   mayHide?: (row: R) => boolean
-  more?: { heading: string; cell: (row: R) => ReactNode }[]
+  more?: { heading: string; /** It explains itself without the heading. */ named?: boolean; cell: (row: R) => ReactNode }[]
   onChange: (rows: R[]) => void
 }) {
   const { t } = useEditorText()
@@ -26,18 +26,19 @@ export function FieldTable<R extends Shown>({ rows, heading, label, nameOf, mayH
   }
   return (
     <>
-      <table className="table" ref={box} aria-label={label}>
-        <thead><tr>{[heading, t('setup.shown'), t('setup.required'), ...more.map((m) => m.heading), t('setup.order')].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-        <tbody>
+      {/* The roles stay when a phone shows it in lines, which would take them away. */}
+      <table role="table" className="table field-table" ref={box} aria-label={label}>
+        <thead role="rowgroup"><tr role="row">{[heading, t('setup.shown'), t('setup.required'), ...more.map((m) => m.heading), t('setup.order')].map((h) => <th key={h} role="columnheader" scope="col">{h}</th>)}</tr></thead>
+        <tbody role="rowgroup">
           {rows.map((r, i) => {
             const field = nameOf(r)
             return (
-              <tr key={r.id}>
-                <th scope="row"><bdi>{field}</bdi></th>
-                <td><input type="checkbox" aria-label={t('setup.showField', { field })} checked={!r.hidden} disabled={!r.hidden && !mayHide(r)} onChange={(e) => set(r.id, { hidden: !e.target.checked, required: e.target.checked && r.required })} /></td>
-                <td><input type="checkbox" aria-label={t('setup.requireField', { field })} checked={!!r.required} disabled={r.hidden} onChange={(e) => set(r.id, { required: e.target.checked })} /></td>
-                {more.map((m) => <td key={m.heading}>{m.cell(r)}</td>)}
-                <td>
+              <tr key={r.id} role="row">
+                <th role="rowheader" scope="row"><bdi>{field}</bdi></th>
+                <td role="cell" data-heading={t('setup.shown')}><input type="checkbox" aria-label={t('setup.showField', { field })} checked={!r.hidden} disabled={!r.hidden && !mayHide(r)} onChange={(e) => set(r.id, { hidden: !e.target.checked, required: e.target.checked && r.required })} /></td>
+                <td role="cell" data-heading={t('setup.required')}><input type="checkbox" aria-label={t('setup.requireField', { field })} checked={!!r.required} disabled={r.hidden} onChange={(e) => set(r.id, { required: e.target.checked })} /></td>
+                {more.map((m) => <td key={m.heading} role="cell" data-heading={m.named ? undefined : m.heading}>{m.cell(r)}</td>)}
+                <td role="cell">
                   <div className="actions">
                     <Button kind="other" data-move={`${r.id}-up`} disabled={i === 0} aria-label={t('setup.upField', { field })} onClick={() => move(i, i - 1)}>{t('setup.up')}</Button>
                     <Button kind="other" data-move={`${r.id}-down`} disabled={i === rows.length - 1} aria-label={t('setup.downField', { field })} onClick={() => move(i, i + 1)}>{t('setup.down')}</Button>

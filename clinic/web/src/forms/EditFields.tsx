@@ -56,7 +56,7 @@ export function EditFields({ title, fields, usualName, mayHide, onChange }: {
         {fields.length ? (
           <FieldTable
             rows={fields} heading={t('setup.field')} label={title} nameOf={nameOf} mayHide={mayHide} onChange={onChange}
-            more={[{ heading: t('fields.kind'), cell: (f) => (
+            more={[{ heading: t('fields.details'), named: true, cell: (f) => (
               <div className="actions">
                 <Button kind="other" data-change={f.id} aria-label={t('fields.changeField', { field: nameOf(f) })} aria-expanded={f.id === openId} onClick={() => open(f.id)}>{t('fields.change')}</Button>
                 <span className="hint">{kindOf(f)} {lacks(f) && <Status kind="warn">{t('fields.unfinished')}</Status>}</span>

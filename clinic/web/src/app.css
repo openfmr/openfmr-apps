@@ -2,5 +2,15 @@
 @layer kit {
 /* Parts of one thing, such as a table and what is open below it. */
 .parts { display: grid; gap: var(--gap); min-width: 0; }
+/* On a phone each field takes a few lines, with the headings next to the controls. */
+@media (max-width: 45rem) {
+  .field-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .field-table, .field-table tbody { display: block; }
+  .field-table tr { display: flex; flex-wrap: wrap; align-items: center; border-block-end: 1px solid var(--line); }
+  .field-table tbody tr > * { border: 0; }
+  .field-table tbody th { flex: 1 0 100%; padding-block-end: 0; color: inherit; font-size: inherit; }
+  .field-table td { display: flex; align-items: center; gap: calc(var(--pad) * .5); }
+  .field-table td[data-heading]::before { content: attr(data-heading); color: var(--muted); font-size: var(--small); }
+}
 .login { justify-self: center; width: min(24rem, 100%); margin-block-start: 8vh; }
 }

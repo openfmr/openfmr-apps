@@ -227,8 +227,8 @@ func Check(fields []setup.Field, now Values, s *Sent) []string {
 	return wrong
 }
 
-// Missing returns the ids of required questions that would be left without an answer.
-func Missing(fields []setup.Field, now, typed Values) []string {
+// Unanswered returns the ids of required questions that would be left without an answer.
+func Unanswered(fields []setup.Field, now, typed Values) []string {
 	missing := []string{}
 	for _, f := range fields {
 		value, sent := typed[f.ID]

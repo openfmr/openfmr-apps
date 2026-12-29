@@ -59,7 +59,7 @@ main { grid-area: main; min-width: 0; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--pad) * .5) var(--gap); padding: calc(var(--pad) * .5) calc(var(--pad) * .75); background: var(--surface); border: 1px solid var(--bad); border-radius: var(--corner); color: var(--bad); }
 
 /* Buttons and fields */
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control); padding: calc(var(--pad) * .25) calc(var(--pad) * .875); border: 1px solid var(--edge); border-radius: var(--corner); background: var(--surface); color: var(--text); font: inherit; text-decoration: none; cursor: pointer; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control); padding: calc(var(--pad) * .25) calc(var(--pad) * .875); border: 1px solid var(--edge); border-radius: var(--corner); background: var(--surface); color: var(--text); font: inherit; text-decoration: none; overflow-wrap: break-word; cursor: pointer; }
 .button:hover { background: var(--selected); }
 .button.main { border-color: var(--accent); background: var(--accent); color: var(--accentText); }
 .button.main:hover { text-decoration: underline; }

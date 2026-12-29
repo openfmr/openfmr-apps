@@ -22,10 +22,11 @@ Ctrl+C stops the app. `docker compose down` stops the engine and keeps its data;
 
 - **Patients:** register, find by name in any script, and correct them. The app warns about people who may already be registered, and asks when two people change the same patient at once.
 - **Visits:** start a visit, record vital signs, notes and diagnoses, and finish it. Impossible values are refused and unusual ones questioned. A clinician has not checked these limits yet.
+- **Your own forms:** under *Clinic setup*, an administrator hides, orders and requires what the patient form and the visit ask for, renames the patient's fields, and adds questions: text, number, date, choice, yes or no. They try the form before they switch it on. Answers stay visible after a question is removed.
 - **Languages:** English and Arabic, also on a phone. A native speaker has not checked the Arabic yet.
 - **Your own look:** `CLINIC_THEME=themes/example scripts/dev.sh` starts the app with another name, logo, font, colours and menu. Copy that folder to make your own.
 
-There is only a practice login, which lets everybody in and works on your own computer only. Setting up forms, dashboard and workflow on screen comes next. Real login, schedules, the patient portal, admin console, automation and device connections are [planned](docs/plan.md).
+There is only a practice login, which lets everybody in and works on your own computer only. Setting up the dashboard and workflow on screen comes next. Real login, schedules, the patient portal, admin console, automation and device connections are [planned](docs/plan.md).
 
 ## How it is made
 

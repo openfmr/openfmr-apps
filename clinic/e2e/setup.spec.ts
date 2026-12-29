@@ -8,7 +8,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const open = async (page: Page) => {
   await page.getByRole('link', { name: 'Clinic setup' }).click()
   await page.getByRole('main').getByRole('link', { name: 'Patient form' }).click()
-  await expect(page.getByRole('table', { name: 'Fields' }).or(page.getByRole('checkbox', { name: 'Show Phone' }))).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Show Phone' })).toBeVisible()
 }
 const labels = (page: Page) => page.locator('.form .field > label, .form .field legend').allTextContents()
 // Only in the engine of the tests: as if the clinic never had a setup, also when these run again.
