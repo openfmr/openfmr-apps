@@ -76,7 +76,7 @@ A sprint ends when its check passes, not on a date. Lanes in a sprint run at the
 
 1. **This folder (decided):** all apps are developed here, in `openfmr-apps`, with a folder for each. The website has its own repo, `openfmr/openfmr-com`.
 2. **Go for the server part** instead of Node. I suggest yes, for the reasons above.
-3. **Login server:** I suggest Keycloak, as in your brief. It is probably the heaviest part, so S0 measures it; any OpenID Connect provider will work.
+3. **Login server (decided):** Keycloak for testing and in the guide. It is probably the heaviest part, so S3 measures it; any OpenID Connect provider will work.
 4. **Order:** I suggest finishing Phase 2 before the portal, because the portal shows what the clinic app records.
 5. **Later:** hosting provider, region and cost before S8. I ask before every GitHub repo, push, publish or deploy.
 
