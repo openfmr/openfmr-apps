@@ -15,7 +15,8 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   const [mine, setMine] = useState<S>()
   const [older, setOlder] = useState<Older<S>>()
   const [error, setError] = useState<unknown>()
-  const [conflict, setConflict] = useState<{ theirs: S; looking: boolean }>()
+  const [conflict, setConflict] = useState<{ theirs: S; looking: boolean; also: boolean }>()
+  const myDraft = useRef('') // the version that this screen saved last
   const conflictBox = useRef<HTMLDivElement>(null)
   const state = useRef<HTMLParagraphElement>(null)
   const [busy, setBusy] = useState(false)
@@ -67,14 +68,18 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   async function ask() {
     setMine((m) => m ?? shown)
     const now = await read()
-    // If they switched something on, that is theirs. The draft can be the one that I just saved.
+    // Theirs is their draft if there is a new one, or else what they switched on. The draft can
+    // also be the one that this screen has just saved.
+    const drafted = now.draft.version !== both?.draft.version && now.draft.version !== myDraft.current ? now.draft.setup : undefined
     const switched = now.current.version !== both?.current.version
-    setConflict({ theirs: (switched ? undefined : now.draft.setup) ?? now.current.setup ?? kind.usual, looking: false })
+    setConflict({ theirs: drafted ?? now.current.setup ?? kind.usual, looking: false, also: !!drafted && switched })
   }
   const saveDraft = async (setup: S | null) => {
+    const before = mine
     const draft = await call<Saved<S>>('PUT', `${address}/draft`, { setup, version: both?.draft.version ?? '' })
     setBoth((b) => b && { ...b, draft })
-    setMine((m) => (setup === null || same(m, setup) ? undefined : m)) // it may have been changed since
+    myDraft.current = draft.version ?? ''
+    setMine((m) => (m === before || same(m, setup) ? undefined : m)) // it may have been changed since
     return draft
   }
   const keep = () => attempt(async () => {
@@ -93,8 +98,12 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   })
   /** Ends the question. Whatever was not chosen is dropped, so the buttons say so. */
   function choose(theirs: boolean) {
-    if (theirs) setMine(same(conflict!.theirs, kept) ? undefined : conflict!.theirs)
     setConflict(undefined)
+    if (theirs) {
+      setMine(same(conflict!.theirs, kept) ? undefined : conflict!.theirs)
+      // A draft that this screen saved is mine as well, so it goes too.
+      if (both?.draft.setup && both.draft.version === myDraft.current) void discard()
+    }
     state.current?.focus()
   }
   /** Buttons that go away when pressed leave the focus here. */
@@ -108,6 +117,11 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
     setAsking(false)
   }
 
+  const openOlder = (version: string) => attempt(async () => {
+    const { setup } = await call<Saved<S>>('POST', `${address}/versions/${version}`, {})
+    if (setup) change(setup)
+    return ''
+  })
   async function showOlder() {
     try {
       const more = await call<Older<S>>('POST', `${address}/versions`, { cursor: older?.cursor })
@@ -135,7 +149,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
       {error !== undefined && <ProblemNotice error={error} retry={both ? undefined : open} />}
       {conflict && (
         <div className="notice" role="alert" ref={conflictBox} tabIndex={-1}>
-          <p>{t('setup.conflict')} {t(conflict.looking ? 'setup.showsTheirs' : 'setup.showsMine')}</p>
+          <p>{t('setup.conflict')} {t(conflict.looking ? 'setup.showsTheirs' : 'setup.showsMine')} {conflict.also && t('setup.alsoSwitched')}</p>
           <div className="actions">
             <Button kind="other" onClick={() => setConflict({ ...conflict, looking: !conflict.looking })}>{t(conflict.looking ? 'setup.lookAtMine' : 'setup.lookAtTheirs')}</Button>
             <Button kind="other" onClick={() => choose(true)}>{t('setup.useTheirs')}</Button>
@@ -168,7 +182,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
                         <tr key={v.version}>
                           <th scope="row">{when}</th>
                           <td>{v.setup ? kind.summary(v.setup, t) : t('setup.unreadable')}</td>
-                          <td>{v.version === both.current.version ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} onClick={() => change(v.setup!)}>{t('setup.open')}</Button>}</td>
+                          <td>{v.version === both.current.version ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} busy={busy} onClick={() => openOlder(v.version!)}>{t('setup.open')}</Button>}</td>
                         </tr>
                       )
                     })}

@@ -35,6 +35,10 @@
       "parameters": [{ "name": "name", "in": "path", "required": true, "schema": { "enum": ["patient-form", "visit-form", "dashboard", "workflow", "theme"] } }],
       "post": { "summary": "What was in use, newest first", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "properties": { "cursor": { "type": "string" } } } } } }, "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object", "properties": { "versions": { "type": "array", "items": { "$ref": "#/components/schemas/SavedSetup" } }, "cursor": { "type": "string" } } } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
     },
+    "/api/setup/{name}/versions/{version}": {
+      "parameters": [{ "name": "name", "in": "path", "required": true, "schema": { "enum": ["patient-form", "visit-form", "dashboard", "workflow", "theme"] } }, { "name": "version", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "post": { "summary": "The whole of one earlier setup. The list may leave out large parts, such as a picture", "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SavedSetup" } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
+    },
     "/api/login/practice": {
       "post": { "summary": "Log in without a password. Only on this computer", "requestBody": { "required": false, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "properties": { "as": { "enum": ["staff", "nurse", "doctor", "reader", "nobody"], "description": "Log in with fewer rights, for tests: staff, nurse and doctor may do everything but change the setup, reader may look but not save, nobody may not even look" } } } } } }, "responses": { "204": { "description": "Logged in; sets the cookie" }, "502": { "$ref": "#/components/responses/Problem" } } }
     },

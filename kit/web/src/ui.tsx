@@ -1,4 +1,4 @@
-import { Component, useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { Component, useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, createElement, useState, type ComponentType } from 'react'
 import { Problem } from './api'
 import { useText } from './i18n'
 
@@ -104,6 +104,32 @@ export class Boundary extends Component<{ children: ReactNode }, { failed: boole
   }
   render() {
     return this.state.failed ? <div className="content"><ProblemNotice error={undefined} retry={() => this.setState({ failed: false })} /></div> : this.props.children
+  }
+}
+
+/**
+ * A part of the app that loads only when somebody opens it. Unlike lazy() of React it says that it
+ * is loading, and can be tried again if the connection failed.
+ */
+export function later<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): ComponentType<P> {
+  let ready: ComponentType<P> | undefined
+  return function Later(props: P) {
+    const { t } = useText()
+    const [, show] = useState(0)
+    const [failed, setFailed] = useState(false)
+    const [again, setAgain] = useState(0)
+    useEffect(() => {
+      if (ready) return
+      let open = true
+      setFailed(false)
+      load().then(
+        (part) => { ready = part.default; if (open) show((n) => n + 1) },
+        () => { if (open) setFailed(true) },
+      )
+      return () => { open = false }
+    }, [again])
+    if (ready) return createElement(ready, props)
+    return <div className="content">{failed ? <ProblemNotice error={new Problem('part_missing')} retry={() => setAgain((n) => n + 1)} /> : <p role="status">{t('loading')}</p>}</div>
   }
 }
 

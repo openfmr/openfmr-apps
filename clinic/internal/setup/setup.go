@@ -22,16 +22,63 @@ const (
 	maxSize = 200 << 10
 )
 
-type store struct{ engine *fhir.Client }
+type store struct {
+	engine *fhir.Client
+	// first lets one first save through at a time, because the engine can't refuse a second one.
+	// Between several copies of this program, CreateFixed repairs what it can.
+	first sync.Mutex
+}
+
+// Used is a setup that other parts of the server work with.
+type Used struct {
+	Setup   json.RawMessage // nil if the usual one counts
+	Version string
+	Problem string // why the usual one counts although the clinic has its own: "broken" or "not_allowed"
+}
+
+// InUse reads the setup in use. After an error nobody knows what the clinic requires.
+func InUse(ctx context.Context, engine *fhir.Client, token, name string) (Used, error) {
+	s := &store{engine: engine}
+	found, err := s.current(ctx, server.Session{Token: token}, kinds[name], name)
+	if status(err) == http.StatusForbidden {
+		return Used{Problem: "not_allowed"}, nil
+	}
+	return found.used(), err
+}
+
+// At reads a setup as it was in an earlier version.
+func At(ctx context.Context, engine *fhir.Client, token, name, version string) (Used, error) {
+	k := kinds[name]
+	record, err := engine.ReadVersion(ctx, token, k.recordType, recordID(name, false), version)
+	if err != nil {
+		return Used{}, err
+	}
+	return understand(k, record).used(), nil
+}
+
+func (s saved) used() Used { return Used{s.Setup, s.Version, s.Problem} }
+
+var watchers = map[string][]func(Used){}
+
+// OnUse calls f whenever the setup in use was read with somebody's login, or switched on. It must
+// be quick, and safe for several requests at once. Call OnUse before Register.
+func OnUse(name string, f func(Used)) { watchers[name] = append(watchers[name], f) }
+
+func tell(name string, now saved) {
+	for _, f := range watchers[name] {
+		f(now.used())
+	}
+}
 
 // Register adds the addresses for a clinic's setup.
 func Register(app *server.App, engine *fhir.Client) {
-	s := &store{engine}
+	s := &store{engine: engine}
 	app.Handle("GET /api/setup", s.inUse)
 	app.Handle("GET /api/setup/{name}", s.one)
 	app.Handle("PUT /api/setup/{name}/draft", s.saveDraft)
 	app.Handle("POST /api/setup/{name}/use", s.use)
 	app.Handle("POST /api/setup/{name}/versions", s.versions)
+	app.Handle("POST /api/setup/{name}/versions/{version}", s.version)
 }
 
 // saved is a setup as the screens see it. Without a Setup, the usual one counts.
@@ -75,7 +122,7 @@ func (s *store) inUse(r *http.Request, who server.Session) (any, error) {
 			default:
 				found = saved{Problem: "unreachable"}
 			}
-			answer[name] = found
+			answer[name] = k.short(found)
 		})
 	}
 	wg.Wait()
@@ -88,8 +135,10 @@ func (s *store) current(ctx context.Context, who server.Session, k kind, name st
 	record, err := s.engine.Read(ctx, who.Token, k.recordType, recordID(name, false))
 	switch {
 	case status(err) == http.StatusGone:
+		tell(name, saved{Problem: "broken"})
 		return saved{Problem: "broken"}, nil
 	case status(err) == http.StatusNotFound:
+		tell(name, saved{})
 		return saved{}, nil
 	case err != nil:
 		return saved{}, err
@@ -98,6 +147,7 @@ func (s *store) current(ctx context.Context, who server.Session, k kind, name st
 	if found.Setup == nil {
 		found.Problem = "broken"
 	}
+	tell(name, found)
 	return found, nil
 }
 
@@ -188,9 +238,34 @@ func (s *store) versions(r *http.Request, who server.Session) (any, error) {
 	}
 	list := []saved{}
 	for _, record := range page.Matches {
-		list = append(list, understand(k, record))
+		list = append(list, k.short(understand(k, record)))
 	}
 	return map[string]any{"versions": list, "cursor": page.Cursor}, nil
+}
+
+// version answers with the whole of one earlier setup.
+func (s *store) version(r *http.Request, who server.Session) (any, error) {
+	name := r.PathValue("name")
+	k, known := kinds[name]
+	if !known {
+		return nil, notFound
+	}
+	record, err := s.engine.ReadVersion(r.Context(), who.Token, k.recordType, recordID(name, false), r.PathValue("version"))
+	if errors.Is(err, fhir.ErrBadAddress) {
+		return nil, notFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return understand(k, record), nil
+}
+
+// short leaves out the large parts that only the editor needs.
+func (k kind) short(s saved) saved {
+	if k.brief != nil && s.Setup != nil {
+		s.Setup = k.brief(s.Setup)
+	}
+	return s
 }
 
 // write saves a setup over the version that was read, or as the first one if that is "".
@@ -213,14 +288,20 @@ func (s *store) write(ctx context.Context, who server.Session, name string, k ki
 	}
 	fill(record, name, k, draft, setup)
 	if first {
+		s.first.Lock()
 		record, err = s.engine.CreateFixed(ctx, who.Token, id, record)
+		s.first.Unlock()
 	} else {
 		record, err = s.engine.Update(ctx, who.Token, record)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return understand(k, record), nil
+	now := understand(k, record)
+	if !draft {
+		tell(name, now)
+	}
+	return now, nil
 }
 
 func fill(record fhir.Record, name string, k kind, draft bool, setup json.RawMessage) {
@@ -312,7 +393,17 @@ func checked(k kind, setup json.RawMessage) (json.RawMessage, error) {
 	if len(wrong) > 0 {
 		return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: wrong}
 	}
-	return json.Marshal(understood)
+	// Not json.Marshal, which writes "&" as six characters.
+	var text bytes.Buffer
+	e := json.NewEncoder(&text)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(understood); err != nil {
+		return nil, err
+	}
+	if text.Len() > maxSize {
+		return nil, &server.Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large"}
+	}
+	return json.RawMessage(bytes.TrimSpace(text.Bytes())), nil
 }
 
 // same compares two setups, whatever their spaces are.
