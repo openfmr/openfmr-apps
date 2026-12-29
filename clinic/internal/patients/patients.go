@@ -42,7 +42,50 @@ func Register(app *server.App, engine *fhir.Client) {
 		}
 		return answer, nil
 	})
+	app.Handle("POST /api/patients/duplicates", func(r *http.Request, s server.Session) (any, error) {
+		var d Details
+		if err := server.Read(r, &d); err != nil {
+			return nil, err
+		}
+		found, err := duplicates(r.Context(), engine, s.Token, d)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"patients": found}, nil
+	})
+	app.Handle("GET /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
+		id := r.PathValue("id")
+		if !fhir.ValidID(id) {
+			return nil, notFound
+		}
+		record, err := engine.Read(r.Context(), s.Token, "Patient", id)
+		if err != nil {
+			return nil, err
+		}
+		return patient(record), nil
+	})
+	app.Handle("PUT /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
+		id := r.PathValue("id")
+		if !fhir.ValidID(id) {
+			return nil, notFound
+		}
+		var d Details
+		if err := server.Read(r, &d); err != nil {
+			return nil, err
+		}
+		save := update
+		if d.Version == "" {
+			save = register
+		}
+		record, err := save(r.Context(), engine, s.Token, id, d)
+		if err != nil {
+			return nil, server.Mistakes(err, places)
+		}
+		return patient(record), nil
+	})
 }
+
+var notFound = &server.Problem{Status: http.StatusNotFound, Code: "not_found"}
 
 // A comma means "or" in a FHIR search, and the others have meanings too.
 var literally = strings.NewReplacer(`\`, `\\`, `,`, `\,`, `|`, `\|`, `$`, `\$`)
@@ -63,20 +106,21 @@ func line(record fhir.Record) Line {
 	return l
 }
 
-// name chooses the name to show: the official one, then the usual one, then the first that is not old.
-func name(record fhir.Record) string {
-	names, _ := record["name"].([]any)
-	best, bestRank := "", 0
-	for _, n := range names {
-		n, _ := n.(map[string]any)
-		use, _ := n["use"].(string)
+// name is the name to show.
+func name(record fhir.Record) string { return inWords(shownName(record)) }
+
+// shownName chooses among the names: the official one, then the usual one, then the first that is not old.
+func shownName(record fhir.Record) map[string]any {
+	var best map[string]any
+	bestRank := 0
+	for _, n := range list(record, "name") {
 		rank := map[string]int{"official": 4, "usual": 3, "": 2, "old": 0}
-		r, known := rank[use]
+		r, known := rank[text(n, "use")]
 		if !known {
 			r = 1
 		}
-		if text := inWords(n); text != "" && (best == "" || r > bestRank) {
-			best, bestRank = text, r
+		if inWords(n) != "" && (best == nil || r > bestRank) {
+			best, bestRank = n, r
 		}
 	}
 	return best
