@@ -161,13 +161,43 @@ func TestSessionsEnd(t *testing.T) {
 	}
 }
 
+func TestPracticeLoginWithFewerRights(t *testing.T) {
+	var scope string
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scope = r.PostFormValue("scope")
+		_, _ = w.Write([]byte(`{"access_token":"t","expires_in":60}`))
+	}))
+	defer engine.Close()
+	near, _ := url.Parse("http://127.0.0.1:8091")
+	login, err := NewPractice(near, engine.URL, map[string]string{"reader": "system/*.rs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(Config{Public: near, Login: login, Sessions: NewMemory(time.Hour), Log: slog.New(slog.DiscardHandler),
+		Screens: fstest.MapFS{"index.html": {}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		body, scope string
+		status      int
+	}{{"", "", 204}, {`{"as":"reader"}`, "system/*.rs", 204}, {`{"as":"system/*.cruds"}`, "", 400}, {`{"scope":"x"}`, "", 400}} {
+		scope = ""
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest("POST", near.String()+"/api/login/practice", strings.NewReader(c.body)))
+		if w.Code != c.status || scope != c.scope {
+			t.Errorf("%q: got %d with scope %q", c.body, w.Code, scope)
+		}
+	}
+}
+
 func TestUnsafeSetupsAreRefused(t *testing.T) {
 	far, _ := url.Parse(home)
 	near, _ := url.Parse("http://127.0.0.1:8091")
-	if _, err := NewPractice(far, "http://127.0.0.1:8090/dev/token"); err == nil {
+	if _, err := NewPractice(far, "http://127.0.0.1:8090/dev/token", nil); err == nil {
 		t.Error("practice login on a public address")
 	}
-	if _, err := NewPractice(near, "https://login.example.org/token"); err == nil {
+	if _, err := NewPractice(near, "https://login.example.org/token", nil); err == nil {
 		t.Error("practice login with a far token address")
 	}
 	plain, _ := url.Parse("http://clinic.example.org")

@@ -1,7 +1,8 @@
 import { Button, call, LanguageChoice, Link, Problem, ProblemNotice, Title, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Login } from './Login'
-import { Patients } from './patients/Patients'
+import { patientScreen } from './patients'
+import { visitScreen } from './visits'
 
 type Session = { loggedIn: boolean; login: string; userName?: string }
 
@@ -62,11 +63,11 @@ export function App() {
   )
 }
 
-// One line for each screen. Each area keeps its screens in a folder of its own.
+// Each area chooses among its own screens, in the index.tsx of its folder. The key makes
+// every address start afresh, so that nothing typed for one patient shows up for another.
 function Screen() {
   const path = usePath()
-  if (path === '/') return <Patients />
-  return <NotFound />
+  return <Fragment key={path}>{patientScreen(path) ?? visitScreen(path) ?? <NotFound />}</Fragment>
 }
 
 function NotFound() {

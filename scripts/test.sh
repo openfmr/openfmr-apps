@@ -7,10 +7,12 @@ logs=$(mktemp -d)
 test_engine() { docker compose -f compose.test.yaml "$@"; }
 trap 'test_engine down -v >/dev/null 2>&1; rm -r "$logs"' EXIT
 
+check() { go vet "$@" && go test -race "$@"; }
 go_checks() {
   unformatted=$(gofmt -l clinic kit)
   [ -z "$unformatted" ] || { echo "Run gofmt -w on: $unformatted"; return 1; }
-  go vet ./... && go test -race ./...
+  # shellcheck disable=SC2046
+  check $(go list ./... | grep -vE '/clinic(/web)?$')
 }
 start_engine() {
   test_engine down -v && test_engine up -d --wait || return 1
@@ -21,8 +23,11 @@ start_engine() {
     sleep 0.5
   done
 }
-# The program holds the screens inside, so it is built after them.
-screens() { pnpm install --frozen-lockfile && pnpm build && pnpm size && go build -o bin/clinic ./clinic; }
+# The program holds the screens inside, so its own packages are checked after they are built.
+screens() {
+  pnpm install --frozen-lockfile && pnpm exec tsc -p clinic/e2e && pnpm build && pnpm size &&
+    check ./clinic ./clinic/web && go build -o bin/clinic ./clinic
+}
 
 go_checks >"$logs/go" 2>&1 & go_pid=$!
 start_engine >"$logs/engine" 2>&1 & engine_pid=$!

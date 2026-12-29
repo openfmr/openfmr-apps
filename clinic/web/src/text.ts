@@ -1,6 +1,9 @@
 import type { Languages } from '@openfmr/kit'
+import { patients } from './patients/text'
+import { visits } from './visits/text'
 
-// Every text of the app. English comes first; the others must have the same keys.
+// Texts that every area uses. Each area keeps its own in a text.ts in its folder, and
+// starts its keys with its name. The other languages must have the same keys as English.
 const en = {
   app: 'OpenFMR Clinic',
   practiceOnly: 'Practice version. Use made-up people only, never real patients.',
@@ -12,16 +15,6 @@ const en = {
   'login.practice': 'This is a place to practise. You don’t need a password.',
   'login.start': 'Start practising',
   logout: 'Log out',
-  'patients.title': 'Patients',
-  'patients.find': 'Find a patient',
-  'patients.hint': 'Type a name, or the start of one',
-  'patients.none': 'No patients yet',
-  'patients.noneFound': 'Nobody found with this name',
-  'patients.noneFoundHelp': 'Check the spelling, or type only the first letters.',
-  'patients.list': 'Patients found',
-  'patients.more': 'Show more',
-  'patients.noName': 'No name recorded',
-  'patients.born': 'Born {date}',
   'gender.male': 'Male',
   'gender.female': 'Female',
   'gender.other': 'Other',
@@ -35,6 +28,10 @@ const en = {
   'problem.not_found': 'This could not be found.',
   'problem.changed_by_someone_else': 'Someone else changed this while you had it open. Look at the newest version first.',
   'problem.internal': 'Something went wrong. Please try again.',
+  soon: 'This is not built yet.',
+  'field.invalid': 'Please check this.',
+  'problem.invalid': 'Something needs to be corrected before this can be saved.',
+  'problem.bad_request': 'Something went wrong. Please try again.',
 }
 
 const ar: typeof en = {
@@ -48,16 +45,6 @@ const ar: typeof en = {
   'login.practice': 'هذا مكان للتدريب. لا تحتاج إلى كلمة مرور.',
   'login.start': 'ابدأ التدريب',
   logout: 'تسجيل الخروج',
-  'patients.title': 'المرضى',
-  'patients.find': 'ابحث عن مريض',
-  'patients.hint': 'اكتب الاسم أو بدايته',
-  'patients.none': 'لا يوجد مرضى بعد',
-  'patients.noneFound': 'لم يُعثر على أحد بهذا الاسم',
-  'patients.noneFoundHelp': 'تحقق من الكتابة، أو اكتب الأحرف الأولى فقط.',
-  'patients.list': 'المرضى الذين عُثر عليهم',
-  'patients.more': 'عرض المزيد',
-  'patients.noName': 'لا يوجد اسم مسجل',
-  'patients.born': 'تاريخ الميلاد {date}',
   'gender.male': 'ذكر',
   'gender.female': 'أنثى',
   'gender.other': 'آخر',
@@ -71,9 +58,13 @@ const ar: typeof en = {
   'problem.not_found': 'لم يُعثر على هذا.',
   'problem.changed_by_someone_else': 'غيّر شخص آخر هذا السجل أثناء فتحه لديك. اطّلع على أحدث نسخة أولًا.',
   'problem.internal': 'حدث خطأ ما. يرجى المحاولة مرة أخرى.',
+  soon: 'لم يُبنَ هذا بعد.',
+  'field.invalid': 'يرجى التحقق من هذا.',
+  'problem.invalid': 'يجب تصحيح شيء ما قبل الحفظ.',
+  'problem.bad_request': 'حدث خطأ ما. يرجى المحاولة مرة أخرى.',
 }
 
-export const languages: Languages<typeof en> = {
-  en: { name: 'English', messages: en },
-  ar: { name: 'العربية', messages: ar },
+export const languages: Languages<Record<string, string>> = {
+  en: { name: 'English', messages: { ...en, ...patients.en, ...visits.en } },
+  ar: { name: 'العربية', messages: { ...ar, ...patients.ar, ...visits.ar } },
 }

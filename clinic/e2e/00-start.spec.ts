@@ -1,36 +1,8 @@
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
+import { expect, test } from '@playwright/test'
+import { accessible, compose, engine, login, save } from './help'
 
-// These run in order on one engine, which is empty at first.
+// This file comes first, because the engine is empty only then. Its tests run in order.
 test.describe.configure({ mode: 'serial' })
-
-const engine = 'http://127.0.0.1:8092'
-
-async function login(page: Page) {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Start practising' }).click()
-  await expect(page.getByRole('heading', { name: 'Patients' })).toBeFocused()
-}
-
-async function save(patients: object[]) {
-  const { access_token } = await (await fetch(`${engine}/dev/token`, { method: 'POST' })).json()
-  for (const patient of patients) {
-    const answer = await fetch(`${engine}/demo/fhir/Patient`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/fhir+json' },
-      body: JSON.stringify({ resourceType: 'Patient', ...patient }),
-    })
-    expect(answer.status).toBe(201)
-  }
-}
-
-async function accessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
-  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target)}`)).toEqual([])
-}
-
-const compose = (...args: string[]) => execFileSync('docker', ['compose', '-f', 'compose.test.yaml', ...args], { cwd: `${import.meta.dirname}/../..`, stdio: 'ignore' })
 
 test('log in and see an empty patient list, without the token reaching the browser', async ({ page, context }) => {
   const seen: string[] = []
@@ -91,6 +63,25 @@ test('works in a right-to-left language on a phone, and remembers it', async ({ 
   expect(name.x + name.width).toBeGreaterThan(290)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await accessible(page)
+})
+
+test('someone without permission is told so, and sees no patients', async ({ page }) => {
+  await login(page, 'nobody')
+  await expect(page.getByRole('alert')).toContainText('You are not allowed to do this')
+  await expect(page.getByRole('listitem')).toHaveCount(0)
+  await login(page, 'reader')
+  await expect(page.getByRole('listitem').first()).toBeVisible()
+})
+
+test('every address shows its own screen', async ({ page }) => {
+  await login(page)
+  for (const [path, heading] of [['/patients/new', 'New patient'], ['/patients/p1', 'Patient'], ['/patients/p1/edit', 'Change details'], ['/visits/v1', 'Visit'], ['/patients/a%20b', 'This page does not exist'], ['/other', 'This page does not exist']]) {
+    await page.goto(path!)
+    await expect(page.getByRole('heading', { name: heading, level: 1, exact: true })).toBeFocused()
+    await accessible(page)
+  }
+  await page.getByRole('link', { name: 'Go to patients' }).click()
+  await expect(page.getByRole('heading', { name: 'Patients' })).toBeFocused()
 })
 
 test('log out', async ({ page }) => {

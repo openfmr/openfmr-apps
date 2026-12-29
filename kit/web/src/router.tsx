@@ -30,3 +30,18 @@ export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchor
   }
   return <a href={href} onClick={click} {...rest} />
 }
+
+/** Compares an address with a pattern such as `/patients/:id`, and returns its parts, or null. */
+export function match(pattern: string, path: string): Record<string, string> | null {
+  const wanted = pattern.split('/')
+  const got = path.split('/')
+  if (wanted.length !== got.length) return null
+  const parts: Record<string, string> = {}
+  for (const [i, w] of wanted.entries()) {
+    if (!w.startsWith(':')) {
+      if (w !== got[i]) return null
+    } else if (/^[A-Za-z0-9.-]{1,64}$/.test(got[i]!)) parts[w.slice(1)] = got[i]!
+    else return null
+  }
+  return parts
+}

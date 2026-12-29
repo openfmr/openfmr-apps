@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -23,16 +24,19 @@ type Login interface {
 // It only works when the app and the engine's login are on this computer.
 type Practice struct {
 	tokenURL string
+	rights   map[string]string
 	http     *http.Client
 }
 
 // NewPractice needs the public address of the app and the address that gives tokens.
-func NewPractice(public *url.URL, tokenURL string) (*Practice, error) {
+// Rights names logins that may do less, with their scopes, such as "reader": "system/*.rs".
+// They are for trying out what someone without permission sees.
+func NewPractice(public *url.URL, tokenURL string, rights map[string]string) (*Practice, error) {
 	token, err := url.Parse(tokenURL)
 	if err != nil || !local(public.Hostname()) || !local(token.Hostname()) {
 		return nil, errors.New("the practice login lets everybody in, so it only works on this computer")
 	}
-	return &Practice{tokenURL: tokenURL, http: &http.Client{Timeout: 10 * time.Second}}, nil
+	return &Practice{tokenURL: tokenURL, rights: rights, http: &http.Client{Timeout: 10 * time.Second}}, nil
 }
 
 func local(host string) bool {
@@ -44,12 +48,29 @@ func (p *Practice) Kind() string { return "practice" }
 
 func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, *http.Request, Session) error) {
 	mux.HandleFunc("POST /api/login/practice", func(w http.ResponseWriter, r *http.Request) {
+		var who struct{ As string }
+		if r.ContentLength != 0 {
+			if err := Read(r, &who); err != nil {
+				Fail(w, http.StatusBadRequest, "bad_request")
+				return
+			}
+		}
+		form := url.Values{}
+		if who.As != "" {
+			scope, known := p.rights[who.As]
+			if !known {
+				Fail(w, http.StatusBadRequest, "bad_request")
+				return
+			}
+			form.Set("scope", scope)
+		}
 		asked := time.Now()
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, p.tokenURL, nil)
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, p.tokenURL, strings.NewReader(form.Encode()))
 		if err != nil {
 			Fail(w, http.StatusInternalServerError, "internal")
 			return
 		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		res, err := p.http.Do(req)
 		if err != nil {
 			Fail(w, http.StatusBadGateway, "engine_unreachable")

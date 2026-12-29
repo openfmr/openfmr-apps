@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Problem } from './api'
 import { useText } from './i18n'
 
@@ -10,17 +10,70 @@ export function Button({ kind = 'main', busy, children, ...rest }: ButtonHTMLAtt
   )
 }
 
-export function Field({ label, hint, error, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string }) {
-  const id = useId()
-  const about = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
+type Labels = { label: string; hint?: string; error?: string }
+
+function describedBy(id: string, { hint, error }: Labels) {
+  return [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+}
+
+function Labelled({ id, label, hint, error, children }: Labels & { id: string; children: ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
-      <input id={id} dir="auto" aria-describedby={about || undefined} aria-invalid={error ? true : undefined} {...rest} />
+      {children}
       {error && <p id={`${id}-error`} className="mistake">{error}</p>}
     </div>
   )
+}
+
+export function Field({ label, hint, error, ...rest }: InputHTMLAttributes<HTMLInputElement> & Labels) {
+  const id = useId()
+  const labels = { label, hint, error }
+  return (
+    <Labelled id={id} {...labels}>
+      <input id={id} dir="auto" aria-describedby={describedBy(id, labels)} aria-invalid={error ? true : undefined} {...rest} />
+    </Labelled>
+  )
+}
+
+export function LongField({ label, hint, error, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & Labels) {
+  const id = useId()
+  const labels = { label, hint, error }
+  return (
+    <Labelled id={id} {...labels}>
+      <textarea id={id} dir="auto" rows={5} aria-describedby={describedBy(id, labels)} aria-invalid={error ? true : undefined} {...rest} />
+    </Labelled>
+  )
+}
+
+/** One of a few answers, all of them visible. `value` is '' while nothing is chosen. */
+export function Choice<V extends string>({ label, hint, error, options, value, onChange }: Labels & { options: { value: V; label: string }[]; value: V | ''; onChange: (value: V) => void }) {
+  const id = useId()
+  return (
+    <fieldset className="field choice" aria-describedby={describedBy(id, { label, hint, error })}>
+      <legend>{label}</legend>
+      {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
+      <div className="options">
+        {options.map((o) => (
+          <label key={o.value}>
+            <input type="radio" name={id} checked={o.value === value} onChange={() => onChange(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      {error && <p id={`${id}-error`} className="mistake">{error}</p>}
+    </fieldset>
+  )
+}
+
+/** The words for a mistake in one field, for its `error`. They are `field.<name>`, or else `field.invalid`. */
+export function useMistakes(error: unknown) {
+  const { t, has } = useText()
+  return (name: string) => {
+    if (!(error instanceof Problem) || !error.fields.some((f) => f.name === name)) return undefined
+    return t(has(`field.${name}`) ? `field.${name}` : 'field.invalid')
+  }
 }
 
 /** The heading of a screen. It takes the focus, so that a screen reader says where you are. */

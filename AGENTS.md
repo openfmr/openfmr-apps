@@ -34,7 +34,9 @@ Ports: 8090 engine and 8091 clinic for development; 8092 and 8093 for tests. 808
 | Clinic: visits | `clinic/internal/visits`, `clinic/web/src/visits`, `clinic/e2e/visits*` |
 | Website | `website` |
 
-**Shared files belong to the integrator:** `kit`, `clinic/api`, `clinic/main.go`, `clinic/web/src/App.tsx` and `text.ts`, `scripts`, `docs/plan.md`, and the package files. Other sessions name the change they need in their task file.
+Each area has its own `text.ts` for its words and `index.tsx` for its addresses, so a new screen touches no shared file.
+
+**Shared files belong to the integrator:** `kit`, `clinic/api`, `clinic/main.go`, `clinic/web/src/App.tsx` and `text.ts`, `clinic/e2e/help.ts` and `00-start.spec.ts`, `scripts`, `docs/plan.md`, and the package files. Other sessions name the change they need in their task file.
 
 ## Working at the same time
 
