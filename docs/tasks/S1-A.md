@@ -40,6 +40,8 @@
 - **Decisions, and why:**
   - The server alone decides what two people's changes come to (`decide.go`). The form sends everything the server knew when it read the patient (`read`, with all current names, phones and addresses), what is typed, and its tries whose answers got lost (`tried`). In doubt the answer is 409, and `POST /api/patients/{id}/compare` says how the form goes on.
   - If an entry that was read is gone and a new one is there, nobody can tell whether it was corrected or replaced, so the person sees both. Saving again then changes the new one. If nothing new is there, a typed value gets an entry of its own.
+  - After a clear whose answer got lost, a new number may be a colleague's correction of another one. The form then asks and goes on with that number, so saving again keeps it, and whoever wants it gone clears it again. A number typed instead gets an entry of its own if fewer numbers came than went (`TestNeverLosesWhatAColleagueDid`).
+  - A form whose `read` lacks its lists is asked whenever the record was saved since, and never replaces a value that it didn't name.
   - After several lost answers in a row the form can ask although nobody else changed anything. That is on purpose: it can't tell the two apart.
   - A whole name is corrected only where the old part stands as a whole word. If it can't be found, the whole text goes, and the given and family name stay. Scripts written without spaces have no word limits, so there one single match counts.
   - Remarks go with the value they are about: the period and extensions of a phone or address, the period of a name, `_birthDate`, `_gender`, `_family`. Extensions of a whole name stay, because they can say in which order it is written.

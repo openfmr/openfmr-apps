@@ -34,20 +34,19 @@ Ports: 8090 engine and 8091 clinic for development; 8092 to 8094 for tests. 8080
 | Kit | `kit` |
 | Clinic: patients | `clinic/internal/patients`, `clinic/web/src/patients`, `clinic/e2e/patients*` |
 | Clinic: visits | `clinic/internal/visits`, `clinic/web/src/visits`, `clinic/e2e/visits*` |
-| Website | `website` |
 
 Each area has its own `text.ts` for its words and `index.tsx` for its addresses, so a new screen touches no shared file.
 
-**Shared files belong to the integrator:** `kit`, `clinic/api`, `clinic/main.go`, `clinic/web/src/App.tsx` and `text.ts`, `clinic/e2e/help.ts` and `00-start.spec.ts`, `scripts`, `docs/plan.md`, and the package files. Other sessions name the change they need in their task file.
+**Shared files belong to the integrator:** `kit`, `clinic/api`, `clinic/main.go`, `clinic/web/src/App.tsx` and `text.ts`, `clinic/e2e/help.ts` and `00-start.spec.ts`, `scripts`, `docs/plan.md`, and the package files. Others name the change they need in their task file.
 
 ## Working at the same time
 
 1. Take a task from [docs/tasks](docs/tasks/README.md) whose dependencies are done.
 2. Claim it: `git worktree add -b task/S1-A ../openfmr-apps-S1-A`. **If the branch exists, someone has it.**
 3. Build against `clinic/api/openapi.json`. If it is wrong, ask the integrator; don't differ from it.
-4. Give your worktree its own test ports, so that sessions can test at the same time: `OPENFMR_TEST_PORT=8102 scripts/test.sh` uses 8102 to 8104. S1-A has 8102, S1-B 8112, S1-C 8122, S1-D and setup 8142, reviews 8132 and the integrator 8092. Only the integrator runs `scripts/dev.sh`.
+4. Give your worktree its own test ports, so that several people can test at the same time: `OPENFMR_TEST_PORT=8102 scripts/test.sh` uses 8102 to 8104. S2-0 has 8152, S2-D 8102, S2-E 8112, S2-F 8122, S2-G 8142, reviews 8132 and the integrator 8092. Only the integrator runs `scripts/dev.sh`.
    Browser test files run side by side on one engine, so give patients names that no other file uses, and mark a test that stops the engine with `@stops-engine`.
-5. Before you stop, fill in **Handoff** in the task file and commit. The next session must be able to go on from that file alone.
+5. Before you stop, fill in **Handoff** in the task file and commit. The next person must be able to go on from that file alone.
 6. The integrator reviews and merges, one branch at a time, and runs `scripts/test.sh` after each.
 
 ## Before you call a task done

@@ -36,7 +36,9 @@ type decision struct {
 
 func (s slot) decide() decision {
 	missing, extra := without(s.before, s.now), without(s.now, s.before)
-	d := decision{read: s.read, typed: s.typed, to: s.typed, known: len(missing) == 0 && len(extra) == 0}
+	d := decision{read: s.read, typed: s.typed, to: s.typed}
+	listed := s.read == "" || slices.Contains(s.before, s.read) // if not, the read lacks its lists
+	d.known = listed && len(missing) == 0 && len(extra) == 0
 
 	touched, mine, last := s.typed != s.read, "", ""
 	for _, v := range s.tried {
@@ -51,21 +53,33 @@ func (s slot) decide() decision {
 		d.typed = d.read
 		return d
 	}
+	if !listed {
+		return s.unsure()
+	}
 	there := s.read != "" && !slices.Contains(missing, s.read)
 	if there {
 		mine = "" // no try arrived, so somebody else wrote it
 	}
+	others := without(extra, []string{s.typed}) // what is new and not what was typed
+	cleared := slices.Contains(s.tried, "")     // an earlier try may have removed what the form read
+	// Then a new value replaces nothing, if fewer came than went: what came corrects other ones.
+	alone := cleared && s.typed != "" && len(missing) > len(others)
 	d.known = len(without(missing, []string{s.read})) == 0 && len(without(extra, []string{mine})) == 0
 	switch {
 	case there:
 		d.at = s.read
 	case mine != "":
 		d.at, d.read = mine, mine
-	case s.typed != "" && slices.Contains(s.now, s.typed): // somebody else wrote the same
-		d.read = s.typed
+	case s.typed != "" && slices.Contains(s.now, s.typed) && (s.read == "" || len(others) == 0):
+		d.read = s.typed // it is there already, and nothing else may be a correction
 		return d
-	case len(extra) > 0: // it may have been corrected, or removed and another one added
-		d.read, d.ask = extra[0], true
+	case len(others) > 0 && !alone: // it may have been corrected, or removed and another one added
+		d.read, d.ask = others[0], true
+		if s.typed == "" && cleared {
+			// The form may have removed its own one already. Then this is another one, and
+			// saving again must not remove it as well. Whoever wants that clears it again.
+			d.typed = d.read
+		}
 		return d
 	default:
 		// It is gone, and so is what this form may have put there. Only if the form itself
@@ -75,6 +89,20 @@ func (s slot) decide() decision {
 		d.ask = s.stale && s.typed != "" && !removed
 	}
 	d.acts = d.at != s.typed
+	return d
+}
+
+// unsure is for a form that says what it showed but not what else was there. Nobody can tell
+// then what was corrected, so it asks, and going on replaces only what the form itself names.
+func (s slot) unsure() decision {
+	d := decision{read: s.read, typed: s.typed, ask: true}
+	switch {
+	case slices.Contains(s.now, s.read):
+	case s.typed != "" && slices.Contains(s.now, s.typed):
+		d.read = s.typed
+	default:
+		d.read, d.gone = "", true
+	}
 	return d
 }
 

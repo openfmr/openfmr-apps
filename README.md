@@ -20,10 +20,12 @@ Ctrl+C stops the app. `docker compose down` stops the engine and keeps its data;
 
 ## What works today
 
-- **Clinic app:** a practice login, and finding patients by name in any script. In English and Arabic; the Arabic has not been checked by a native speaker yet.
+- **Patients:** register, find by name in any script, and correct them. The app warns about people who may already be registered, and asks when two people change the same patient at once.
+- **Visits:** start a visit, record vital signs, notes and diagnoses, and finish it. Impossible values are refused and unusual ones questioned. A clinician has not checked these limits yet.
+- **Languages:** English and Arabic, also on a phone. A native speaker has not checked the Arabic yet.
 - **Your own look:** `CLINIC_THEME=themes/example scripts/dev.sh` starts the app with another name, logo, font, colours and menu. Copy that folder to make your own.
 
-Registering patients and recording visits come next. Everything else, such as real login, schedules, the patient portal, admin console, automation and device connections, is only [planned](docs/plan.md).
+There is only a practice login, which lets everybody in and works on your own computer only. Setting up forms, dashboard and workflow on screen comes next. Real login, schedules, the patient portal, admin console, automation and device connections are [planned](docs/plan.md).
 
 ## How it is made
 
@@ -32,7 +34,6 @@ Registering patients and recording visits come next. Everything else, such as re
 | `clinic` | The clinic app: a small Go server, and React screens in `clinic/web` |
 | `kit` | What every app shares: the engine client, login sessions, translations, buttons and fields |
 | `themes` | An example of a clinic's own look |
-| `website` | The files of openfmr.com, not published yet. See [its README](website/README.md) |
 | `docs` | [Plan](docs/plan.md), [sprint board](docs/tasks/README.md), [what we need from the engine](docs/engine-requests.md) |
 
 The browser talks only to the app's server. That server holds the access token and calls the engine over HTTP. You can build your own app on the same engine in any language.
