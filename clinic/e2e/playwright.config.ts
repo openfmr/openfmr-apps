@@ -6,7 +6,14 @@ const address = `http://127.0.0.1:${enginePort + 1}`
 export default defineConfig({
   testDir: '.',
   outputDir: '../../test-results',
-  workers: 1, // the tests share one engine
+  // All tests share one engine. First those that need it empty, then the other files side by
+  // side, and last, alone, those that stop it. Mark these with @stops-engine.
+  workers: 3,
+  projects: [
+    { name: 'empty', testMatch: '00-start.spec.ts', grepInvert: /@stops-engine/ },
+    { name: 'files', testIgnore: '00-start.spec.ts', grepInvert: /@stops-engine/, dependencies: ['empty'] },
+    { name: 'stops', grep: /@stops-engine/, dependencies: ['files'], workers: 1 },
+  ],
   forbidOnly: true,
   reporter: 'list',
   use: { ...devices['Desktop Chrome'], channel: 'chrome', baseURL: address, locale: 'en-GB', screenshot: 'only-on-failure' },

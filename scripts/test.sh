@@ -22,6 +22,10 @@ if [ -n "$(test_engine ps -q)" ]; then
   echo "  OPENFMR_TEST_PORT=$OPENFMR_TEST_PORT docker compose -f compose.test.yaml down -v"
   exit 1
 fi
+if curl -s -o /dev/null "http://127.0.0.1:$((OPENFMR_TEST_PORT + 1))/"; then
+  echo "Another program already answers on port $((OPENFMR_TEST_PORT + 1)). Stop it, or choose another OPENFMR_TEST_PORT."
+  exit 1
+fi
 ours=yes
 
 check() { go vet "$@" && go test -race "$@"; }

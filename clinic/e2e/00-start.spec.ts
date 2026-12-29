@@ -120,7 +120,7 @@ test('log out', async ({ page }) => {
   expect((await page.request.post('/api/patients/search', { data: {} })).status()).toBe(401)
 })
 
-test('explains when the engine is down, and works again afterwards', async ({ page }) => {
+test('explains when the engine is down, and works again afterwards @stops-engine', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
   try {

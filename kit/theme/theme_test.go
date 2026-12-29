@@ -45,6 +45,13 @@ func TestAThemeChangesWhatItNames(t *testing.T) {
 	}
 }
 
+func TestFontNamesAreQuoted(t *testing.T) {
+	l, err := load(`{"font":"3Dfont, Noto Sans Devanagari, serif"}`)
+	if err != nil || !strings.Contains(string(l.CSS), `--font: "3Dfont", "Noto Sans Devanagari", serif;`) {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestMistakesAreExplained(t *testing.T) {
 	for json, want := range map[string]string{
 		`{"light":{"accent":"#ffee00"}}`:       "accent (#ffee00) is hard to see",
@@ -52,6 +59,8 @@ func TestMistakesAreExplained(t *testing.T) {
 		`{"light":{"akcent":"#000000"}}`:       `no colour named "akcent"`,
 		`{"light":{"accent":"red;} body{}"}}`:  "must look like",
 		`{"font":"x; } body { display: none"}`: "font must be names",
+		`{"font":"a,,b"}`:                      "font must be names",
+		`{"light":{"selected":"#9db8bc"}}`:     "accent (#0b5c66) is hard to see on selected",
 		`{"logo":"../../etc/passwd"}`:          "file in the same folder",
 		`{"logo":"missing.png"}`:               "no missing.png",
 		`{"density":"tiny"}`:                   "density must be one of",

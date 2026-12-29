@@ -61,7 +61,14 @@ func New(c Config) (*App, error) {
 	a.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { Fail(w, http.StatusNotFound, "not_found") })
 	a.mux.HandleFunc("GET /api/look", a.showLook)
 	a.mux.HandleFunc("GET /theme.css", a.showStyles)
-	a.mux.HandleFunc("GET /theme/{file}", a.showThemeFile)
+	a.mux.HandleFunc("GET /theme/{file}", func(w http.ResponseWriter, r *http.Request) { a.sendThemeFile(w, r, r.PathValue("file")) })
+	a.mux.HandleFunc("GET /icon", func(w http.ResponseWriter, r *http.Request) {
+		if a.Look.Icon == "" {
+			http.ServeFileFS(w, r, c.Screens, "icon.svg")
+			return
+		}
+		a.sendThemeFile(w, r, a.Look.Icon)
+	})
 	a.mux.Handle("/", screens(c.Screens, index))
 	c.Login.Register(a.mux, a.start)
 	a.handler = a.logged(a.guarded(http.NewCrossOriginProtection().Handler(a.mux)))
@@ -244,14 +251,14 @@ func (a *App) showStyles(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(a.Look.CSS)
 }
 
-func (a *App) showThemeFile(w http.ResponseWriter, r *http.Request) {
-	file, found := a.Look.File(r.PathValue("file"))
+func (a *App) sendThemeFile(w http.ResponseWriter, r *http.Request, name string) {
+	file, found := a.Look.File(name)
 	if !found {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", file.Type)
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(file.Content)
 }
 

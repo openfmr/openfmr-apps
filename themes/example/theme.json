@@ -1,6 +1,7 @@
 {
   "name": "Example Clinic",
   "logo": "logo.svg",
+  "icon": "logo.svg",
   "mode": "light",
   "density": "compact",
   "navigation": "top",

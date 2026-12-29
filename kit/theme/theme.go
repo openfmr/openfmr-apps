@@ -27,6 +27,7 @@ type Theme struct {
 	Density    string            `json:"density,omitempty"`    // compact, normal or roomy
 	Navigation string            `json:"navigation,omitempty"` // side or top
 	Font       string            `json:"font,omitempty"`       // names of fonts, in order
+	Icon       string            `json:"icon,omitempty"`       // a square picture for the browser's tab
 	FontFile   string            `json:"fontFile,omitempty"`   // a woff2 in the folder, used first
 	TextSize   int               `json:"textSize,omitempty"`   // in percent of what the browser uses
 	Corner     *int              `json:"corner,omitempty"`     // in pixels
@@ -56,6 +57,7 @@ var readable = []struct {
 }{
 	{"text", "page", 4.5}, {"text", "surface", 4.5}, {"text", "selected", 4.5}, {"text", "practice", 4.5},
 	{"muted", "page", 4.5}, {"muted", "surface", 4.5}, {"accent", "surface", 4.5}, {"accent", "page", 4.5},
+	{"accent", "selected", 4.5}, {"muted", "selected", 4.5}, {"ok", "selected", 4.5}, {"warn", "selected", 4.5}, {"bad", "selected", 4.5},
 	{"accentText", "accent", 4.5}, {"barText", "bar", 4.5},
 	{"ok", "surface", 4.5}, {"warn", "surface", 4.5}, {"bad", "surface", 4.5}, {"edge", "surface", 3},
 }
@@ -110,7 +112,7 @@ var types = map[string]string{".svg": "image/svg+xml", ".png": "image/png", ".we
 
 var (
 	colour   = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-	fontList = regexp.MustCompile(`^[\p{L}\p{N} ,_-]{1,200}$`)
+	fontList = regexp.MustCompile(`^[\p{L}\p{N} _-]{1,200}$`)
 	fileName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 )
 
@@ -140,8 +142,9 @@ func build(t Theme, folder fs.FS) (*Look, error) {
 	}
 	t.Corner = &corner
 	t.Font = or(t.Font, "system-ui, sans-serif")
-	if !fontList.MatchString(t.Font) {
-		return nil, errors.New("theme.json: font must be names of fonts with commas between them, without quotation marks")
+	fonts, fontErr := fontNames(t.Font)
+	if fontErr != nil {
+		return nil, fontErr
 	}
 	var err error
 	if t.Light, err = colours("light", light, t.Light); err != nil {
@@ -156,7 +159,7 @@ func build(t Theme, folder fs.FS) (*Look, error) {
 		field, name string
 		endings     []string
 		max         int
-	}{{"logo", t.Logo, []string{".svg", ".png", ".webp", ".jpg"}, 200 << 10}, {"fontFile", t.FontFile, []string{".woff2"}, 1 << 20}, {"styles", t.Styles, []string{".css"}, 200 << 10}} {
+	}{{"logo", t.Logo, []string{".svg", ".png", ".webp", ".jpg"}, 200 << 10}, {"icon", t.Icon, []string{".svg", ".png"}, 100 << 10}, {"fontFile", t.FontFile, []string{".woff2"}, 1 << 20}, {"styles", t.Styles, []string{".css"}, 200 << 10}} {
 		if f.name == "" {
 			continue
 		}
@@ -181,8 +184,26 @@ func build(t Theme, folder fs.FS) (*Look, error) {
 		}
 	}
 	l.Theme = t
-	l.CSS = append(css(t, corner), own...)
+	l.CSS = append(css(t, fonts, corner), own...)
 	return l, nil
+}
+
+// Names that CSS knows must stand without quotation marks, and all others need them.
+var generic = []string{"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded"}
+
+func fontNames(list string) (string, error) {
+	names := strings.Split(list, ",")
+	for i, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" || !fontList.MatchString(name) {
+			return "", errors.New("theme.json: font must be names of fonts with commas between them, without quotation marks")
+		}
+		if !slices.Contains(generic, name) {
+			name = strconv.Quote(name)
+		}
+		names[i] = name
+	}
+	return strings.Join(names, ", "), nil
 }
 
 func or(value, otherwise string) string {
@@ -231,14 +252,14 @@ func luminance(c string) float64 {
 }
 
 var densities = map[string]string{
-	"compact": "--control: 1.875rem; --gap: .5rem; --cell: .25rem .625rem",
-	"normal":  "--control: 2.25rem; --gap: .75rem; --cell: .4375rem .75rem",
-	"roomy":   "--control: 2.75rem; --gap: 1rem; --cell: .6875rem .875rem",
+	"compact": "--control: 1.875rem; --gap: .5rem; --cell: .25rem .625rem; --pad: .75rem",
+	"normal":  "--control: 2.25rem; --gap: .75rem; --cell: .4375rem .75rem; --pad: 1rem",
+	"roomy":   "--control: 2.75rem; --gap: 1rem; --cell: .6875rem .875rem; --pad: 1.375rem",
 }
 
 // css writes the variables that kit.css uses. The data- attributes are what one user chose
 // for their own screen; they win over the clinic's choice.
-func css(t Theme, corner int) []byte {
+func css(t Theme, font string, corner int) []byte {
 	var b bytes.Buffer
 	palette := func(scheme string, c map[string]string) string {
 		s := "color-scheme: " + scheme
@@ -248,12 +269,11 @@ func css(t Theme, corner int) []byte {
 		return s
 	}
 	lightSet, darkSet := palette("light", t.Light), palette("dark", t.Dark)
-	font := t.Font
 	if t.FontFile != "" {
 		fmt.Fprintf(&b, "@font-face { font-family: clinic-font; src: url(/theme/%s) format(\"woff2\"); font-weight: 100 900; font-display: swap }\n", t.FontFile)
 		font = "clinic-font, " + font
 	}
-	fmt.Fprintf(&b, ":root { --font: %s; --text-size: %d%%; --corner: %dpx; %s; %s }\n", font, t.TextSize, corner, densities[t.Density], lightSet)
+	fmt.Fprintf(&b, ":root { --font: %s; --text-size: %d%%; --corner: %dpx; --small: .875rem; --title: 1.25rem; --menu: 13rem; --logo: 1.75rem; %s; %s }\n", font, t.TextSize, corner, densities[t.Density], lightSet)
 	switch t.Mode {
 	case "dark":
 		fmt.Fprintf(&b, ":root { %s }\n", darkSet)
