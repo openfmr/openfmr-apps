@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -30,7 +31,8 @@ type Practice struct {
 
 // NewPractice needs the public address of the app, the address it listens on, and the one that gives tokens.
 // Rights names logins that may do less, with their scopes, such as "reader": "system/*.rs".
-// They are for trying out what someone without permission sees.
+// They are for trying out what someone without permission sees. Each is also the person's role;
+// without one it is "administrator".
 func NewPractice(public *url.URL, listen, tokenURL string, rights map[string]string) (*Practice, error) {
 	token, err := url.Parse(tokenURL)
 	host, _, listenErr := net.SplitHostPort(listen)
@@ -89,7 +91,7 @@ func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, 
 			Fail(w, http.StatusBadGateway, "engine_unreachable")
 			return
 		}
-		s := Session{Rights: rights, Token: answer.Token, Expires: asked.Add(time.Duration(answer.Seconds) * time.Second)}
+		s := Session{Rights: rights, Role: cmp.Or(who.As, "administrator"), Token: answer.Token, Expires: asked.Add(time.Duration(answer.Seconds) * time.Second)}
 		if err := start(w, r, s); err != nil {
 			Fail(w, http.StatusInternalServerError, "internal")
 			return

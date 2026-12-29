@@ -2,10 +2,10 @@ import { Button, Panel, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 import { nameFields } from '../patients/fields'
 import { OneField } from '../patients/OneField'
-import { patientFields, usualPatientForm, type Kind, type PatientFormSetup } from './setups'
+import { patientFields, type PatientFormSetup } from './setups'
 
 /** Order, show and require the fields, next to a form that can be tried but not saved. */
-function PatientFormEditor({ setup, onChange }: { setup: PatientFormSetup; onChange: (setup: PatientFormSetup) => void }) {
+export default function PatientFormEditor({ setup, onChange }: { setup: PatientFormSetup; onChange: (setup: PatientFormSetup) => void }) {
   const { t } = useText()
   const fields = patientFields(setup)
   const [tried, setTried] = useState<Record<string, string>>({})
@@ -70,17 +70,4 @@ function PatientFormEditor({ setup, onChange }: { setup: PatientFormSetup; onCha
       </Panel>
     </>
   )
-}
-
-export const patientForm: Kind<PatientFormSetup> = {
-  name: 'patient-form',
-  recordType: 'Questionnaire',
-  title: 'setup.patientForm',
-  usual: usualPatientForm,
-  starts: [
-    { label: 'setup.start.usual', setup: usualPatientForm },
-    { label: 'setup.start.short', setup: { fields: [{ id: 'givenName' }, { id: 'familyName' }, { id: 'phone' }, { id: 'birthDate', hidden: true }, { id: 'gender', hidden: true }, { id: 'address', hidden: true }] } },
-  ],
-  Editor: PatientFormEditor,
-  summary: (setup, t) => t('setup.fieldCount', { count: setup.fields.filter((f) => !f.hidden).length }),
 }

@@ -1,6 +1,6 @@
 import { Problem, ProblemNotice, useText } from '@openfmr/kit'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { loadSetups, patientFields, type InUse } from './setups'
+import { loadSetups, type InUse, type Saved } from './setups'
 
 const Current = createContext<{ setups: InUse; reload: () => Promise<void> } | undefined>(undefined)
 
@@ -21,7 +21,7 @@ export function Setups({ path, children }: { path: string; children: ReactNode }
     try {
       const now = await loadSetups()
       // If one can't be read just now, the last one that was read is better than none.
-      setSetups((before) => now['patient-form'].problem === 'unreachable' && before ? { ...now, 'patient-form': before['patient-form'] } : now)
+      setSetups((before) => Object.fromEntries(Object.entries(now).map(([name, one]) => [name, one?.problem === 'unreachable' && before?.[name] ? before[name] : one])))
       setError(undefined)
     } catch (e) {
       setError(e)
@@ -32,10 +32,12 @@ export function Setups({ path, children }: { path: string; children: ReactNode }
   }, [path, reload])
 
   if (!setups) return <div className="content">{error === undefined ? <p role="status">{t('loading')}</p> : <ProblemNotice error={error} retry={reload} />}</div>
-  const problem = setups['patient-form'].problem
+  const problems = Object.entries(setups).filter(([, one]) => one?.problem && one.problem !== 'unreachable')
   return (
     <Current value={{ setups, reload }}>
-      {problem && problem !== 'unreachable' && <div className="content"><div className="notice" role="status"><p>{t(`setup.problem.${problem}`)}</p></div></div>}
+      {problems.length > 0 && (
+        <div className="content"><div className="notice" role="status">{problems.map(([name, one]) => <p key={name}>{t(`setup.problem.${one!.problem}`, { what: t(`setup.name.${name}`) })}</p>)}</div></div>
+      )}
       {children}
     </Current>
   )
@@ -48,18 +50,16 @@ export function useSetups() {
 }
 
 /**
- * The setup for one screen, as it was when the screen opened. Without a field list, nobody knows
- * what the clinic requires, so a screen that needs it shows `unreachable` instead.
+ * One setup, as it was when the screen opened. Without a `setup` the usual one counts, but if
+ * nobody knows what the clinic requires, `unreachable` holds what to show instead of the screen.
  */
-export function useScreenSetup() {
+export function useSetup<S>({ name }: { name: string }): { setup?: S; unreachable?: ReactNode } {
   const { setups, reload } = useSetups()
-  const [opened, setOpened] = useState(setups)
-  const form = opened['patient-form']
+  const [opened, setOpened] = useState(setups[name])
+  const waits = opened?.problem === 'unreachable'
   useEffect(() => {
-    if (form.problem === 'unreachable' && setups['patient-form'].problem !== 'unreachable') setOpened(setups)
-  }, [form, setups])
-  return {
-    patientFields: form.problem === 'unreachable' ? undefined : patientFields(form.setup),
-    unreachable: <div className="content"><ProblemNotice error={new Problem('engine_unreachable')} retry={reload} /></div>,
-  }
+    if (waits && setups[name]?.problem !== 'unreachable') setOpened(setups[name])
+  }, [waits, setups, name])
+  if (waits) return { unreachable: <div className="content"><ProblemNotice error={new Problem('engine_unreachable')} retry={reload} /></div> }
+  return { setup: (opened as Saved<S> | undefined)?.setup }
 }

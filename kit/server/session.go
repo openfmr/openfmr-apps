@@ -18,6 +18,9 @@ type Session struct {
 	// Rights are the scopes of the token, or "" if they are not known. The screens use them only
 	// to leave out what someone can't do. Whether they may is always the engine's decision.
 	Rights string
+	// Role is what the person does in the clinic, such as "nurse", or "" if it is not known. It
+	// only chooses what the screens offer first, and never gives or takes a right.
+	Role string
 }
 
 // Store keeps sessions. Use one that several servers can share when you run more than one.

@@ -77,6 +77,9 @@ type tester struct {
 
 func start(t *testing.T) tester {
 	e := &engine{T: t, records: map[string][]fhir.Record{}}
+	all := kinds // each kind is tested alone
+	kinds = map[string]kind{"patient-form": all["patient-form"]}
+	t.Cleanup(func() { kinds = all })
 	s := httptest.NewServer(e)
 	t.Cleanup(s.Close)
 	client, err := fhir.New(s.URL)

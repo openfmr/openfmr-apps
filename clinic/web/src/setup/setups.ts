@@ -12,8 +12,8 @@ export type Saved<S> = { setup?: S; version?: string; saved?: string; problem?: 
 
 /** One thing that a clinic can set up. EditSetup does the rest: drafts, switching on, two people at once, earlier versions. */
 export type Kind<S> = {
-  /** Its name for the server, in clinic/internal/setup/kinds.go. */
-  name: keyof InUse
+  /** Its name for the server, in a file of clinic/internal/setup. Its screen is at /setup/<name>. */
+  name: string
   /** What it is saved as, which decides who may change it. */
   recordType: 'Questionnaire' | 'PlanDefinition' | 'Basic'
   /** Keys of texts. */
@@ -22,13 +22,14 @@ export type Kind<S> = {
   usual: S
   /** To start from. They must fit any country. */
   starts: { label: string; setup: S }[]
-  /** Changes the setup on the screen, and shows what will come of it. */
+  /** Changes the setup on the screen, and shows what will come of it. Use lazy(), because only administrators need it. */
   Editor: ComponentType<{ setup: S; onChange: (setup: S) => void }>
   /** A few words that tell earlier versions apart. */
   summary: (setup: S, t: (key: string, values?: Record<string, string | number>) => string) => string
 }
 
-export type InUse = { 'patient-form': Saved<PatientFormSetup> }
+/** By name. What is not in there, the server doesn't know. */
+export type InUse = Record<string, Saved<unknown> | undefined>
 
 export const usualPatientForm: PatientFormSetup = { fields: usualFields.map((f) => ({ id: f.id, ...(f.required && { required: true }) })) }
 
