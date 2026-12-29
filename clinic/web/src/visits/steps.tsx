@@ -24,8 +24,8 @@ export function StepPanel({ draft, step, over }: { draft: Draft; step: Step; ove
   const waits = over ? [] : draft.waitsFor(step)
   const rowsOf = (part: PartName) => draft.rowsOf(step, part).filter((r) => !over || r.saved)
   // What is recorded always shows, also in a part that is hidden or must wait.
-  const parts = step.hidden || waits.length ? step.parts.filter((p) => rowsOf(p).length) : step.parts
-  if (step.hidden && !parts.length) return null
+  const parts = step.parts.filter((p) => rowsOf(p).length || !(step.hidden || waits.length || (p === 'vitals' && !draft.asksVitals)))
+  if (!parts.length && !waits.length && !(skips.length && !step.hidden)) return null
 
   const alone = step.parts.length === 1
   const matters = draft.matters(step)

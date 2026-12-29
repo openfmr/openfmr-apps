@@ -208,9 +208,9 @@ func meet(t *testing.T, k kind, mine, theirs, try, want, what string) {
 		if now := k.now(reading(c.stored)); c.saves != saves || !slices.Equal(now, stood) {
 			t.Errorf("%s: asked, but changed it to %v", what, now)
 		}
-		answer := compare(c.stored, f)
-		was, is := one(k, answer.Read.Details), one(k, answer.Typed)
-		f = Form{Version: answer.Version, Fields: all(answer.Typed), Read: &answer.Read}
+		answer := compare(c.stored, nil, f)
+		was, is := one(k, answer.Read.Details), one(k, answer.Typed.Details)
+		f = Form{Version: answer.Version, Fields: all(answer.Typed.Details), Read: &answer.Read}
 		if err := c.send(f); err != nil {
 			t.Errorf("%s: asked twice", what)
 		}
@@ -281,7 +281,7 @@ func TestEveryMeetingAtABirthDate(t *testing.T) {
 		}
 		got := ""
 		if err := clinic.send(f); err != nil {
-			answer := compare(clinic.stored, f)
+			answer := compare(clinic.stored, nil, f)
 			got = "ask " + answer.Read.BirthDate + ">" + answer.Typed.BirthDate
 		} else {
 			got = text(clinic.stored, "birthDate")
@@ -340,14 +340,14 @@ func TestBothHalvesOfAName(t *testing.T) {
 	if clinic.send(f) == nil {
 		t.Fatal("did not ask")
 	}
-	if got := compare(clinic.stored, f).Typed; got.GivenName != "Boo" || got.FamilyName != "Vten" {
+	if got := compare(clinic.stored, nil, f).Typed; got.GivenName != "Boo" || got.FamilyName != "Vten" {
 		t.Errorf("got %+v", got)
 	}
 	// Taking a change back is a change as well.
 	f.Tried = []Fields{all(Details{GivenName: "Zoe", FamilyName: "Vnine"})}
 	f.Fields = all(r.Details)
 	clinic.save(record(t, `{"resourceType":"Patient","id":"p1","name":[{"family":"Vten","given":["Zoe"]}]}`))
-	if got := compare(clinic.stored, f).Typed; got.GivenName != "Bo" || got.FamilyName != "Vten" {
+	if got := compare(clinic.stored, nil, f).Typed; got.GivenName != "Bo" || got.FamilyName != "Vten" {
 		t.Errorf("taken back: got %+v", got)
 	}
 }
@@ -452,12 +452,12 @@ func TestNeverLosesWhatAColleagueDid(t *testing.T) {
 			if now := strings.Join(reading(clinic.stored).Phones, " "); now != c.now {
 				t.Errorf("%s: asked, but changed it to %s", what, now)
 			}
-			answer := compare(clinic.stored, f)
+			answer := compare(clinic.stored, nil, f)
 			if what == "clear lost, another one typed, other corrected" && len(answer.Gone) != 0 {
 				t.Errorf("%s: says that somebody else removed it", what)
 			}
 			got = "ask " + answer.Read.Phone + ">" + answer.Typed.Phone + " then "
-			if err := clinic.send(Form{Version: answer.Version, Fields: all(answer.Typed), Read: &answer.Read}); err != nil {
+			if err := clinic.send(Form{Version: answer.Version, Fields: all(answer.Typed.Details), Read: &answer.Read}); err != nil {
 				t.Errorf("%s: asked twice", what)
 			}
 		}

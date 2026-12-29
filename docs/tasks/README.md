@@ -9,9 +9,11 @@
 | S1-C | openfmr.com, first version | – | In its own repo, `openfmr/openfmr-com` |
 | [S1-D](S1-D.md) | Application look and themes | S1-0 | Merged and reviewed |
 | [S2-0](S2-0.md) | Where a clinic's setup is kept | S1-A, S1-B | Merged and reviewed |
-| [S2-D](S2-D.md) | Setup of form fields | S2-0 | In progress |
+| [S2-D](S2-D.md) | Setup of form fields | S2-0 | Built, in review |
 | [S2-E](S2-E.md) | Dashboard | S2-0 | In progress |
-| [S2-F](S2-F.md) | Setup of workflow | S2-0 | In progress |
-| [S2-G](S2-G.md) | Theme editor | S1-D, S2-0 | In progress |
+| [S2-F](S2-F.md) | Setup of workflow | S2-0 | Built, being fixed after its review |
+| [S2-G](S2-G.md) | Theme editor | S1-D, S2-0 | Built, being fixed after its review |
+
+**Going on with S2? Start with [the handoff of the integrator](S2-integrator.md).**
 
 "Free" means that nobody has the branch `task/<name>`. Check with `git branch --list 'task/*'`. The integrator changes this table when merging, and writes the next sprint's tasks before the current one ends. Later sprints are in [the plan](../plan.md).

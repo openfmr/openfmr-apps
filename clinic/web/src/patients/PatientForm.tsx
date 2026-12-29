@@ -1,30 +1,37 @@
-import { Button, go, Link, Panel, ProblemNotice, useMistakes, useText, useUnsaved } from '@openfmr/kit'
+import { Button, go, Link, Panel, Problem, ProblemNotice, useMistakes, useText, useUnsaved } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
-import { compare, type Draft, duplicates, isProblem, type Line, mistakesIn, same, store, tidy } from './details'
-import { nameFields, shown, type FieldSetup } from './fields'
-import { OneField } from './OneField'
+import { withAnswers, type FieldSetup } from '../forms/fields'
+import { OneField } from '../forms/OneField'
+import { useWords } from '../forms/useWords'
+import { Value } from '../forms/Value'
+import { compare, detailsOf, type Draft, duplicates, isProblem, type Line, mistakesIn, same, store, tidy } from './details'
+import { nameFields, shown } from './fields'
+import type { FormProps } from './index'
 import { People } from './People'
-import { Value } from './Value'
 
 // After a lost answer, the patient that this form registered could look like its own double.
-const find = async (fields: FieldSetup[], d: Draft, signal: AbortSignal) => (await duplicates(tidy(fields, d.typed), signal)).filter((p) => p.id !== d.id)
+const find = async (fields: FieldSetup[], d: Draft, signal: AbortSignal) => (await duplicates(fields, tidy(fields, d.typed), signal)).filter((p) => p.id !== d.id)
 
 // After these nobody knows whether it was saved.
 const unsure = ['offline', 'engine_unreachable', 'internal']
 
 /** Registers a patient, or changes one if the draft has a version. */
-export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draft }) {
-  const { t } = useText()
+export function PatientForm({ form: { fields: asked, version: formVersion }, renew, start }: FormProps & { start: Draft }) {
+  const { t, language } = useText()
+  const words = useWords()
+  const [draft, setDraft] = useState(start)
+  const setup = withAnswers(asked, draft.answers)
   const fields = shown(setup)
   const nameIds = fields.map((f) => f.id).filter((id) => nameFields.includes(id))
-  const [draft, setDraft] = useState(start)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
   const [mistakes, setMistakes] = useState<ReturnType<typeof mistakesIn>>({})
+  const [formChanged, setFormChanged] = useState(false)
+  const [notSaved, setNotSaved] = useState<FieldSetup[]>([]) // answers that were not saved, although the patient was
   const [alike, setAlike] = useState<Line[]>([])
   const [alikeFailed, setAlikeFailed] = useState(false)
   const [conflict, setConflict] = useState<{ fields: string[]; gone: string[] }>()
-  const form = useRef<HTMLFormElement>(null)
+  const box = useRef<HTMLFormElement>(null)
   const alikeBox = useRef<HTMLDivElement>(null)
   const conflictBox = useRef<HTMLDivElement>(null)
   const saving = useRef(false)
@@ -47,10 +54,10 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
   }, [])
 
   useEffect(() => {
-    if (focus?.on === 'mistake') form.current?.querySelector<HTMLElement>('input[aria-invalid], select[aria-invalid], textarea[aria-invalid], [role=radiogroup][aria-invalid] input')?.focus()
+    if (focus?.on === 'mistake') box.current?.querySelector<HTMLElement>('input[aria-invalid], select[aria-invalid], textarea[aria-invalid], [role=radiogroup][aria-invalid] input')?.focus()
     if (focus?.on === 'alike') alikeBox.current?.focus()
     if (focus?.on === 'conflict') conflictBox.current?.focus()
-    if (focus?.on === 'next') (conflictBox.current?.querySelector('button') ?? form.current?.querySelector<HTMLElement>('[type=submit]'))?.focus()
+    if (focus?.on === 'next') (conflictBox.current?.querySelector('button') ?? box.current?.querySelector<HTMLElement>('[type=submit]'))?.focus()
   }, [focus])
 
   function set(name: string, value: string) {
@@ -88,6 +95,7 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
     const details = tidy(setup, typed)
     const wrong = mistakesIn(fields, details, before, isNew)
     setError(undefined)
+    setFormChanged(false)
     setMistakes(wrong)
     if (Object.values(wrong).some(Boolean)) return setFocus({ on: 'mistake' })
 
@@ -108,15 +116,34 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
         }
       }
       if (isNew || now.tried.length || !same(details, before)) {
+        const differ = async (mine: Draft) => {
+          const { draft: next, gone } = await compare(mine, setup, fields)
+          setDraft(next)
+          setConflict({ gone, fields: fields.map((f) => f.id).filter((n) => next.before[n] !== (before[n] ?? '') || next.typed[n] !== next.before[n]) })
+          setFocus({ on: 'conflict' })
+        }
+        setNotSaved([])
+        let saved
         try {
-          await store(now, fields)
+          saved = await store(now, fields, formVersion)
         } catch (e) {
           if (unsure.some((code) => isProblem(e, code))) setDraft({ ...now, tried: [...now.tried, details] })
+          if (isProblem(e, 'form_changed')) {
+            await renew()
+            setFormChanged(true)
+            return setFocus({ on: 'mistake' })
+          }
           if (!isProblem(e, 'changed_by_someone_else')) throw e
-          const { draft: next, gone } = await compare(now, setup, fields)
+          return await differ(now)
+        }
+        if (saved.answersProblem) {
+          // The patient is saved. From here on only the answers are left to save.
+          const known = detailsOf(setup.filter((f) => !f.own), saved.read)
+          const next: Draft = { ...now, version: saved.version, read: saved.read, before: { ...before, ...known }, typed: { ...details, ...known }, tried: [...now.tried, details] }
           setDraft(next)
-          setConflict({ gone, fields: fields.map((f) => f.id).filter((n) => next.before[n] !== before[n] || next.typed[n] !== next.before[n]) })
-          return setFocus({ on: 'conflict' })
+          if (saved.answersProblem === 'changed_by_someone_else') return await differ(next)
+          setNotSaved(fields.filter((f) => f.own && details[f.id] !== (before[f.id] ?? '')))
+          throw new Problem(saved.answersProblem)
         }
       }
       if (open.current) go(`/patients/${id}`, { ask: false })
@@ -147,14 +174,14 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
               <tbody>
                 {fields.filter((f) => conflict.fields.includes(f.id)).map((f) => {
                   const mine = tidy(setup, typed)[f.id]!
-                  const theirs = before[f.id]!
+                  const theirs = before[f.id] ?? ''
                   return (
                     <tr key={f.id}>
-                      <th scope="row">{t(f.label)}</th>
+                      <th scope="row">{words(f.label)}</th>
                       <td>{!theirs && conflict.gone.includes(f.id) ? t('patients.removed') : <Value field={f} value={theirs} />}</td>
                       <td>
                         {mine === theirs ? t('patients.sameNow') : (
-                          <><Value field={f} value={mine} /><Button kind="other" onClick={() => { set(f.id, theirs); setFocus({ on: 'next' }) }}>{t('patients.useSaved')}<span className="hidden"> ({t(f.label)})</span></Button></>
+                          <><Value field={f} value={mine} /><Button kind="other" onClick={() => { set(f.id, theirs); setFocus({ on: 'next' }) }}>{t('patients.useSaved')}<span className="hidden"> ({words(f.label)})</span></Button></>
                         )}
                       </td>
                     </tr>
@@ -167,9 +194,9 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
         </div>
       )}
       <Panel title={t('patients.details')}>
-      <form ref={form} className="form" noValidate autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save() }}>
+      <form ref={box} className="form" noValidate autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {nameIds.length > 1 && <p className="hint wide">{t('patients.nameHint')}</p>}
-        {fields.map((f) => <OneField key={f.id} field={nameIds.length === 1 && f.id === nameIds[0] ? { ...f, required: true } : f} readOnly={busy} value={typed[f.id]!} error={explain(f.id)} onChange={(v) => set(f.id, v)} />)}
+        {fields.map((f) => <OneField key={f.id} field={nameIds.length === 1 && f.id === nameIds[0] ? { ...f, required: true } : f} readOnly={busy} value={typed[f.id] ?? ''} error={explain(f.id)} onChange={(v) => set(f.id, v)} />)}
         <div ref={alikeBox} className="wide" tabIndex={-1} role="status">
           {isNew && alikeFailed && <p>{t('patients.alikeFailed')}</p>}
           {isNew && alike.length > 0 && (
@@ -179,6 +206,8 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
             </>
           )}
         </div>
+        {formChanged && <div className="notice" role="alert"><p>{t('patients.formChanged')}</p></div>}
+        {notSaved.length > 0 && <div className="notice" role="alert"><p>{t('patients.answersNotSaved', { names: new Intl.ListFormat(language).format(notSaved.map((f) => words(f.label))) })}</p></div>}
         {error !== undefined && <ProblemNotice error={error} />}
         {isNew && unsure.some((code) => isProblem(error, code)) && <p className="wide">{t('patients.saveAgain')}</p>}
         <div className="actions">

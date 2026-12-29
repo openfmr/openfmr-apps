@@ -25,10 +25,25 @@
 
 ## Handoff
 
-- **Works:**
+- **Works:** under Clinic setup, an administrator changes name, logo, colours (light and dark), first mode, spacing, menu, text size, corners and font, with a preview. Colours that are hard to read are named at once, refused, and near ones are suggested that work together. Switching on changes the open app without a restart; others get it when they open or change a screen, at most a minute later. The login screen shows it, and after a restart too with `CLINIC_LOOK_CACHE`. A damaged look gives the theme folder's, with a message, and "Switch on" then repairs it.
 - **Does not work yet:**
-- **Last commit:**
-- **Commands run, and results:**
+  - Icon, font file and own styles only come from the theme folder. Its own styles come last and are not checked, so they can undo a choice made on screen.
+  - A clinic can't choose "no logo" over a folder that has one.
+  - If a slow read of the old look ends after a new one was switched on, the login screen can show the old look until the next person opens a screen.
+  - With several copies of the app, each learns a new look only when somebody uses that copy.
+  - The preview doesn't show the larger controls of touch screens. The button of the file field has the browser's language, not the app's.
+  - The Arabic was not checked by a native speaker. Only Chrome was tried.
+- **Last commit:** the one with this handoff.
+- **Commands run, and results:** `OPENFMR_TEST_PORT=8142 scripts/test.sh` on 769a466, after which only this file changed: go, engine and screens ok, 83 browser tests passed. 92.9 of 100 KB load at first. Looked at in Chrome: desktop, 360 px, Arabic, dark. The keyboard was tried by the browser tests only.
 - **Decisions, and why:**
-- **Needed from the integrator:**
-- **Next step:**
+  - The screen asks the server (`POST /api/look/check`, needs a login) what is hard to read, so the table and numbers are only in `kit/theme`. The logo is not sent for that, and nothing is kept.
+  - The setup names only what differs from the theme folder. So a changed folder can make it unreadable; then it counts as damaged.
+  - A suggestion changes as few of the chosen colours as possible, each to the nearest darker or lighter one. If they don't go together at all, it starts from the usual ones. A test tries random colours.
+  - "Good", "attention" and "wrong" are now checked on the page background too, because the setup screen shows them there. A theme folder with such colours is now refused when the app starts.
+  - The browser draws a logo anew as a PNG of at most 960 by 160 pixels, so any photo fits and its hidden data, such as the place, is gone. The preview draws it on a canvas, so the page rules stay as they are.
+  - The server takes a logo by its content: PNG, JPEG or WebP, 140 KB, 2048 by 2048 pixels. Its address changes with its content.
+  - The theme editor keeps the usual font for itself, because a clinic could choose a font that has only signs.
+  - The cache file holds only the setup of the look, never a token. If it can't be read or written, the app goes on.
+  - The editor's words are in `editorText.ts`, which loads with it.
+- **Needed from the integrator:** look at two lines outside this lane. `EditSetup.tsx`: over a damaged setup, the usual one can be switched on (for every kind). `InUse.tsx`: no message about the look for somebody who may not read its setup, because everybody sees the look anyway. `scripts/dev.sh` could set `CLINIC_LOOK_CACHE`.
+- **Next step:** review by someone else.

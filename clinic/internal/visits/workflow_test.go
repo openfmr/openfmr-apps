@@ -202,7 +202,7 @@ func TestARecordWithoutAKnownStepCountsForTheFirstOne(t *testing.T) {
 		}
 	}
 	visit.Parts = []Part{{Kind: "note"}, {Kind: "note"}}
-	if !visit.done(visit.Workflow.Steps[1]) || visit.done(visit.Workflow.Steps[2]) {
+	if !visit.done(visit.Workflow.Steps[1], nil) || visit.done(visit.Workflow.Steps[2], nil) {
 		t.Error("two notes from elsewhere must do the first step, and only that")
 	}
 	// From before there were steps: the record says nothing, and is not changed to say something.
@@ -293,4 +293,53 @@ func TestKindsOfVisit(t *testing.T) {
 	if i.saves != 0 {
 		t.Error("starting again saved again")
 	}
+}
+
+func (i *imitation) ask(visitForm string) {
+	i.records["Questionnaire/clinic-visit-form"] = fhir.Record{"resourceType": "Questionnaire", "id": "clinic-visit-form", "meta": map[string]any{"versionId": "1"},
+		"extension": []any{map[string]any{"url": "https://openfmr.com/fhir/clinic-setup", "valueString": visitForm}}}
+}
+
+const smokes = "99999999-9999-4999-8999-999999999999"
+
+func TestWhatTheVisitFormRequiresIsNeededToFinish(t *testing.T) {
+	i := begin(t)
+	i.use(nurseFirst)
+	i.must(i.do(i.start, `{"patientId":"p1"}`, newID, ""))
+	i.ask(`{"vitals":[{"id":"temperature"},{"id":"weight","required":true}],"fields":[{"id":"` + smokes + `","kind":"yesNo","label":{"en":"Smokes?"},"required":true}]}`)
+
+	// Something is measured, but not all that is required: the next step still waits.
+	i.must(i.do(i.savePart, fever, newID, "77777777-7777-4777-8777-777777777777"))
+	i.refuses("invalid step", i.savePart, `{"kind":"note","text":"Cough"}`, newID, partID)
+	i.refuses("invalid steps", i.finish, `{"version":"1"}`, newID, "")
+
+	// Skipped with a reason, nobody has to measure any more, but the question is still open.
+	i.must(i.do(i.skip, `{"step":"nurse","version":"1","reason":"No scales"}`, newID, ""))
+	i.must(i.do(i.savePart, `{"kind":"note","text":"Cough"}`, newID, partID))
+	i.refuses("invalid "+smokes, i.finish, `{"version":"2"}`, newID, "")
+
+	// A visit with the usual steps, of which none is required, needs them as well.
+	i.must(i.do(i.savePart, fever, visitID, "78777777-7777-4777-8777-777777777777"))
+	i.refuses("invalid weight", i.finish, `{"version":"1"}`, visitID, "")
+
+	i.ask(`{"vitals":[{"id":"temperature"}],"fields":[]}`)
+	i.must(i.do(i.finish, `{"version":"2"}`, newID, ""))
+	i.must(i.do(i.finish, `{"version":"1"}`, visitID, ""))
+}
+
+func TestVitalSignsThatNobodyAsksForKeepNothingWaiting(t *testing.T) {
+	i := begin(t)
+	i.use(nurseFirst)
+	i.must(i.do(i.start, `{"patientId":"p1"}`, newID, ""))
+	i.ask(`{"vitals":[{"id":"temperature","hidden":true}],"fields":[]}`)
+	i.must(i.do(i.savePart, `{"kind":"note","text":"Cough"}`, newID, partID))
+	i.must(i.do(i.finish, `{"version":"1"}`, newID, ""))
+}
+
+func TestAStepsVitalSignsAreNotNeededWithoutSuchAStep(t *testing.T) {
+	i := begin(t)
+	i.use(`{"types":[{"id":"talk","steps":[{"id":"n","parts":["notes"]}]}]}`)
+	i.must(i.do(i.start, `{"patientId":"p1"}`, newID, ""))
+	i.ask(`{"vitals":[{"id":"weight","required":true}],"fields":[]}`)
+	i.must(i.do(i.finish, `{"version":"1"}`, newID, ""))
 }

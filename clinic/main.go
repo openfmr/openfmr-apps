@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
@@ -65,14 +66,18 @@ func run(ctx context.Context) error {
 		Login:    login,
 		Sessions: server.NewMemory(time.Hour),
 		Look:     look,
-		Log:      slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+		// The login screen shows the look that the clinic chose, also after a restart.
+		LookCache: os.Getenv("CLINIC_LOOK_CACHE"),
+		Log:       slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 	})
 	if err != nil {
 		return err
 	}
 	patients.Register(app, engine)
 	visits.Register(app, engine)
+	setup.ShowTheme(app)
 	setup.Register(app, engine)
+	forms.Register(app, engine)
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
 	return server.Run(ctx, listen, app)
 }

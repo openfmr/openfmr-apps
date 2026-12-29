@@ -5,6 +5,7 @@ import { accessible, engine, login, save } from './help'
 test.describe.configure({ mode: 'serial' })
 
 const usual = { types: [{ id: 'visit', steps: ['vitals', 'notes', 'diagnoses'].map((part) => ({ id: part, parts: [part] })) }] }
+const usualForm = { vitals: ['temperature', 'pulse', 'breathing', 'oxygen', 'weight', 'height', 'bloodPressure'].map((id) => ({ id })), fields: [] }
 const nurseThenDoctor = { types: [{ id: 'visit', steps: [
   { id: 'nurse', parts: ['vitals'], role: 'nurse', required: true },
   { id: 'doctor', names: { en: 'Examination', ar: 'الفحص' }, parts: ['notes', 'diagnoses'], role: 'doctor', after: ['nurse'] },
@@ -16,15 +17,15 @@ async function fhir(method: string, path: string, body?: object): Promise<any> {
   const answer = await fetch(`${engine}/demo/fhir/${path}`, { method, headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/fhir+json' }, body: body && JSON.stringify(body) })
   return answer.json().catch(() => undefined)
 }
-/** Switches a workflow on, as an administrator would. */
-async function use(browser: Browser, setup: object) {
+/** Switches a setup on, as an administrator would. */
+async function use(browser: Browser, setup: object, name = 'workflow') {
   const context = await browser.newContext()
   const { request } = context
   expect((await request.post('/api/login/practice')).status()).toBe(204)
-  const { current, draft } = await (await request.get('/api/setup/workflow')).json()
-  const kept = await request.put('/api/setup/workflow/draft', { data: { setup, version: draft.version ?? '' } })
+  const { current, draft } = await (await request.get(`/api/setup/${name}`)).json()
+  const kept = await request.put(`/api/setup/${name}/draft`, { data: { setup, version: draft.version ?? '' } })
   expect(kept.status()).toBe(200)
-  expect((await request.post('/api/setup/workflow/use', { data: { draft: (await kept.json()).version, current: current.version ?? '' } })).status()).toBe(200)
+  expect((await request.post(`/api/setup/${name}/use`, { data: { draft: (await kept.json()).version, current: current.version ?? '' } })).status()).toBe(200)
   await context.close()
 }
 test.beforeAll(async () => {
@@ -235,6 +236,47 @@ test('a required step can be skipped only with a reason, which stays', async ({ 
   expect(skipped).toHaveLength(1)
   expect(Object.fromEntries(skipped[0].extension.map((e: any) => [e.url, e.valueString ?? e.valueCode]))).toMatchObject({ step: 'nurse', reason: 'The patient did not want it', role: 'doctor', part: 'vitals' })
   expect(record.status).toBe('finished')
+})
+
+test('a step also waits for the vital signs that the clinic requires, and the visit for its own questions', async ({ page, browser }) => {
+  const vital = (id: string, required = false) => ({ id, ...(required && { required }) })
+  const question = { id: '3d2f6c1e-9a47-4a0b-8f35-52c1d0e7a964', kind: 'yesNo', label: { en: 'Came alone?', ar: 'هل جاء وحده؟' }, required: true }
+  await use(browser, nurseThenDoctor)
+  await use(browser, { vitals: [vital('temperature'), vital('pulse', true)], fields: [question] }, 'visit-form')
+  await login(page, 'doctor')
+  const { visit } = await begin(page)
+  await type(page, 'Temperature', '37.0')
+  await expect(step(page, 'Vital signs').getByText('Saved', { exact: true })).toBeVisible()
+  await expect(step(page, 'Examination')).toContainText('This comes after: Vital signs.')
+  await type(page, 'Pulse', '80')
+  await expect(step(page, 'Vital signs')).toContainText('Done')
+  await type(page, 'Note', 'Fine')
+  await button(page, 'Finish visit').click()
+  await expect(page.getByText('Still needed: Came alone?.')).toBeVisible()
+  const { version } = await (await page.request.get(`/api/visits/${visit}`)).json()
+  const refused = await page.request.post(`/api/visits/${visit}/finish`, { data: { version } })
+  expect(refused.status()).toBe(422)
+  expect((await refused.json()).fields).toEqual([{ name: question.id, code: 'invalid' }])
+  await page.getByRole('radio', { name: 'Yes' }).check()
+  await button(page, 'Finish visit').click()
+  await expect(button(page, 'Finish now')).toBeVisible()
+
+  // Now the clinic requires more. The server refuses, and the open screen asks for it.
+  await use(browser, { vitals: [vital('temperature'), vital('pulse', true), vital('weight', true)], fields: [] }, 'visit-form')
+  await button(page, 'Finish now').click()
+  await expect(page.getByText('Still needed: Weight.')).toBeVisible()
+  await accessible(page)
+  await type(page, 'Weight', '70')
+  await finish(page)
+  await expect(page.getByText('Came alone?')).toBeVisible()
+
+  // Without any vital sign, their step is not there and keeps nobody waiting.
+  await use(browser, { vitals: [], fields: [] }, 'visit-form')
+  await begin(page)
+  await expect(field(page, 'Note')).toBeVisible()
+  await expect(step(page, 'Vital signs')).toHaveCount(0)
+  await finish(page)
+  await use(browser, usualForm, 'visit-form')
 })
 
 test('two colleagues in one visit: neither overwrites the other, and both see what happened', async ({ browser }) => {

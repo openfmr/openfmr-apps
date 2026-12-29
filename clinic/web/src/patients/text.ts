@@ -59,6 +59,9 @@ const en = {
   'patients.removed': 'Removed by someone else',
   'patients.useSaved': 'Use saved',
   'patients.saveAgain': 'What you typed is still here. You can save again: the patient will not be registered twice.',
+  'patients.formChanged': 'Not saved yet: the clinic changed this form while you had it open. What you typed is still here. Look at the form, then save again.',
+  'patients.answersNotSaved': 'The patient is saved, but this is not: {names}. Save again.',
+  'patients.answersHidden': 'You are not allowed to see the answers to the clinic’s own questions.',
   'patients.leave': 'You have not saved. Leave and lose what you typed?',
 } satisfies Record<`patients.${string}`, string>
 
@@ -123,6 +126,9 @@ const ar: typeof en = {
   'patients.removed': 'أزاله شخص آخر',
   'patients.useSaved': 'استخدم المحفوظ',
   'patients.saveAgain': 'ما كتبته لا يزال هنا. يمكنك الحفظ مرة أخرى: لن يُسجل المريض مرتين.',
+  'patients.formChanged': 'لم يُحفظ بعد: غيّرت العيادة هذا النموذج أثناء فتحه لديك. ما كتبته لا يزال هنا. راجع النموذج ثم احفظ مرة أخرى.',
+  'patients.answersNotSaved': 'حُفظ المريض، لكن لم يُحفظ ما يلي: {names}. احفظ مرة أخرى.',
+  'patients.answersHidden': 'لا يُسمح لك برؤية الإجابات عن أسئلة العيادة الخاصة.',
   'patients.leave': 'لم تحفظ بعد. هل تريد المغادرة وفقدان ما كتبته؟',
 }
 

@@ -33,8 +33,8 @@ export const usualWorkflow: Workflow = { types: [{ id: 'visit', steps: partNames
 
 export const defaultSetup: Setup = { steps: usualWorkflow.types[0]!.steps, vitals: usualVitals }
 
-/** The words in this language, or else in another one that is there. */
-export const wordsIn = (names: Names | undefined, language: string) => names?.[language] ?? Object.values(names ?? {})[0]
+/** The words in this language, or else in another one that is there, the same as on the server. */
+export const wordsIn = (names: Names | undefined, language: string) => names?.[language] ?? names?.en ?? Object.values(names ?? {})[0]
 
 /** Every step in its order. Parts that no step has come last, and only show what is recorded. */
 export const stepsOf = (steps: Step[]): Step[] => [

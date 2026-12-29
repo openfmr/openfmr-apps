@@ -1,13 +1,22 @@
-import { Button, formatDate, formatDateTime, Link, Page, Panel, ProblemNotice, useText } from '@openfmr/kit'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Button, formatDate, formatDateTime, Link, Page, Panel, Problem, ProblemNotice, useText } from '@openfmr/kit'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { AnswersInVisit } from '../forms/AnswersInVisit'
+import { useWords } from '../forms/useWords'
+import { answersOf } from '../forms/visitAnswers'
+import { WithVisitForm } from '../forms/WithVisitForm'
 import { closed, keepDraft, openDraft, type Draft, type Row, type VisitRecord } from './draft'
 import { Amount, focusTitle, useVitalName, VisitState } from './rows'
 import { wordsIn, type PartName, type Setup, type Step } from './setup'
 import { OtherSkips, StepPanel, useNames } from './steps'
 import './visits.css'
 
-export function Visit({ id, setup }: { id: string; setup: Setup }) {
+export default function Visit({ id, setup }: { id: string; setup: Setup }) {
+  return <WithVisitForm visitId={id}>{(vitals) => <OpenVisit id={id} steps={setup.steps} vitals={vitals} />}</WithVisitForm>
+}
+
+function OpenVisit({ id, steps, vitals }: { id: string } & Setup) {
   const { t } = useText()
+  const setup = useMemo(() => ({ steps, vitals }), [steps, vitals])
   const [draft] = useState(() => openDraft(id, setup))
   const [returned, setReturned] = useState(draft.returned)
   // What is typed may be shown only after the server has let this login open the visit.
@@ -17,6 +26,7 @@ export function Visit({ id, setup }: { id: string; setup: Setup }) {
   useSyncExternalStore(draft.subscribe, draft.snapshot)
 
   useEffect(() => keepDraft(draft), [draft])
+  useEffect(() => draft.use(setup), [draft, setup])
   useEffect(() => {
     const stop = new AbortController()
     draft.load(stop.signal).then(
@@ -63,6 +73,9 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
     return inStep(t(`visits.${row.kind}`), row.kind === 'note' ? 'notes' : 'diagnoses', steps.find((s) => s.id === row.step))
   }
   const over = closed(visit)
+  const words = useWords()
+  const own = answersOf(visit.id) // the clinic's own questions
+  useSyncExternalStore(own.subscribe, own.snapshot)
 
   // The buttons in the toolbar change places, so the focus must be led to the right one.
   const before = useRef({ asking, over })
@@ -82,6 +95,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
     setTried(true)
     try {
       await draft.saveAll()
+      await own.saveAll()
       draft.news = []
       draft.newSkips = []
       if (!draft.anythingUnsaved) await draft.load()
@@ -90,8 +104,10 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       if (finishing) await draft.finish()
       setAsking(ready && !finishing)
     } catch (e) {
-      setError(e)
       setAsking(false)
+      // The clinic may require something since the visit was opened. Then the screen asks for it now.
+      if (e instanceof Problem && e.code === 'invalid' && !own.unsaved.length) await own.renewForm()
+      if (!draft.missing.length) setError(e)
     } finally {
       setBusy(false)
     }
@@ -101,7 +117,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const reasons = draft.unsavedReasons.map(({ step, reason }) => ({ step, reason, name: t('visits.reasonFor', { step: steps.filter((s) => s.id === step).map(stepName).join() }) }))
   const blocked = !busy && tried && !over && (
     draft.anythingUnsaved ? t('visits.finishUnsaved', { names: list([...unsaved.map(nameOf), ...reasons.map((r) => r.name)]) })
-    : draft.missing.length ? t('visits.finishMissing', { names: list(draft.missing.map((m) => (typeof m === 'string' ? t(m) : m.part ? inStep(t(`visits.${m.part}`), m.part, m.step) : stepName(m.step)))) })
+    : draft.missing.length ? t('visits.finishMissing', { names: list(draft.missing.map((m) => (typeof m === 'string' ? t(m) : 'question' in m ? words(m.question) : m.part ? inStep(t(`visits.${m.part}`), m.part, m.step) : stepName(m.step)))) })
     : '')
   const actions = over ? undefined : asking ? (
     <>
@@ -132,6 +148,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       {over && draft.anythingUnsaved && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} reasons={reasons} />}
       {steps.map((step) => <StepPanel key={step.id} draft={draft} step={step} over={over} />)}
       <OtherSkips skips={visit.skipped?.filter((k) => !steps.some((s) => s.id === k.step && !s.hidden))} />
+      <AnswersInVisit visitId={visit.id} closed={over} onChanged={() => draft.load().catch(() => {})} />
     </Page>
   )
 }

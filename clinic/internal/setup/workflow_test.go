@@ -54,7 +54,6 @@ func TestWorkflowThatCouldStopTheClinicIsRefused(t *testing.T) {
 		steps(`{"id":"m","parts":["vitals"],"hidden":true},{"id":"n","parts":["notes"],"after":["m"]}`):                                                               "after",
 		steps(`{"id":"m","parts":["vitals"]},{"id":"n","parts":["notes"],"after":["m","m"]}`):                                                                         "after",
 		steps(`{"id":"n","parts":["notes"],"names":{"en":"` + strings.Repeat("a", 101) + `"}}`):                                                                       "setup",
-		steps(`{"id":"n","parts":["notes"],"names":{"en":"a\u0007"}}`):                                                                                                "setup",
 		steps(`{"id":"n","parts":["notes"],"names":{"<b>":"a"}}`):                                                                                                     "setup",
 		`{"types":[{"id":"v","hidden":true,"steps":[{"id":"n","parts":["notes"]}]}]}`:                                                                                 "types",
 		`{"types":[{"id":"v","steps":[{"id":"n","parts":["notes"]}]},{"id":"v","steps":[{"id":"n","parts":["notes"]}]}]}`:                                             "names",

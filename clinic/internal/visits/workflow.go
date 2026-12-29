@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
@@ -84,7 +85,7 @@ func (c chosen) keep(encounter fhir.Record, language string) error {
 		}
 		parts = append(parts, value("type", "valueCode", c.kind.ID), value("copy", "valueString", string(copied)))
 		if len(c.kind.Names) > 0 {
-			encounter["type"] = []any{map[string]any{"text": setup.Word(c.kind.Names, language), "_text": map[string]any{"extension": setup.Translations(c.kind.Names)}}}
+			encounter["type"] = []any{map[string]any{"text": c.kind.Names.In(language), "_text": map[string]any{"extension": c.kind.Names.Translations()}}}
 		}
 	case c.problem != "":
 		parts = append(parts, value("problem", "valueCode", c.problem))
@@ -156,7 +157,7 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 		parts = append(parts, value("role", "valueCode", s.Role))
 	}
 	if len(step.Names) > 0 {
-		parts = append(parts, map[string]any{"url": "name", "extension": setup.Translations(step.Names)})
+		parts = append(parts, map[string]any{"url": "name", "extension": step.Names.Translations()})
 	}
 	for _, p := range step.Parts {
 		parts = append(parts, value("part", "valueCode", p))
@@ -229,12 +230,40 @@ func (visit *Visit) place(p Part) string {
 	return first
 }
 
-// done says whether something is recorded in every part of a step, or the step was skipped.
-func (visit *Visit) done(s setup.Step) bool {
-	if slices.ContainsFunc(visit.Skipped, func(k Skipped) bool { return k.Step == s.ID }) {
+// asked are the vital signs of the clinic's visit form as it is now, or nil for the usual ones.
+type asked []setup.Vital
+
+// lacking returns the ids of the required vital signs that are not recorded.
+func (visit *Visit) lacking(form asked) []string {
+	var missing []string
+	for _, v := range form {
+		if v.Required && !v.Hidden && !slices.ContainsFunc(visit.Parts, func(p Part) bool { return p.Vital == v.ID }) {
+			missing = append(missing, v.ID)
+		}
+	}
+	return missing
+}
+
+func (visit *Visit) skipped(s setup.Step) bool {
+	return slices.ContainsFunc(visit.Skipped, func(k Skipped) bool { return k.Step == s.ID })
+}
+
+// done says whether a step was skipped, or something is recorded in every part of it, with all
+// vital signs that the clinic requires. Draft.isDone on the screen says the same.
+func (visit *Visit) done(s setup.Step, form asked) bool {
+	if visit.skipped(s) {
 		return true
 	}
 	return !slices.ContainsFunc(s.Parts, func(part string) bool {
+		if part == "vitals" {
+			// The clinic can have hidden all of them. Then there is nothing to wait for.
+			if form != nil && !slices.ContainsFunc(form, func(v setup.Vital) bool { return !v.Hidden }) {
+				return false
+			}
+			if len(visit.lacking(form)) > 0 {
+				return true
+			}
+		}
 		return !slices.ContainsFunc(visit.Parts, func(p Part) bool { return p.Kind == kindOf[part] && visit.place(p) == s.ID })
 	})
 }
@@ -267,25 +296,50 @@ func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record,
 	if err != nil {
 		return err
 	}
-	if visit.step(func(s setup.Step) bool { return slices.Contains(step.After, s.ID) && !visit.done(s) }) != nil {
+	visitForm, err := setup.FormInUse(ctx, v.engine, token, "visit-form")
+	if err != nil {
+		return err
+	}
+	if visit.step(func(s setup.Step) bool { return slices.Contains(step.After, s.ID) && !visit.done(s, visitForm.Vitals) }) != nil {
 		return refused // it must wait
 	}
 	return nil
 }
 
-// complete refuses to finish a visit while a required step is neither done nor skipped with a
-// reason. The screen says so earlier; this counts for whatever else calls the server.
+// complete refuses to finish a visit that lacks what the clinic requires: a step that is neither
+// done nor skipped with a reason, a vital sign, or an answer to one of its own questions. The
+// screen says so earlier; this counts for whatever else calls the server.
 func (v *visits) complete(ctx context.Context, token string, encounter fhir.Record) error {
-	if len(extensions(encounter, workflowPart)) > 0 {
-		visit, err := v.load(ctx, token, text(encounter, "id"))
-		if err != nil {
-			return err
-		}
-		if visit.step(func(s setup.Step) bool { return s.Required && !visit.done(s) }) != nil {
-			return &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "steps", Code: "invalid"}}}
+	id := text(encounter, "id")
+	visit, err := v.load(ctx, token, id)
+	if err != nil {
+		return err
+	}
+	form, err := setup.FormInUse(ctx, v.engine, token, "visit-form")
+	if err != nil {
+		return err // nobody knows what is required
+	}
+	problem := &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid"}
+	missing := func(names ...string) {
+		for _, name := range names {
+			problem.Fields = append(problem.Fields, server.Field{Name: name, Code: "invalid"})
 		}
 	}
-	// What else must be there before a visit is finished is asked here.
+	if visit.step(func(s setup.Step) bool { return s.Required && !visit.done(s, form.Vitals) }) != nil {
+		missing("steps")
+	}
+	// Without a step that asks for them, or if it was skipped, nobody can be expected to measure.
+	if visit.step(func(s setup.Step) bool { return slices.Contains(s.Parts, "vitals") && !visit.skipped(s) }) != nil {
+		missing(visit.lacking(form.Vitals)...)
+	}
+	unanswered, err := forms.UnansweredIn(ctx, v.engine, token, form, forms.About{Patient: visit.Patient.ID, Visit: id})
+	if err != nil {
+		return err
+	}
+	missing(unanswered...)
+	if len(problem.Fields) > 0 {
+		return problem
+	}
 	return nil
 }
 

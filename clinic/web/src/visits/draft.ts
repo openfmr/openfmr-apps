@@ -4,6 +4,8 @@
 // opens another page before it is saved. It is never written to the browser's storage. The
 // screen shows it again only after the server has let the current login open the visit.
 import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
+import type { Label } from '../forms/fields'
+import { answersOf, hasUnsavedAnswers } from '../forms/visitAnswers'
 import type { Role } from '../roles'
 import { defaultSetup, stepsOf, type Names, type PartName, type Setup, type Step, type VisitType } from './setup'
 import { vitalIn } from './vitals'
@@ -147,11 +149,16 @@ export class Draft {
 
   skipsOf = (step: Step) => this.visit?.skipped?.filter((s) => s.step === step.id) ?? []
 
+  /** The clinic can have hidden all vital signs. Then they keep no step waiting. */
+  get asksVitals() {
+    return this.setup.vitals.some((v) => !v.hidden)
+  }
+
   /** The parts of a step in which nothing is saved yet, and the keys of the vital signs that the clinic requires in it. */
   private lacking(step: Step) {
     const saved = (p: PartName) => this.rowsOf(step, p).filter((r) => r.saved)
     return {
-      parts: step.parts.filter((p) => !saved(p).length),
+      parts: step.parts.filter((p) => !saved(p).length && (p !== 'vitals' || this.asksVitals)),
       vitals: step.parts.includes('vitals') ? this.setup.vitals.filter((v) => v.required && !v.hidden && !saved('vitals').some((r) => r.vital === v.id)).map((v) => v.label) : [],
     }
   }
@@ -167,13 +174,22 @@ export class Draft {
   /** Whether something depends on this step: the end of the visit, or another step. */
   matters = (step: Step) => !step.hidden && (!!step.required || this.lacking(step).vitals.length > 0 || this.steps.some((s) => !s.hidden && s.after?.includes(step.id)))
 
-  /** What this clinic requires and is neither saved nor skipped: whole steps, parts of a step, or the keys of the texts of vital signs. */
-  get missing(): ({ step: Step; part?: PartName } | string)[] {
-    return this.steps.filter((s) => !s.hidden && !this.skipsOf(s).length).flatMap((step) => {
+  /** What this clinic requires and is neither saved nor skipped: whole steps, parts of a step, the keys of the texts of vital signs, or its own questions. */
+  get missing(): ({ step: Step; part?: PartName } | { question: Label } | string)[] {
+    const steps = this.steps.filter((s) => !s.hidden && !this.skipsOf(s).length).flatMap((step) => {
       const { parts, vitals } = this.lacking(step)
       const whole = parts.length === step.parts.length
       return [...(!step.required ? [] : whole ? [{ step }] : parts.map((part) => ({ step, part }))), ...vitals]
     })
+    return [...steps, ...answersOf(this.id).missing.map((question) => ({ question }))]
+  }
+
+  /** Takes over what the clinic changed while the visit was open. */
+  use(setup: Setup) {
+    if (setup === this.setup) return
+    this.setup = setup
+    this.fill()
+    this.tell()
   }
 
   subscribe = (f: () => void) => {
@@ -440,9 +456,9 @@ whenPersonLeaves(() => {
   drafts.clear()
 })
 
-export const hasUnsaved = (id: string) => !!drafts.get(id)?.anythingUnsaved
+export const hasUnsaved = (id: string) => !!drafts.get(id)?.anythingUnsaved || hasUnsavedAnswers(id)
 
-export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.anythingUnsaved)
+export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.anythingUnsaved) || hasUnsavedAnswers()
 
 addEventListener('beforeunload', (e) => {
   if (hasUnsavedVisits()) e.preventDefault()
