@@ -1,8 +1,12 @@
 /* Only how things are placed. Colours, text and spacing come from the kit. */
 @layer kit {
   .visit-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem var(--gap); }
+  .visit-part { display: grid; gap: calc(var(--pad) * .5); }
+  /* Who does a step, and whether it is done. */
+  .visit-step { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
   .visit-text { white-space: pre-wrap; }
   .visit-vitals tbody > tr > * { vertical-align: middle; overflow-wrap: normal; }
+  .visit-steps > tbody > tr > * { overflow-wrap: break-word; }
   /* A value and its unit. On a narrow screen the unit goes below. */
   .visit-pair { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
   .visit-numbers { display: flex; flex: 1 1 8rem; align-items: center; gap: .5rem; max-width: 12rem; }

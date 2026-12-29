@@ -247,35 +247,28 @@ func TestInAVisit(t *testing.T) {
 	}
 }
 
-func TestMissingInVisit(t *testing.T) {
+func TestUnansweredInVisit(t *testing.T) {
 	e := visit(t)
-	missing := func(vitals, fields []string) {
+	about := About{Patient: "p1", Visit: "v1"}
+	form, err := setup.FormInUse(t.Context(), e.Client, "", "visit-form")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unanswered := func(want ...string) {
 		t.Helper()
-		got, err := MissingInVisit(t.Context(), e.Client, "", "v1")
-		if err != nil || !reflect.DeepEqual(got, Missing{vitals, fields}) {
-			t.Errorf("got %v, %v, want %v and %v", got, err, vitals, fields)
+		if got, err := UnansweredIn(t.Context(), e.Client, "", form, about); err != nil || !slices.Equal(got, want) {
+			t.Errorf("got %v, %v, want %v", got, err, want)
 		}
 	}
-	missing([]string{"weight", "bloodPressure"}, []string{smokes})
-	code := func(code string) map[string]any {
-		return map[string]any{"coding": []any{map[string]any{"system": "http://loinc.org", "code": code}}}
-	}
-	value := map[string]any{"value": 70}
-	e.Put(fhir.Record{"resourceType": "Observation", "id": "o1", "status": "entered-in-error", "code": code("29463-7"), "valueQuantity": value})
-	missing([]string{"weight", "bloodPressure"}, []string{smokes})
-	e.Put(fhir.Record{"resourceType": "Observation", "id": "o2", "status": "final", "code": code("29463-7"), "valueQuantity": value})
-	e.Put(fhir.Record{"resourceType": "Observation", "id": "o3", "status": "final", "code": code("85354-9"), "component": []any{
-		map[string]any{"code": code("8480-6"), "valueQuantity": value}, map[string]any{"code": code("8462-4"), "valueQuantity": value}}})
-	missing([]string{}, []string{smokes})
+	unanswered(smokes)
 	if _, err := put(e, `{"form":"1","answers":{"`+smokes+`":"a lot"}}`); err != nil {
 		t.Fatal(err)
 	}
-	missing([]string{}, []string{})
+	unanswered()
 	e.Before = func(string, string) int { return http.StatusServiceUnavailable }
-	if _, err := MissingInVisit(t.Context(), e.Client, "", "v1"); err == nil {
+	if _, err := UnansweredIn(t.Context(), e.Client, "", form, about); err == nil {
 		t.Error("nobody knows, but it says that nothing is missing")
 	}
-	delete(e.Records, "Questionnaire/clinic-visit-form")
-	e.Before = nil
-	missing([]string{}, []string{})
+	form.Fields = nil
+	unanswered()
 }

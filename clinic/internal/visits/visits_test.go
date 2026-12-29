@@ -26,13 +26,15 @@ const (
 type imitation struct {
 	*testing.T
 	*visits
-	records    map[string]fhir.Record // by "Type/id"
+	records    map[string]fhir.Record   // by "Type/id"
+	past       map[string][]fhir.Record // every version, the oldest first
 	saves      int
-	loseAnswer bool // save, but answer as if the connection broke
+	refuse     string // answers 403 about this type
+	loseAnswer bool   // save, but answer as if the connection broke
 }
 
 func begin(t *testing.T) *imitation {
-	i := &imitation{T: t, records: map[string]fhir.Record{
+	i := &imitation{T: t, past: map[string][]fhir.Record{}, records: map[string]fhir.Record{
 		"Patient/p1": {"resourceType": "Patient", "id": "p1", "name": []any{map[string]any{"text": "Asha Example"}}},
 		"Patient/p2": {"resourceType": "Patient", "id": "p2"},
 	}}
@@ -51,6 +53,25 @@ func begin(t *testing.T) *imitation {
 
 func (i *imitation) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimPrefix(r.URL.Path, "/")
+	if i.refuse != "" && strings.HasPrefix(key, i.refuse+"/") {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if of, ok := strings.CutSuffix(key, "/_history"); ok {
+		entries := []any{}
+		before, err := strconv.Atoi(r.URL.Query().Get("_before"))
+		for _, record := range i.past[of] {
+			if version, _ := strconv.Atoi(fhir.Version(record)); err != nil || version < before {
+				entries = slices.Insert(entries, 0, any(map[string]any{"resource": record}))
+			}
+		}
+		if len(i.past[of]) == 0 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"resourceType": "Bundle", "entry": entries})
+		return
+	}
 	if kind, ok := strings.CutSuffix(key, "/_search"); ok {
 		entries := []any{}
 		r.ParseForm()
@@ -83,6 +104,7 @@ func (i *imitation) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		version, _ := strconv.Atoi(fhir.Version(found))
 		record["meta"] = map[string]any{"versionId": strconv.Itoa(version + 1)}
 		i.records[key], found = record, record
+		i.past[key] = append(i.past[key], record)
 		i.saves++
 		if i.loseAnswer {
 			i.loseAnswer = false

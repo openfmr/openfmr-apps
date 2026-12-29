@@ -38,6 +38,13 @@ export class VisitAnswers {
     this.renew = renew
   }
 
+  /** Fetches what the clinic asks for now, and waits until the screen has it. */
+  async renewForm() {
+    await this.renew()
+    await new Promise((done) => setTimeout(done))
+    this.tell()
+  }
+
   subscribe = (f: () => void) => {
     this.listeners.add(f)
     return () => void this.listeners.delete(f)

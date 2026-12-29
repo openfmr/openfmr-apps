@@ -3,12 +3,10 @@ package forms
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
-	"github.com/openfmr/openfmr-apps/clinic/internal/vitals"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
@@ -101,83 +99,15 @@ func Refuse(wrong []string, shown *string, now setup.Form) error {
 	return problem
 }
 
-// Missing are the ids of what the clinic requires in a visit and what is not recorded.
-type Missing struct{ Vitals, Fields []string }
-
-// MissingInVisit looks for what is still missing. Ask it before a visit is finished. The vital
-// signs are apart, because the step that asks for them can be skipped. After an error nobody knows.
-func MissingInVisit(ctx context.Context, engine *fhir.Client, token, visitID string) (Missing, error) {
-	missing := Missing{Vitals: []string{}, Fields: []string{}}
-	form, err := setup.FormInUse(ctx, engine, token, "visit-form")
-	if err != nil {
-		return Missing{}, err
-	}
-	needed := func(v setup.Vital) bool { return v.Required && !v.Hidden }
-	if slices.ContainsFunc(form.Vitals, needed) {
-		recorded, err := vitalsIn(ctx, engine, token, visitID)
-		if err != nil {
-			return Missing{}, err
-		}
-		for _, v := range form.Vitals {
-			if needed(v) && !recorded[v.ID] {
-				missing.Vitals = append(missing.Vitals, v.ID)
-			}
-		}
-	}
+// UnansweredIn returns the ids of the clinic's required questions without an answer in a visit.
+// Ask it before the visit is finished. After an error nobody knows.
+func UnansweredIn(ctx context.Context, engine *fhir.Client, token string, form setup.Form, visit About) ([]string, error) {
 	if len(Unanswered(form.Fields, nil, nil)) == 0 {
-		return missing, nil
+		return nil, nil // nothing is required
 	}
-	v := &inVisit{engine}
-	_, whose, err := v.visit(ctx, token, visitID)
+	record, err := Read(ctx, engine, token, visit)
 	if err != nil {
-		return Missing{}, err
+		return nil, err
 	}
-	record, err := Read(ctx, engine, token, whose)
-	if err != nil {
-		return Missing{}, err
-	}
-	missing.Fields = append(missing.Fields, Unanswered(form.Fields, ValuesIn(record), nil)...)
-	return missing, nil
-}
-
-// vitalsIn returns the names of the vital signs that have a value in a visit.
-func vitalsIn(ctx context.Context, engine *fhir.Client, token, visitID string) (map[string]bool, error) {
-	recorded := map[string]bool{}
-	for cursor := ""; ; {
-		page, err := engine.Search(ctx, token, "Observation", url.Values{"encounter": {visitID}, "_count": {"100"}}, cursor)
-		if err != nil {
-			return nil, err
-		}
-		for _, o := range page.Matches {
-			if o["status"] == "entered-in-error" || o["status"] == "cancelled" {
-				continue
-			}
-			for name, sign := range vitals.All {
-				if has(o, sign.Code) && (sign.Lower.Code == "" && o["valueQuantity"] != nil || sign.Lower.Code != "" && (measured(o, sign.Upper.Code) || measured(o, sign.Lower.Code))) {
-					recorded[name] = true
-				}
-			}
-		}
-		if cursor = page.Cursor; cursor == "" {
-			return recorded, nil
-		}
-	}
-}
-
-// has reports whether a record, or one of its components, has this LOINC code.
-func has(record map[string]any, code string) bool {
-	concept, _ := record["code"].(map[string]any)
-	codings, _ := concept["coding"].([]any)
-	return slices.ContainsFunc(codings, func(c any) bool {
-		coding, _ := c.(map[string]any)
-		return coding["system"] == "http://loinc.org" && coding["code"] == code
-	})
-}
-
-func measured(record map[string]any, code string) bool {
-	components, _ := record["component"].([]any)
-	return slices.ContainsFunc(components, func(c any) bool {
-		component, _ := c.(map[string]any)
-		return has(component, code) && component["valueQuantity"] != nil
-	})
+	return Unanswered(form.Fields, ValuesIn(record), nil), nil
 }

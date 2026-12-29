@@ -185,7 +185,8 @@ func (o Option) Coding() map[string]any {
 	return coding
 }
 
-const translation = "http://hl7.org/fhir/StructureDefinition/translation"
+// Translation is FHIR's own extension for words in a language, inside "lang" and "content".
+const Translation = "http://hl7.org/fhir/StructureDefinition/translation"
 
 // first is the language that a record shows to programs that know nothing of translations.
 func (w Words) first() string {
@@ -198,21 +199,34 @@ func (w Words) first() string {
 	return slices.Min(slices.Collect(maps.Keys(w)))
 }
 
+// In returns the words in this language, or else in another one that is there.
+func (w Words) In(language string) string {
+	if text := w[language]; text != "" {
+		return text
+	}
+	return w[w.first()]
+}
+
 // Put writes the words into a part of a record, in every language, the way FHIR does it.
 func (w Words) Put(part map[string]any, name string) {
-	extension := func(url, kind, value string) any { return map[string]any{"url": url, kind: value} }
-	var all []any
-	for _, code := range slices.Sorted(maps.Keys(w)) {
-		all = append(all, map[string]any{"url": translation, "extension": []any{
-			extension("lang", "valueCode", code), extension("content", "valueString", w[code]),
-		}})
-	}
 	delete(part, name)
 	delete(part, "_"+name)
 	if len(w) > 0 {
 		part[name] = w[w.first()]
-		part["_"+name] = map[string]any{"extension": all}
+		part["_"+name] = map[string]any{"extension": w.Translations()}
 	}
+}
+
+// Translations are the words with their languages, as FHIR extensions.
+func (w Words) Translations() []any {
+	extension := func(url, kind, value string) any { return map[string]any{"url": url, kind: value} }
+	all := []any{}
+	for _, code := range slices.Sorted(maps.Keys(w)) {
+		all = append(all, map[string]any{"url": Translation, "extension": []any{
+			extension("lang", "valueCode", code), extension("content", "valueString", w[code]),
+		}})
+	}
+	return all
 }
 
 // WordsIn reads what Put wrote. Words of another program have no language, and count for all.
@@ -222,7 +236,7 @@ func WordsIn(part map[string]any, name string) Words {
 	extensions, _ := about["extension"].([]any)
 	for _, e := range extensions {
 		one, _ := e.(map[string]any)
-		if one["url"] != translation {
+		if one["url"] != Translation {
 			continue
 		}
 		pair := map[string]string{}
