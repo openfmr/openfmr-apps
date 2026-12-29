@@ -1,8 +1,9 @@
 import { Button, formatDate, formatDateTime, Link, Page, Panel, ProblemNotice, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { closed, keepDraft, kindOf, openDraft, type Draft, type Row, type VisitRecord } from './draft'
-import { Amount, focusTitle, TextRow, useVitalName, VisitState, VitalRow } from './rows'
-import { stepLabel, stepsOf, type Setup, type Step } from './setup'
+import { closed, keepDraft, openDraft, type Draft, type Row, type VisitRecord } from './draft'
+import { Amount, focusTitle, useVitalName, VisitState } from './rows'
+import { stepsOf, wordsIn, type Setup } from './setup'
+import { OtherSkips, StepPanel, useNames } from './steps'
 import './visits.css'
 
 export function Visit({ id, setup }: { id: string; setup: Setup }) {
@@ -53,6 +54,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const [tried, setTried] = useState(false)
   const [error, setError] = useState<unknown>()
   const vitalName = useVitalName(draft)
+  const { stepName, list } = useNames()
   const nameOf = (row: Row) => (row.vital ? vitalName(row).name : t(`visits.${row.kind}`))
   const over = closed(visit)
 
@@ -75,9 +77,10 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
     try {
       await draft.saveAll()
       draft.news = []
+      draft.newSkips = []
       if (!draft.unsaved.length) await draft.load()
       const ready = !draft.unsaved.length && !draft.missing.length && !(draft.visit && closed(draft.visit))
-      const finishing = sure && ready && !draft.news.length
+      const finishing = sure && ready && !draft.news.length && !draft.newSkips.length
       if (finishing) await draft.finish()
       setAsking(ready && !finishing)
     } catch (e) {
@@ -90,8 +93,8 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
 
   const unsaved = draft.unsaved
   const blocked = !busy && tried && !over && (
-    unsaved.length ? t('visits.finishUnsaved', { names: names(unsaved.map(nameOf), language) })
-    : draft.missing.length ? t('visits.finishMissing', { names: names(draft.missing.map((k) => t(k)), language) })
+    unsaved.length ? t('visits.finishUnsaved', { names: list(unsaved.map(nameOf)) })
+    : draft.missing.length ? t('visits.finishMissing', { names: list(draft.missing.map((m) => (typeof m === 'string' ? t(m) : stepName(m)))) })
     : '')
   const actions = over ? undefined : asking ? (
     <>
@@ -101,78 +104,29 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
     </>
   ) : <Button id="visit-finish" busy={busy} onClick={() => finish(false)}>{t('visits.finish')}</Button>
 
-  const { patient } = visit
+  const { patient, workflow } = visit
+  const steps = stepsOf(draft.steps)
+  const news = [...draft.news.map(nameOf), ...draft.newSkips.map((s) => stepName(s))]
   return (
     <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions}>
       {blocked && <div className="notice" role="alert"><p>{blocked}</p></div>}
       {error !== undefined && <ProblemNotice error={error} retry={() => finish(false)} />}
-      {draft.news.length > 0 && !busy && <div className="notice" role="alert"><p>{t('visits.news', { names: names(draft.news.map(nameOf), language) })}</p></div>}
+      {news.length > 0 && !busy && <div className="notice" role="alert"><p>{t('visits.news', { names: list(news) })}</p></div>}
+      {visit.workflowProblem && <div className="notice" role="status"><p>{t('visits.workflowProblem')}</p></div>}
       {children}
       <dl className="facts">
         <div><dt>{t('visits.patient')}</dt><dd><Link href={back.href}><bdi>{patient.name || t('patients.noName')}</bdi></Link></dd></div>
         {patient.birthDate && <div><dt>{t('visits.birthDate')}</dt><dd>{formatDate(patient.birthDate, language)}</dd></div>}
         {patient.gender && <div><dt>{t('visits.gender')}</dt><dd>{t(`gender.${patient.gender}`)}</dd></div>}
+        {workflow?.names && <div><dt>{t('visits.type')}</dt><dd><bdi>{wordsIn(workflow.names, language)}</bdi></dd></div>}
         <div><dt>{t('visits.started')}</dt><dd>{formatDateTime(visit.started, language)}</dd></div>
         {visit.ended && <div><dt>{t('visits.ended')}</dt><dd>{formatDateTime(visit.ended, language)}</dd></div>}
         <div><dt>{t('visits.state')}</dt><dd><span role="status"><VisitState visit={visit} /></span></dd></div>
       </dl>
       {over && unsaved.length > 0 && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} />}
-      {stepsOf(draft.setup).map((step) => over
-        ? <Recorded key={step.id} draft={draft} step={step} />
-        : <Editable key={step.id} draft={draft} step={step} />)}
+      {steps.map((step) => <StepPanel key={step.id} draft={draft} step={step} over={over} />)}
+      <OtherSkips skips={visit.skipped?.filter((k) => !steps.some((s) => s.id === k.step && !s.hidden))} />
     </Page>
-  )
-}
-
-const names = (list: string[], language: string) => new Intl.ListFormat(language, { type: 'conjunction' }).format([...new Set(list)])
-
-function Editable({ draft, step }: { draft: Draft; step: Step }) {
-  const { t } = useText()
-  const kind = kindOf[step.id]
-  const title = t(stepLabel(step))
-  const rows = draft.rows.filter((r) => r.kind === kind)
-  if (step.hidden && !rows.length) return null
-  if (kind === 'vital') {
-    return (
-      <Panel title={title}>
-        <table className="table visit-vitals" aria-label={title}>
-          <thead><tr>{['visits.measured', 'visits.value', 'visits.savedHeading'].map((k) => <th key={k} scope="col">{t(k)}</th>)}</tr></thead>
-          <tbody>{rows.map((r) => <VitalRow key={r.id} draft={draft} row={r} />)}</tbody>
-        </table>
-      </Panel>
-    )
-  }
-  const canAdd = !step.hidden && rows.every((r) => draft.stateOf(r) !== 'empty')
-  return (
-    <Panel title={title} actions={canAdd && <Button kind="other" onClick={() => draft.add(kind)}>{t(`visits.add.${kind}`)}</Button>}>
-      {rows.map((r) => <TextRow key={r.id} draft={draft} row={r} />)}
-    </Panel>
-  )
-}
-
-function Recorded({ draft, step }: { draft: Draft; step: Step }) {
-  const { t } = useText()
-  const vitalName = useVitalName(draft)
-  const title = t(stepLabel(step))
-  const rows = draft.rows.filter((r) => r.kind === kindOf[step.id] && r.saved)
-  const parts = rows.map((r) => r.saved!)
-  if (step.hidden && !parts.length) return null
-  return (
-    <Panel title={title}>
-      {!parts.length && <p>{t('visits.nothing')}</p>}
-      {parts.length > 0 && step.id === 'vitals' && (
-        <table className="table" aria-label={title}>
-          <thead><tr>{['visits.measured', 'visits.value'].map((k) => <th key={k} scope="col">{t(k)}</th>)}</tr></thead>
-          <tbody>
-            {rows.map((r) => {
-              const { name, time } = vitalName(r)
-              return <tr key={r.id}><th scope="row">{name}{time && <> <span className="hint">{time}</span></>}</th><td><Amount setup={draft.setup} of={r.saved!} /></td></tr>
-            })}
-          </tbody>
-        </table>
-      )}
-      {step.id !== 'vitals' && parts.map((p) => <p key={p.id} className="visit-text" dir="auto">{p.text}</p>)}
-    </Panel>
   )
 }
 

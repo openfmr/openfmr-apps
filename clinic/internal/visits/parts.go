@@ -126,6 +126,15 @@ func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
 	if !isOpen(encounter) {
 		return nil, changed // someone finished the visit
 	}
+	if isNew && len(extensions(encounter, workflowPart)) > 0 {
+		visit, err := v.load(r.Context(), s.Token, id)
+		if err != nil {
+			return nil, err
+		}
+		if visit.waits(form.Kind) {
+			return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "step", Code: "invalid"}}}
+		}
+	}
 
 	var record fhir.Record
 	var err error

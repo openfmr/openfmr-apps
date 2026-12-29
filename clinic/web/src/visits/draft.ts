@@ -4,7 +4,8 @@
 // opens another page before it is saved. It is never written to the browser's storage. The
 // screen shows it again only after the server has let the current login open the visit.
 import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
-import { defaultSetup, stepLabel, vitalIn, type Setup, type Step } from './setup'
+import type { Role } from '../roles'
+import { defaultSetup, vitalIn, type PartName, type Setup, type Step, type VisitType } from './setup'
 import { checkVital } from './values'
 
 export type Person = { id: string; name: string; birthDate?: string; gender?: string }
@@ -14,7 +15,15 @@ export type Part = { id: string; version?: string; kind: Kind; text?: string; vi
   shown?: string
   unitMissing?: boolean
 }
-export type VisitRecord = { id: string; version: string; patient: Person; started: string; ended?: string; finished: boolean; unclear?: boolean; parts: Part[] }
+export type VisitRecord = { id: string; version: string; patient: Person; started: string; ended?: string; finished: boolean; unclear?: boolean; parts: Part[]
+  /** The kind of visit that it started as. Without one, the usual steps count. */
+  workflow?: VisitType
+  /** Why the usual steps are shown although the visit has its own. */
+  workflowProblem?: string
+  skipped?: Skipped[]
+}
+/** A step that was left out, and why. The name and the parts are there in case its workflow can't be read any more. */
+export type Skipped = { step: string; name?: string; parts: PartName[]; reason: string; by?: string; role?: Role | string; at: string }
 export type Typed = { text: string; value: string; lowerValue: string; unit: string }
 
 export type Row = {
@@ -42,7 +51,7 @@ export type Row = {
   savedAt?: number
 }
 
-export const kindOf = { vitals: 'vital', notes: 'note', diagnoses: 'diagnosis' } as const satisfies Record<Step['id'], Kind>
+export const kindOf = { vitals: 'vital', notes: 'note', diagnoses: 'diagnosis' } as const satisfies Record<PartName, Kind>
 
 export type State = 'empty' | 'saved' | 'saving' | 'unsaved'
 
@@ -96,6 +105,8 @@ export class Draft {
   returned = false
   /** What colleagues added, changed or withdrew since the user last asked to finish. */
   news: Row[] = []
+  /** Steps that colleagues skipped since then. */
+  newSkips: Skipped[] = []
   private listeners = new Set<() => void>()
   private count = 0
   private saves = 0
@@ -105,13 +116,40 @@ export class Draft {
 
   stateOf = (row: Row) => stateOf(row, this.setup)
 
-  /** What this clinic requires and is not saved yet, as keys of texts. */
-  get missing() {
+  /** The steps that the visit started with. */
+  get steps() {
+    return this.visit?.workflow?.steps ?? this.setup.steps
+  }
+
+  skipsOf = (step: Step) => this.visit?.skipped?.filter((s) => s.step === step.id) ?? []
+
+  /** The parts of a step in which nothing is saved yet, and the keys of the vital signs that the clinic requires in it. */
+  private lacking(step: Step) {
     const nothing = (f: (r: Row) => boolean) => !this.rows.some((r) => f(r) && r.saved)
-    return this.setup.steps.filter((s) => !s.hidden).flatMap((step) => [
-      ...(step.required && nothing((r) => r.kind === kindOf[step.id]) ? [stepLabel(step)] : []),
-      ...(step.id === 'vitals' ? this.setup.vitals.filter((v) => v.required && !v.hidden && nothing((r) => r.vital === v.id)).map((v) => v.label) : []),
-    ])
+    return {
+      parts: step.parts.filter((p) => nothing((r) => r.kind === kindOf[p])),
+      vitals: step.parts.includes('vitals') ? this.setup.vitals.filter((v) => v.required && !v.hidden && nothing((r) => r.vital === v.id)).map((v) => v.label) : [],
+    }
+  }
+
+  isDone = (step: Step) => {
+    const { parts, vitals } = this.lacking(step)
+    return this.skipsOf(step).length > 0 || !(parts.length || vitals.length)
+  }
+
+  /** The steps that must be done before this one begins. */
+  waitsFor = (step: Step) => this.steps.filter((s) => !s.hidden && step.after?.includes(s.id) && !this.isDone(s))
+
+  /** Whether something depends on this step: the end of the visit, or another step. */
+  matters = (step: Step) => !step.hidden && (!!step.required || this.lacking(step).vitals.length > 0 || this.steps.some((s) => !s.hidden && s.after?.includes(step.id)))
+
+  /** What this clinic requires and is neither saved nor skipped: whole steps, or the keys of the texts of what a step lacks. */
+  get missing(): (Step | string)[] {
+    return this.steps.filter((s) => !s.hidden && !this.skipsOf(s).length).flatMap((step) => {
+      const { parts, vitals } = this.lacking(step)
+      const whole = parts.length === step.parts.length
+      return [...(!step.required ? [] : whole ? [step] : parts.map((p) => `visits.${p}`)), ...vitals]
+    })
   }
 
   subscribe = (f: () => void) => {
@@ -141,6 +179,7 @@ export class Draft {
   clear() {
     this.rows = []
     this.news = []
+    this.newSkips = []
     this.visit = undefined
     this.returned = false
     this.tell()
@@ -217,6 +256,7 @@ export class Draft {
       } else again = row.left // what was typed meanwhile is saved now, if the user has left the field
       row.unsure = undefined
       row.saving = false
+      this.fill() // the next step may begin now
     } catch (e) {
       row.saving = false
       row.error = e
@@ -250,8 +290,18 @@ export class Draft {
     }
   }
 
+  /** Leaves a step out. The server keeps the reason, and who gave it when. */
+  async skip(step: Step, reason: string) {
+    await this.load() // a colleague may have done it meanwhile, or the last answer got lost
+    if (!this.visit || closed(this.visit) || this.isDone(step)) return
+    const answer = await send<VisitRecord>('POST', `/api/visits/${this.id}/skip`, { step: step.id, reason, version: this.visit.version })
+    this.visit.skipped = answer.skipped // these are no news
+    this.merge(answer)
+  }
+
   private merge(visit: VisitRecord, asked = this.saves) {
     const first = !this.visit
+    if (!first) this.newSkips.push(...(visit.skipped ?? []).filter((s) => !this.visit!.skipped?.some((o) => o.step === s.step && o.at === s.at)))
     this.visit = visit
     const newer = (row: Row) => row.saving || (row.savedAt ?? 0) > asked // what we know is newer, or about to be
     const news = (row: Row) => {
@@ -293,10 +343,12 @@ export class Draft {
     const offer = (kind: Kind, vital?: string) => {
       if (!this.rows.some(alike(kind, vital))) this.rows.push(this.newRow(kind, vital))
     }
-    for (const step of this.setup.steps) {
-      if (step.hidden) continue
-      if (step.id !== 'vitals') offer(kindOf[step.id])
-      else for (const v of this.setup.vitals) if (!v.hidden) offer('vital', v.id)
+    for (const step of this.steps) {
+      if (step.hidden || this.waitsFor(step).length) continue
+      for (const part of step.parts) {
+        if (part !== 'vitals') offer(kindOf[part])
+        else for (const v of this.setup.vitals) if (!v.hidden) offer('vital', v.id)
+      }
     }
     const order = this.setup.vitals.map((v) => v.id)
     const place = (r: Row) => (r.vital && order.includes(r.vital) ? order.indexOf(r.vital) : order.length)
