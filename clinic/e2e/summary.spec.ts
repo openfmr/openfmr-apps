@@ -106,6 +106,8 @@ test('records of other programs in other valid forms are neither missed nor rank
     measured('8867-4', 71, '/min', '2026-01-02', undefined, { subject: { reference: `${long}/Patient/${patient}` } }),
     measured('8867-4', 99, '/min', '', undefined, undated),
     measured('29463-7', 70, 'kg', '2026-01-01', strange),
+    // Another program that never writes when a measurement ended, and the newest of them first.
+    ...Array.from({ length: 25 }, (_, i) => measured('9279-1', 45 - i, '/min', '', undefined, { ...undated, effectivePeriod: { start: `2026-01-${String(25 - i).padStart(2, '0')}` } })),
     { resourceType: 'Condition', code: { text: 'Asthma' }, recordedDate: '2025-01-01', clinicalStatus: state('condition-clinical', 'active') },
     { resourceType: 'Condition', code: { text: 'Asthma' }, recordedDate: '2026-01-01', clinicalStatus: state('condition-clinical', 'resolved') },
     { resourceType: 'Condition', code: { coding: [{ system: 'http://snomed.info/sct', code: '195967001' }] } },
@@ -118,6 +120,7 @@ test('records of other programs in other valid forms are neither missed nor rank
   await expect(vitals.getByRole('row', { name: /Pulse/ })).toContainText('71 per minute')
   await expect(vitals.getByRole('row', { name: /Pulse/ })).toContainText('There are more values, without a date.')
   await expect(vitals.getByRole('row', { name: /Pulse/ })).not.toContainText('99')
+  await expect(vitals.getByRole('row', { name: /Breaths/ })).toHaveText(/45 per minute.*44 per minute/)
   await expect(vitals.getByRole('row', { name: /Weight/ })).toContainText('70 kg')
   await expect(vitals.getByRole('link')).toHaveCount(0) // the visit of somebody else is none of this patient's
   await expect(table(page, 'Diagnoses').locator('tbody tr')).toHaveText([/Asthma.*In the past/])

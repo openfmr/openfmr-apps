@@ -42,6 +42,8 @@
   - The engine puts a period without an end before everything else, so the server sorts what it got once more.
   - What was recorded in a visit that was entered by mistake is left out. What was recorded in one that was cancelled or planned counts, because somebody did measure it.
   - The review found that records of other programs could be missing or ranked wrongly. Each case has a test now: those without the date that the engine sorts by are asked for separately; a value without any date is never called the one before; references are read in every form; what can't be shown is mentioned; a visit is linked only if its screen shows the record; a note without such a visit is not cut.
+  - The engine sorts by the end of a date, so periods without an end, and years alone, come first. The summary reads on until nothing unseen can be newer, up to 500 records, and says so if that was not enough.
+  - Not handled: a record that names a visit on another server, whose id is also here. It is treated like the visit here.
   - If the visit of a record was deleted, the record still shows, without a link: hiding a real value would be worse.
   - The newest record of a diagnosis says whether it is over or uncertain.
   - `visits.ReadPart` is the half of `partOf` that reads a record. `partOf` still checks the visit, and visits behave as before.

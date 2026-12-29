@@ -216,7 +216,7 @@ func TestWhatTheEngineCannotSort(t *testing.T) {
 	for name, more := range map[string]object{
 		"issued":  {"issued": "2026-12-01T00:00:00Z"},
 		"instant": {"effectiveInstant": "2026-12-01T00:00:00Z"},
-		"timing":  {"effectiveTiming": object{"event": []any{"2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"}}},
+		"timing":  {"effectiveTiming": object{"event": []any{"2026-12-01T00:00:00Z", "2019-12-01T00:00:00Z"}}},
 	} {
 		odd = []any{undated("40.1", more)}
 		s, err := ask(t, vitals)
@@ -231,7 +231,7 @@ func TestWhatTheEngineCannotSort(t *testing.T) {
 		}
 		return vitals(kind, form)
 	})
-	if err != nil || !slices.Contains(s.Unread, "vitals") {
+	if err != nil || !slices.Contains(s.Partial, "vitals") {
 		t.Errorf("not all were looked at, and nothing says so: %v %+v", err, s)
 	}
 	odd = []any{undated("40.1", nil)}
@@ -248,6 +248,34 @@ func TestWhatTheEngineCannotSort(t *testing.T) {
 	})
 	if err != nil || len(s.Vitals) != 1 || s.Vitals[0].Before != nil || !s.Vitals[0].Undated {
 		t.Errorf("one with a date: %v %+v", err, s)
+	}
+}
+
+// The engine sorts by the end of a date, so a page can be full of old ones that seem to be the newest.
+func TestAPageThatSeemsNewest(t *testing.T) {
+	period := func(value, start string) object {
+		record := temperature(value, "", object{"effectivePeriod": object{"start": start}})
+		delete(record, "effectiveDateTime")
+		return record
+	}
+	for name, pages := range map[string][][]any{
+		"periods without an end": {{period("36.0", "2019-01-01"), period("36.1", "2019-01-02")}, {temperature("40.1", "2026-12-01", nil), temperature("39.1", "2026-11-01", nil)}},
+		"only periods":           {{period("36.0", "2019-01-01"), period("36.1", "2019-01-02")}, {period("40.1", "2026-12-01"), period("39.1", "2026-11-01")}},
+		"one of them newer":      {{period("36.0", "2019-01-01"), temperature("40.1", "2026-12-01", nil)}, {temperature("39.1", "2026-11-01", nil)}},
+		"only a year":            {{temperature("36.0", "2026", nil), temperature("36.1", "2026", nil)}, {temperature("40.1", "2026-12-01", nil), temperature("39.1", "2026-11-01", nil)}},
+	} {
+		s, err := ask(t, func(kind string, form url.Values) (int, []any, string) {
+			if kind != "Observation" || form.Get("code") != "http://loinc.org|8310-5" || form.Get("date:missing") != "" {
+				return 200, nil, ""
+			}
+			if form.Get("_cursor") == "" {
+				return 200, pages[0], "two"
+			}
+			return 200, pages[1], ""
+		})
+		if err != nil || len(s.Vitals) != 1 || s.Vitals[0].Last.Value != "40.1" || s.Vitals[0].Before == nil || s.Vitals[0].Before.Value != "39.1" || s.Partial != nil {
+			t.Errorf("%s: %v %+v", name, err, s)
+		}
 	}
 }
 
