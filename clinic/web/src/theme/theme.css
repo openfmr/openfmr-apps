@@ -1,0 +1,18 @@
+/* Only how things are placed. Colours, text and spacing come from the kit. */
+@layer kit {
+  .look { display: grid; gap: var(--gap); }
+  .look > * { display: grid; align-content: start; gap: var(--gap); min-width: 0; }
+  .look-preview.look-preview { --menu: 8rem; min-height: 0; border: 1px solid var(--edge); background: var(--page); color: var(--text); font: 1rem/1.45 var(--font); }
+  .look-main { grid-area: main; }
+  .look-link { text-decoration: underline; }
+  .look-chosen { background: var(--selected); }
+  .brand canvas { max-height: var(--logo); max-width: calc(var(--logo) * 6); }
+  .look-problems { padding-inline-start: var(--pad); }
+  .look-value { display: flex; gap: .375rem; }
+  .look-value.look-value input { flex: 1 1 5.5rem; min-width: 0; max-width: 8rem; }
+  .look-value.look-value input[type=color] { flex: none; width: var(--control); padding: .125rem; }
+  @media (min-width: 70rem) {
+    .look { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .look > .look-shown { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--gap); align-self: start; }
+  }
+}

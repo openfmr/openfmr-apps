@@ -1,3 +1,4 @@
+import { theme } from '../theme/theme'
 import { patientForm } from './patientForm'
 import type { Kind } from './setups'
 
@@ -5,4 +6,5 @@ import type { Kind } from './setups'
 // Each has its own S, and only EditSetup and its own Editor look inside.
 export const kinds: Kind<any>[] = [
   patientForm,
+  theme,
 ]
