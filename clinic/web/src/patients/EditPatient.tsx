@@ -6,7 +6,7 @@ import type { FormProps } from './index'
 import { PatientForm } from './PatientForm'
 import { usePatient } from './usePatient'
 
-export function EditPatient({ id, form, renew }: { id: string } & FormProps) {
+export default function EditPatient({ id, form, renew }: { id: string } & FormProps) {
   const { t } = useText()
   const { saved, error, again } = usePatient(id)
   useEffect(() => refocus(document.querySelector<HTMLElement>('h1')), [saved, error]) // "Try again" is gone

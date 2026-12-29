@@ -4,7 +4,7 @@ import { detailsOf, type Draft } from './details'
 import type { FormProps } from './index'
 import { PatientForm } from './PatientForm'
 
-export function NewPatient(props: FormProps) {
+export default function NewPatient(props: FormProps) {
   const { t } = useText()
   // The id is made once for each form, so that saving again can't make a second patient.
   const [start] = useState((): Draft => {

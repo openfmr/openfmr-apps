@@ -1,12 +1,14 @@
-import { match } from '@openfmr/kit'
+import { later, match } from '@openfmr/kit'
 import type { ReactNode } from 'react'
 import { useSetup } from '../setup/InUse'
 import { patientFields, patientForm, type PatientFormSetup } from '../setup/patientForm'
 import type { Form } from './details'
-import { EditPatient } from './EditPatient'
-import { NewPatient } from './NewPatient'
 import { Patient } from './Patient'
 import { Patients } from './Patients'
+
+// The form is the largest part, and nobody needs it to find a patient.
+const NewPatient = later<FormProps>(() => import('./NewPatient'))
+const EditPatient = later<{ id: string } & FormProps>(() => import('./EditPatient'))
 
 export function patientScreen(path: string) {
   if (path === '/') return <Patients />

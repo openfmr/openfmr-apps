@@ -1,4 +1,6 @@
 /* Only what the clinic app has and the kit does not. */
 @layer kit {
+/* Parts of one thing, such as a table and what is open below it. */
+.parts { display: grid; gap: var(--gap); min-width: 0; }
 .login { justify-self: center; width: min(24rem, 100%); margin-block-start: 8vh; }
 }

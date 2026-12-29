@@ -4,6 +4,7 @@
 // opens another page before it is saved. It is never written to the browser's storage. The
 // screen shows it again only after the server has let the current login open the visit.
 import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
+import { hasUnsavedAnswers } from '../forms/visitAnswers'
 import { defaultSetup, stepLabel, type Setup, type Step } from './setup'
 import { vitalIn } from './vitals'
 import { checkVital } from './values'
@@ -337,9 +338,9 @@ whenPersonLeaves(() => {
   drafts.clear()
 })
 
-export const hasUnsaved = (id: string) => !!drafts.get(id)?.unsaved.length
+export const hasUnsaved = (id: string) => !!drafts.get(id)?.unsaved.length || hasUnsavedAnswers(id)
 
-export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.unsaved.length)
+export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.unsaved.length) || hasUnsavedAnswers()
 
 addEventListener('beforeunload', (e) => {
   if (hasUnsavedVisits()) e.preventDefault()
