@@ -141,6 +141,12 @@ test('someone who may not see a part is told so, and a part never looks empty wh
   await expect(summary(page).getByText('Nothing recorded')).toHaveCount(1)
   await page.unroute('**/summary')
 
+  await page.route('**/summary', (r) => r.fulfill({ json: { vitals: [], diagnoses: [], notes: [], partial: ['vitals'], unread: ['notes'] } }))
+  await page.reload()
+  await expect(summary(page)).toContainText('Newer ones may be missing here.')
+  await expect(summary(page).getByText('Nothing recorded')).toHaveCount(1) // only the diagnoses
+  await page.unroute('**/summary')
+
   await page.request.post('/api/login/practice', { data: { as: 'nobody' } })
   const answer = await page.request.get(`/api/patients/${patient}/summary`)
   expect(await answer.json()).toEqual({ vitals: [], diagnoses: [], notes: [], refused: ['diagnoses', 'notes', 'vitals'] })

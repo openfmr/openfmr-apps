@@ -302,7 +302,7 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 // is about. It says no if the record was entered by mistake or ruled out, or can't be shown.
 func ReadPart(record fhir.Record) (Part, bool) {
 	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
-	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"),
+	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"), text(object(record["effectivePeriod"]), "end"),
 		text(record, "effectiveInstant"), LastEvent(object(record["effectiveTiming"])),
 		text(record, "date"), text(record, "recordedDate"), text(record, "issued")} {
 		if p.Recorded == "" {
