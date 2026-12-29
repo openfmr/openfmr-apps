@@ -112,6 +112,29 @@ func workflowOf(encounter fhir.Record) (kind *setup.VisitType, problem string) {
 	return nil, "broken"
 }
 
+// StepNames is what the clinic called a step when this visit started, by language. It is empty if
+// the step has no words of its own.
+func StepNames(encounter fhir.Record, step string) map[string]string {
+	kind, _ := workflowOf(encounter)
+	if kind == nil || step == "" {
+		return nil
+	}
+	for _, s := range kind.Steps {
+		if s.ID == step {
+			return s.Names
+		}
+	}
+	return nil
+}
+
+// Shown reports whether the app has a screen for this visit.
+func Shown(encounter fhir.Record) bool { return shown(encounter) }
+
+// MadeByMistake reports whether somebody withdrew the whole visit.
+func MadeByMistake(encounter fhir.Record) bool {
+	return text(encounter, "status") == "entered-in-error"
+}
+
 func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	id := r.PathValue("id")
 	var form struct{ Step, Reason, Version string }

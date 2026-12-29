@@ -1,0 +1,57 @@
+import { useText } from '@openfmr/kit'
+
+// These words load with the summary, because what everybody loads first is nearly full.
+const en = {
+  title: 'Summary',
+  vitals: 'Last vital signs',
+  diagnoses: 'Diagnoses',
+  notes: 'Last notes',
+  limits: 'Allergies and medicines are not shown here. That doesn’t mean that there are none.',
+  nothing: 'Nothing recorded',
+  refused: 'You are not allowed to see this.',
+  measured: 'Measurement',
+  last: 'Last',
+  before: 'Before',
+  diagnosis: 'Diagnosis',
+  recorded: 'Recorded',
+  times: 'Recorded {count} times, last:',
+  over: 'In the past',
+  unsure: 'Not certain',
+  noDate: 'Date not recorded',
+  moreDiagnoses: 'Only the 100 diagnoses that were recorded last are included. Older ones are in the visits.',
+  moreNotes: 'Older notes are in the visits.',
+  cut: 'This is only the beginning.',
+  whole: 'Read all of it',
+}
+
+const ar: typeof en = {
+  title: 'الملخص',
+  vitals: 'آخر العلامات الحيوية',
+  diagnoses: 'التشخيصات',
+  notes: 'آخر الملاحظات',
+  limits: 'لا تظهر هنا الحساسية ولا الأدوية. وهذا لا يعني عدم وجودها.',
+  nothing: 'لم يُسجَّل شيء',
+  refused: 'لا يُسمح لك برؤية هذا.',
+  measured: 'القياس',
+  last: 'الأخيرة',
+  before: 'السابقة',
+  diagnosis: 'التشخيص',
+  recorded: 'سُجّل',
+  times: 'عدد مرات التسجيل: {count}، آخرها:',
+  over: 'في الماضي',
+  unsure: 'غير مؤكد',
+  noDate: 'لم يُسجَّل التاريخ',
+  moreDiagnoses: 'لا يشمل هذا إلا آخر 100 تشخيص سُجّل. الأقدم منها في الزيارات.',
+  moreNotes: 'الملاحظات الأقدم في الزيارات.',
+  cut: 'هذه البداية فقط.',
+  whole: 'اقرأها كاملة',
+}
+
+const words: Record<string, typeof en> = { en, ar }
+export type Word = keyof typeof en
+
+export function useWords() {
+  const { t, language } = useText()
+  // t shows a text that is no key as it is, with its values filled in.
+  return (word: Word, values?: Record<string, string | number>) => t((words[language] ?? en)[word], values)
+}

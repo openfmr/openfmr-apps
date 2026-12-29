@@ -288,13 +288,19 @@ func partsOf(encounter fhir.Record, records []fhir.Record) []Part {
 }
 
 // partOf reads a record as a part of this visit. It says no if the record belongs to another
-// visit or patient, was entered by mistake or ruled out, or is something that the screens can't show.
+// visit or patient, or if ReadPart does.
 func partOf(encounter, record fhir.Record) (Part, bool) {
-	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
 	if reference(record, "encounter") != "Encounter/"+text(encounter, "id") ||
 		reference(record, "subject") == "" || reference(record, "subject") != reference(encounter, "subject") {
-		return p, false
+		return Part{}, false
 	}
+	return ReadPart(record)
+}
+
+// ReadPart reads a record without looking at its visit. Whoever uses it must check whom the record
+// is about. It says no if the record was entered by mistake or ruled out, or can't be shown.
+func ReadPart(record fhir.Record) (Part, bool) {
+	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
 	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"),
 		text(record, "date"), text(record, "recordedDate"), text(record, "issued")} {
 		if p.Recorded == "" {

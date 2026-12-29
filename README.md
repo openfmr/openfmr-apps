@@ -22,6 +22,7 @@ Ctrl+C stops the app. `docker compose down` stops the engine and keeps its data;
 
 - **Patients:** register, find by name in any script, and correct them. The app warns about people who may already be registered, and asks when two people change the same patient at once.
 - **Visits:** start a visit, record vital signs, notes and diagnoses, and finish it. Impossible values are refused and unusual ones questioned. A clinician has not checked these limits yet.
+- **Summary of a patient:** the last vital signs and the ones before, the diagnoses and the last notes, from all visits, each with the way to its visit. It does not have allergies or medicines yet, and says so.
 - **Your own forms:** under *Clinic setup*, an administrator hides, orders and requires what the patient form and the visit ask for, renames the patient's fields, and adds questions: text, number, date, choice, yes or no. They try the form before they switch it on. Answers stay visible after a question is removed.
 - **Your own steps of a visit:** an administrator decides the kinds of visit and their steps, who normally does each, what is required and what must be done first, such as "nurse, then doctor" with a note for each. A required step can be skipped only with a reason, which stays in the visit. A visit keeps the steps that it started with.
 - **Start page:** each role sees its own blocks, such as unfinished visits and the visits of today. Administrators arrange them and can write a notice, and everybody can rearrange their own.

@@ -1,0 +1,11 @@
+/* Only how things are placed. Colours, text and spacing come from the kit. */
+@layer kit {
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: var(--gap) calc(var(--gap) * 1.5); align-items: start; }
+  .summary > * { display: grid; gap: calc(var(--pad) * .5); min-width: 0; }
+  .summary-text { white-space: pre-wrap; }
+  .summary td + td, .summary-values td { overflow-wrap: normal; } /* numbers and dates stay whole */
+  /* On a phone the last value and the one before stand next to each other, below the name. */
+  @media (max-width: 45rem) {
+    .summary-values.summary-values td { display: block; flex: 1 1 8rem; }
+  }
+}
