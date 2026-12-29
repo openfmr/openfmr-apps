@@ -4,6 +4,10 @@ S2 ends when two people have done this without help: a newcomer completes a visi
 
 ## Before each person
 
+If your own clinic from `scripts/dev.sh` is running, stop it first: press Ctrl+C there, then run `docker compose down`. Your data stays. The check needs the same ports.
+
+Do the check on this computer. The clinic can't be opened from a phone.
+
 In a terminal, in this folder. The name gives each person an empty clinic of their own:
 
 ```sh
@@ -57,6 +61,7 @@ Delete their clinic, with the same name still set:
 
 ```sh
 docker compose down -v
+rm -f "bin/look-$COMPOSE_PROJECT_NAME"
 unset COMPOSE_PROJECT_NAME
 ```
 
@@ -64,7 +69,7 @@ Write the result here, without names:
 
 | | Person 1 | Person 2 |
 |---|---|---|
-| Date, their work, language, computer or phone | | |
+| Date, their work, language | | |
 | Task 1 | | |
 | Task 2 | | |
 | Task 3 | | |
