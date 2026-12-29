@@ -11,9 +11,9 @@ const nurseThenDoctor = { types: [{ id: 'visit', steps: [
 ] }] }
 const oneStep = { types: [{ id: 'visit', steps: [{ id: 'all', names: { en: 'Everything' }, parts: ['vitals', 'notes', 'diagnoses'] }] }] }
 
-async function fhir(method: string, path: string): Promise<any> {
+async function fhir(method: string, path: string, body?: object): Promise<any> {
   const { access_token } = await (await fetch(`${engine}/dev/token`, { method: 'POST' })).json()
-  const answer = await fetch(`${engine}/demo/fhir/${path}`, { method, headers: { Authorization: `Bearer ${access_token}` } })
+  const answer = await fetch(`${engine}/demo/fhir/${path}`, { method, headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/fhir+json' }, body: body && JSON.stringify(body) })
   return answer.json().catch(() => undefined)
 }
 /** Switches a workflow on, as an administrator would. */
@@ -235,6 +235,27 @@ test('two colleagues in one visit: neither overwrites the other, and both see wh
   await button(nurse, 'Finish now').click()
   await expect(nurse.getByText('Finished', { exact: true })).toBeVisible()
   await expect(step(nurse, 'Examination')).toContainText('Sent home')
+})
+
+test('a visit whose own steps can’t be read says so, shows everything recorded, and can be finished', async ({ page, browser }) => {
+  await use(browser, nurseThenDoctor)
+  await login(page, 'doctor')
+  const { visit } = await begin(page)
+  await skip(page, 'Vital signs', 'No thermometer')
+  await expect(field(page, 'Note')).toBeVisible()
+  await type(page, 'Note', 'Still here')
+  await expect(step(page, 'Examination').getByText('Saved', { exact: true })).toBeVisible()
+  const record = await fhir('GET', `Encounter/${visit}`)
+  record.extension.find((e: any) => e.url.endsWith('clinic-visit-workflow')).extension.find((e: any) => e.url === 'version').valueString = '99999'
+  await fhir('PUT', `Encounter/${visit}`, record)
+  await page.reload()
+  await expect(page.getByText('can’t be read, so the usual ones are shown')).toBeVisible()
+  await expect(step(page, 'Skipped steps')).toContainText('No thermometer')
+  await expect(field(page, 'Note')).toHaveValue('Still here')
+  await accessible(page)
+  await finish(page)
+  await expect(step(page, 'Skipped steps')).toContainText('No thermometer')
+  await expect(step(page, 'Notes')).toContainText('Still here')
 })
 
 test('someone without permission can neither change the steps nor skip one', async ({ page, browser }) => {

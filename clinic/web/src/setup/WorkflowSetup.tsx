@@ -1,6 +1,7 @@
 import { Button, Field, Panel, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { roles, type Role } from '../roles'
+import { focusTitle } from '../visits/rows'
 import { partNames, type Names, type PartName, type Step, type VisitType, type Workflow } from '../visits/setup'
 import { useNames } from '../visits/steps'
 import './workflowText'
@@ -67,12 +68,13 @@ export default function WorkflowEditor({ setup, onChange }: { setup: Workflow; o
 
   return (
     <>
-      <div role="status">{wrong.length > 0 && <div className="notice"><div>{wrong.map((w) => <p key={w}>{w}</p>)}</div></div>}</div>
+      <div role="status" className={wrong.length ? undefined : 'hidden'}>{wrong.length > 0 && <div className="notice"><div>{wrong.map((w) => <p key={w}>{w}</p>)}</div></div>}</div>
       <Panel title={t('setup.types')} actions={<Button kind="other" disabled={types.length >= 20} onClick={addType}>{t('setup.addType')}</Button>}>
         <p className="hint">{t('setup.typesHint')}</p>
         <Lines heading={t('visits.type')} lines={types} nameOf={typeName} open={type.id} needed={shownTypes.length === 1 ? shownTypes[0]!.id : ''}
           onOpen={(id) => { setOpenType(id); setOpenStep('') }} onChange={setTypes} />
         <NameFields key={type.id} names={type.names} label={(language) => t('setup.typeName', { language })} onChange={(names) => setType(type.id, { names })} />
+        {types.length > 1 && <div className="actions"><Remove field={typeName(type)} disabled={shownTypes.length === 1 && !type.hidden} onClick={() => setTypes(types.filter((v) => v !== type))} /></div>}
       </Panel>
       <Panel title={t('setup.stepsOf', { type: typeName(type) })} actions={<Button kind="other" disabled={steps.length >= 20} onClick={addStep}>{t('setup.addStep')}</Button>}>
         <p className="hint">{t('setup.requiredHint')}</p>
@@ -81,7 +83,7 @@ export default function WorkflowEditor({ setup, onChange }: { setup: Workflow; o
           required={(s) => <input type="checkbox" aria-label={t('setup.requireField', { field: nameOf(s) })} checked={!!s.required} disabled={s.hidden} onChange={(e) => setStep(s.id, { required: e.target.checked })} />} />
       </Panel>
       {step && (
-        <Panel title={nameOf(step)}>
+        <Panel title={nameOf(step)} actions={<Remove field={nameOf(step)} disabled={visible.length === 1 && !step.hidden} onClick={() => setSteps(steps.filter((s) => s !== step))} />}>
           <NameFields key={step.id} names={step.names} focus hint={t('setup.nameHint')} label={(language) => t('setup.nameIn', { language })} onChange={(names) => setStep(step.id, { names })} />
           <Several label={t('setup.parts')} hint={t('setup.partsHint')} options={partNames.map((p) => ({ value: p, label: t(`visits.${p}`) }))} chosen={step.parts} onChange={(p, on) => take(step.id, p, on)} />
           <div className="field">
@@ -99,7 +101,7 @@ export default function WorkflowEditor({ setup, onChange }: { setup: Workflow; o
         </Panel>
       )}
       <Panel title={t('setup.howItGoes')}>
-        <table className="table">
+        <table className="table visit-steps">
           <thead><tr><th scope="col">{t('setup.step')}</th><th scope="col">{t('setup.parts')}</th><th scope="col">{t('setup.role')}</th></tr></thead>
           <tbody>
             {visible.map((s, i) => (
@@ -108,7 +110,7 @@ export default function WorkflowEditor({ setup, onChange }: { setup: Workflow; o
                 <td>
                   <p>{list(s.parts.map((p) => t(`visits.${p}`)))}</p>
                   {s.after && <p>{t('setup.goes.after', { names: list(show(steps.filter((o) => s.after!.includes(o.id)).map(nameOf))) })}</p>}
-                  <p>{t(s.required ? 'setup.goes.required' : 'setup.goes.free')}</p>
+                  {s.required ? <p>{t('setup.goes.required')}</p> : !visible.some((o) => o.after?.includes(s.id)) && <p>{t('setup.goes.free')}</p>}
                 </td>
                 <td>{s.role ? t(`role.${s.role}`) : t('setup.anyone')}</td>
               </tr>
@@ -120,7 +122,7 @@ export default function WorkflowEditor({ setup, onChange }: { setup: Workflow; o
   )
 }
 
-/** A list to show, order, open and shorten. `needed` is the last one that is shown, which must stay. */
+/** A list to show, order and open. `needed` is the last one that is shown, which must stay. */
 function Lines<L extends { id: string; hidden?: boolean }>({ heading, lines, nameOf, open, needed, required, onOpen, onChange }: {
   heading: string; lines: L[]; nameOf: (line: L) => string; open: string; needed: string; required?: (line: L) => ReactNode; onOpen: (id: string) => void; onChange: (lines: L[]) => void
 }) {
@@ -141,13 +143,9 @@ function Lines<L extends { id: string; hidden?: boolean }>({ heading, lines, nam
     setMoved(t('setup.moved', { field: nameOf(lines[from]!), place: to + 1 }))
     onChange(next)
   }
-  function remove(i: number) {
-    focusNext.current = `${lines[i === 0 ? 1 : i - 1]!.id}-open`
-    onChange(lines.filter((_, at) => at !== i))
-  }
   return (
     <>
-      <table className="table" ref={table}>
+      <table className="table visit-steps" ref={table}>
         <thead><tr><th scope="col">{heading}</th><th scope="col">{t('setup.shown')}</th>{required && <th scope="col">{t('setup.required')}</th>}<th scope="col">{t('setup.order')}</th></tr></thead>
         <tbody>
           {lines.map((line, i) => {
@@ -162,7 +160,6 @@ function Lines<L extends { id: string; hidden?: boolean }>({ heading, lines, nam
                     <Button kind="other" data-move={`${line.id}-up`} disabled={i === 0} aria-label={t('setup.upField', { field })} onClick={() => move(i, i - 1)}>{t('setup.up')}</Button>
                     <Button kind="other" data-move={`${line.id}-down`} disabled={i === lines.length - 1} aria-label={t('setup.downField', { field })} onClick={() => move(i, i + 1)}>{t('setup.down')}</Button>
                     <Button kind="other" data-move={`${line.id}-open`} aria-pressed={line.id === open} aria-label={t('setup.changeOne', { field })} onClick={() => onOpen(line.id)}>{t('setup.change')}</Button>
-                    <Button kind="other" disabled={line.id === needed || lines.length === 1} aria-label={t('setup.removeOne', { field })} onClick={() => remove(i)}>{t('setup.remove')}</Button>
                   </div>
                 </td>
               </tr>
@@ -173,6 +170,11 @@ function Lines<L extends { id: string; hidden?: boolean }>({ heading, lines, nam
       <p className="hidden" role="status">{moved}</p>
     </>
   )
+}
+
+function Remove({ field, disabled, onClick }: { field: string; disabled: boolean; onClick: () => void }) {
+  const { t } = useText()
+  return <Button kind="other" disabled={disabled} aria-label={t('setup.removeOne', { field })} onClick={() => { focusTitle(); onClick() }}>{t('setup.remove')}</Button>
 }
 
 /** What the clinic calls it, in every language of the app. */
