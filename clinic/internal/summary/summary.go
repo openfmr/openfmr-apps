@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -23,11 +24,11 @@ import (
 )
 
 const (
-	aPage      = 20  // records in one answer of the engine
-	mostLooked = 100 // diagnoses that are looked at
-	mostOdd    = 500 // records without the date that the engine sorts by
-	mostNotes  = 3
-	longest    = 500 // characters of a note
+	aPage     = 20 // records in one answer of the engine
+	largePage = 100
+	mostRead  = 500 // records that one question goes through before it gives up
+	mostNotes = 3
+	longest   = 500 // characters of a note
 )
 
 // Entry is something recorded, and the visit to open for more.
@@ -71,7 +72,8 @@ type Summary struct {
 	Notes         []Note      `json:"notes"`
 	MoreNotes     bool        `json:"moreNotes,omitempty"`
 	Refused       []string    `json:"refused,omitempty"`
-	Unread        []string    `json:"unread,omitempty"` // parts where something is recorded that has no words or value to show
+	Unread        []string    `json:"unread,omitempty"`  // parts where something is recorded that has no words or value to show
+	Partial       []string    `json:"partial,omitempty"` // parts with so many records that newer ones may be missing
 }
 
 // Register adds the address of the summary.
@@ -101,13 +103,16 @@ func about(ctx context.Context, engine *fhir.Client, token, patient string) (*Su
 	var all sync.WaitGroup
 	var one sync.Mutex
 	var failure error
-	do := func(part string, f func() (unread bool, err error)) {
+	do := func(part string, f func() (of collected, err error)) {
 		all.Go(func() {
-			unread, err := f()
+			of, err := f()
 			one.Lock()
 			defer one.Unlock()
-			if unread && !slices.Contains(answer.Unread, part) {
+			if of.unread && !slices.Contains(answer.Unread, part) {
 				answer.Unread = append(answer.Unread, part)
+			}
+			if of.partial && !slices.Contains(answer.Partial, part) {
+				answer.Partial = append(answer.Partial, part)
 			}
 			switch {
 			case err == nil || failure != nil:
@@ -119,16 +124,16 @@ func about(ctx context.Context, engine *fhir.Client, token, patient string) (*Su
 			}
 		})
 	}
-	do("diagnoses", func() (unread bool, err error) {
-		answer.Diagnoses, answer.MoreDiagnoses, unread, err = ask.diagnoses()
+	do("diagnoses", func() (of collected, err error) {
+		answer.Diagnoses, answer.MoreDiagnoses, of, err = ask.diagnoses()
 		return
 	})
-	do("notes", func() (unread bool, err error) {
-		answer.Notes, answer.MoreNotes, unread, err = ask.notes()
+	do("notes", func() (of collected, err error) {
+		answer.Notes, answer.MoreNotes, of, err = ask.notes()
 		return
 	})
 	for i, name := range names {
-		do("vitals", func() (unread bool, err error) { measured[i], unread, err = ask.vital(name); return })
+		do("vitals", func() (of collected, err error) { measured[i], of, err = ask.vital(name); return })
 	}
 	all.Wait()
 	if failure != nil {
@@ -136,6 +141,7 @@ func about(ctx context.Context, engine *fhir.Client, token, patient string) (*Su
 	}
 	slices.Sort(answer.Refused)
 	slices.Sort(answer.Unread)
+	slices.Sort(answer.Partial)
 	for _, v := range measured {
 		if v != nil {
 			answer.Vitals = append(answer.Vitals, *v)
@@ -167,6 +173,7 @@ type collected struct {
 	entries []found
 	more    bool // there are older ones, which were not looked at
 	unread  bool // some count, but can't be put into words
+	partial bool // there were too many to be sure that these are the newest
 }
 
 // newest finds at least this many entries, if there are as many. Those that the engine can't sort,
@@ -178,7 +185,7 @@ func (a asking) newest(kind, sort string, least, page int, conditions url.Values
 	conditions.Set("_include", kind+":encounter:Encounter")
 	odd := maps.Clone(conditions)
 	odd.Set(sort+":missing", "true")
-	odd.Set("_count", strconv.Itoa(mostLooked))
+	odd.Set("_count", strconv.Itoa(largePage))
 	conditions.Set("_sort", "-"+sort)
 	var all collected
 	if err := a.collect(&all, kind, least, conditions); err != nil {
@@ -191,7 +198,7 @@ func (a asking) newest(kind, sort string, least, page int, conditions url.Values
 			seen[e.ID] = true
 		}
 		var rest collected
-		if err := a.collect(&rest, kind, mostOdd, odd); err != nil {
+		if err := a.collect(&rest, kind, math.MaxInt, odd); err != nil {
 			return all, err
 		}
 		for _, e := range rest.entries {
@@ -199,15 +206,18 @@ func (a asking) newest(kind, sort string, least, page int, conditions url.Values
 				all.entries = append(all.entries, e)
 			}
 		}
-		all.unread = all.unread || rest.unread || rest.more // a newer one may be among those not looked at
+		all.unread = all.unread || rest.unread
+		all.partial = all.partial || rest.partial
 	}
 	// The engine also puts a period that has no end before everything else.
-	slices.SortStableFunc(all.entries, func(a, b found) int { return moment(b.Recorded).Compare(moment(a.Recorded)) })
+	slices.SortStableFunc(all.entries, func(a, b found) int { return visits.Moment(b.Recorded).Compare(visits.Moment(a.Recorded)) })
 	return all, nil
 }
 
-// collect goes on to the next page while it has too few, because some are mistakes or can't be shown.
+// collect goes on until none that it has not seen can be newer than those it needs. The engine sorts
+// by the end of a date: a period without one, or a year alone, comes before days that are newer.
 func (a asking) collect(all *collected, kind string, least int, conditions url.Values) error {
+	read := 0
 	for cursor := ""; ; {
 		answer, err := a.engine.Search(a.ctx, a.token, kind, conditions, cursor)
 		if err != nil {
@@ -233,11 +243,33 @@ func (a asking) collect(all *collected, kind string, least int, conditions url.V
 			}
 			all.entries = append(all.entries, found{entry, record, encounter})
 		}
-		if cursor = answer.Cursor; cursor == "" || len(all.entries) >= least {
-			all.more = cursor != ""
+		read += len(answer.Matches)
+		cursor = answer.Cursor
+		if all.more = cursor != ""; !all.more || all.enough(least, answer.Matches) {
+			return nil
+		}
+		if read >= mostRead || len(answer.Matches) == 0 {
+			all.partial = true
 			return nil
 		}
 	}
+}
+
+// enough is whether this many entries are at least as new as all that come after these records.
+func (c *collected) enough(least int, page []fhir.Record) bool {
+	if len(page) == 0 {
+		return false
+	}
+	end, known := latest(page[len(page)-1])
+	if !known {
+		return false
+	}
+	for _, e := range c.entries {
+		if !visits.Moment(e.Recorded).Before(end) {
+			least--
+		}
+	}
+	return least <= 0
 }
 
 // encounters returns the visits of these records. The engine leaves some out, such as those that a
@@ -265,24 +297,24 @@ func (a asking) encounters(answer fhir.Page) (map[string]fhir.Record, error) {
 	return byID, nil
 }
 
-func (a asking) vital(name string) (*Vital, bool, error) {
+func (a asking) vital(name string) (*Vital, collected, error) {
 	all, err := a.newest("Observation", "date", 2, aPage, url.Values{"code": {"http://loinc.org|" + vitals.All[name].Code}})
 	if err != nil || len(all.entries) == 0 {
-		return nil, all.unread, err
+		return nil, all, err
 	}
 	v := &Vital{Last: all.entries[0].Entry}
 	// Nobody knows whether a value without a date came before another.
-	dated := func(e found) bool { return !moment(e.Recorded).IsZero() }
+	dated := func(e found) bool { return !visits.Moment(e.Recorded).IsZero() }
 	if len(all.entries) > 1 {
 		if dated(all.entries[1]) {
 			v.Before = &all.entries[1].Entry
 		}
 		v.Undated = !dated(all.entries[len(all.entries)-1])
 	}
-	return v, all.unread, nil
+	return v, all, nil
 }
 
-func (a asking) notes() ([]Note, bool, bool, error) {
+func (a asking) notes() ([]Note, bool, collected, error) {
 	all, err := a.newest("ClinicalImpression", "date", mostNotes, aPage, url.Values{})
 	notes := []Note{}
 	for _, e := range all.entries[:min(mostNotes, len(all.entries))] {
@@ -293,11 +325,11 @@ func (a asking) notes() ([]Note, bool, bool, error) {
 		}
 		notes = append(notes, note)
 	}
-	return notes, all.more || len(all.entries) > mostNotes, all.unread, err
+	return notes, all.more || len(all.entries) > mostNotes, all, err
 }
 
-func (a asking) diagnoses() ([]Diagnosis, bool, bool, error) {
-	all, err := a.newest("Condition", "recorded-date", 1, mostLooked, url.Values{})
+func (a asking) diagnoses() ([]Diagnosis, bool, collected, error) {
+	all, err := a.newest("Condition", "recorded-date", 1, largePage, url.Values{})
 	diagnoses := []Diagnosis{}
 	place := map[string]int{}
 	for _, e := range all.entries {
@@ -311,7 +343,7 @@ func (a asking) diagnoses() ([]Diagnosis, bool, bool, error) {
 			Over:   is(e.record["clinicalStatus"], "inactive", "remission", "resolved"),
 			Unsure: is(e.record["verificationStatus"], "unconfirmed", "provisional", "differential")})
 	}
-	return diagnoses, all.more, all.unread, err
+	return diagnoses, all.more, all, err
 }
 
 // is reports whether a state has one of these codes.
@@ -324,14 +356,26 @@ func is(concept any, codes ...string) bool {
 	})
 }
 
-// moment also reads a day, a month or a year. What has no date is the oldest.
-func moment(s string) time.Time {
-	for _, form := range []string{time.RFC3339, time.DateOnly, "2006-01", "2006"} {
-		if at, err := time.Parse(form, s); err == nil {
-			return at
-		}
+// latest is the end of the date that the engine sorts a record by, or no if it has none.
+func latest(record fhir.Record) (time.Time, bool) {
+	period, _ := record["effectivePeriod"].(map[string]any)
+	timing, _ := record["effectiveTiming"].(map[string]any)
+	switch text(record, "resourceType") {
+	case "Condition":
+		return visits.EndOf(text(record, "recordedDate"))
+	case "ClinicalImpression":
+		return visits.EndOf(text(record, "date"))
 	}
-	return time.Time{}
+	switch {
+	case period != nil:
+		return visits.EndOf(text(period, "end"))
+	case timing != nil: // it can go on after its events
+		if timing["repeat"] != nil {
+			return time.Time{}, false
+		}
+		return visits.EndOf(visits.LastEvent(timing))
+	}
+	return visits.EndOf(text(record, "effectiveDateTime") + text(record, "effectiveInstant"))
 }
 
 func text(o map[string]any, key string) string {

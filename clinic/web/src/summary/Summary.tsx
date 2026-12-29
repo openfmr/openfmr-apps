@@ -19,6 +19,7 @@ type Answer = {
   moreNotes?: boolean
   refused?: string[]
   unread?: string[]
+  partial?: string[]
 }
 
 /** The parts, in their order. Each shows only what is recorded, and says so if there is nothing. */
@@ -52,6 +53,7 @@ export default function Summary({ patientId }: { patientId: string }) {
               <h3>{w(id)}</h3>
               {answer.refused?.includes(id) ? <p>{w('refused')}</p> : answer[id].length > 0 ? <Show of={answer} /> : !answer.unread?.includes(id) && <p>{w('nothing')}</p>}
               {answer.unread?.includes(id) && <p>{w('unread')}</p>}
+              {answer.partial?.includes(id) && <p>{w('partial')}</p>}
             </div>
           ))}
         </div>
