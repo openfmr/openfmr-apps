@@ -19,7 +19,7 @@ export type Kind<S> = {
   usual: S
   /** To start from. They must fit any country. */
   starts: { label: string; setup: S }[]
-  /** Changes the setup on the screen, and shows what will come of it. Use lazy(), because only administrators need it. */
+  /** Changes the setup on the screen, and shows what will come of it. Use later() of the kit, because only administrators need it. */
   Editor: ComponentType<{ setup: S; onChange: (setup: S) => void }>
   /** A few words that tell earlier versions apart. */
   summary: (setup: S, t: (key: string, values?: Record<string, string | number>) => string) => string

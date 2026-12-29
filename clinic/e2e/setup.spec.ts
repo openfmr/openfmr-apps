@@ -177,8 +177,69 @@ test('after a colleague switched something on, theirs is what is in use, not my 
   await expect(other.getByRole('checkbox', { name: 'Require Address' })).not.toBeChecked()
   await button(other, 'Use theirs and drop mine').click()
   await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeChecked()
+  // Mine is dropped for good, also the draft of it that the server had.
+  await expect(other.getByText('The draft is gone.')).toBeVisible()
+  await other.reload()
+  await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeChecked()
+  await expect(other.getByRole('checkbox', { name: 'Require Address' })).not.toBeChecked()
   await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeEnabled()
   await usual(other)
+})
+
+test('what is changed while a draft is being discarded stays', async ({ page }) => {
+  await login(page)
+  await open(page)
+  await page.getByRole('checkbox', { name: 'Require Phone' }).check()
+  await button(page, 'Save draft').click()
+  await expect(page.getByText('Only administrators see it')).toBeVisible()
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route('**/api/setup/patient-form/draft', async (route) => {
+    await held
+    await route.continue()
+  })
+  await button(page, 'Discard draft').click()
+  await page.getByRole('checkbox', { name: 'Require Address' }).check()
+  answer()
+  await expect(page.getByText('The draft is gone.')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Require Address' })).toBeChecked()
+  await button(page, 'Undo changes').click()
+  await expect(page.getByRole('checkbox', { name: 'Require Address' })).not.toBeChecked()
+})
+
+test('shows a colleague’s newer draft, also if they switched on another one before', async ({ page, browser }) => {
+  const other = await (await browser.newContext()).newPage()
+  for (const p of [page, other]) {
+    await login(p)
+    await open(p)
+  }
+  await other.getByRole('checkbox', { name: 'Require Gender' }).check()
+  await switchOn(other)
+  await other.getByRole('checkbox', { name: 'Require Address' }).check()
+  await button(other, 'Save draft').click()
+  await expect(other.getByText('Only administrators see it')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Require Phone' }).check()
+  await button(page, 'Save draft').click()
+  await expect(page.getByRole('alert')).toContainText('They also switched on another version')
+  await button(page, 'Look at theirs').click()
+  await expect(page.getByRole('checkbox', { name: 'Require Address' })).toBeChecked()
+  await button(page, 'Use theirs and drop mine').click()
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible() // the colleague's, untouched
+  await expect(page.getByRole('checkbox', { name: 'Require Address' })).toBeChecked()
+  await usual(page)
+})
+
+test('a part that did not load can be tried again, and has the focus once it is there', async ({ page }) => {
+  await login(page)
+  let fails = true
+  await page.route('**/assets/EditSetup-*.js', (route) => (fails ? route.abort() : route.continue()))
+  await page.getByRole('link', { name: 'Clinic setup' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Patient form' }).click()
+  await expect(page.getByRole('alert')).toContainText('could not be loaded')
+  fails = false
+  await button(page, 'Try again').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Patient form' })).toBeFocused()
+  await expect(page.getByRole('checkbox', { name: 'Show Phone' })).toBeVisible()
 })
 
 test('a setup that can’t be read just now stops only the form that needs it', async ({ page }) => {

@@ -19,6 +19,9 @@ type kind struct {
 	// describe may add to the record what other programs understand, such as the questions of a
 	// form. The app itself reads only the setup.
 	describe func(record fhir.Record, setup json.RawMessage)
+	// brief may leave large parts, such as a picture, out of what every screen and the list of
+	// earlier versions get.
+	brief func(json.RawMessage) json.RawMessage
 }
 
 var kinds = map[string]kind{}

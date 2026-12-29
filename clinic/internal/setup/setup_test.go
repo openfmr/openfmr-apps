@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -60,7 +61,9 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if versions[i] != nil {
 				entry["resource"] = versions[i]
 			}
-			entries = append(entries, entry)
+			if before := r.URL.Query().Get("_before"); before == "" || i+1 < number(before) {
+				entries = append(entries, entry)
+			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"resourceType": "Bundle", "entry": entries})
 	case versions[len(versions)-1] == nil:
@@ -86,7 +89,7 @@ func start(t *testing.T) tester {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tester{e, &store{client}}
+	return tester{e, &store{engine: client}}
 }
 
 func (t tester) do(f func(*http.Request, server.Session) (any, error), body string) (string, error) {
@@ -257,5 +260,70 @@ func TestTheFirstOneWins(t *testing.T) {
 		if got := s.must(s.store.one, ""); !strings.Contains(got, "phone") || strings.Contains(got, "gender") {
 			t.Errorf("deleted before: %v, got %s", gone, got)
 		}
+	}
+}
+
+func number(s string) int { n, _ := strconv.Atoi(s); return n }
+
+func TestForOtherPartsOfTheServer(t *testing.T) {
+	s := start(t)
+	var told []string
+	OnUse("patient-form", func(u Used) { told = append(told, u.Version+string(u.Setup)+u.Problem) })
+	t.Cleanup(func() { delete(watchers, "patient-form") })
+	read := func() string {
+		u, err := InUse(t.Context(), s.store.engine, "", "patient-form")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Version + string(u.Setup) + u.Problem
+	}
+	if got := read(); got != "" {
+		t.Errorf("before any setup: %s", got)
+	}
+	s.must(s.store.saveDraft, `{"setup":`+short+`,"version":""}`)
+	s.must(s.store.use, `{"draft":"1","current":""}`)
+	s.must(s.store.saveDraft, `{"setup":`+longer+`,"version":"1"}`)
+	s.must(s.store.use, `{"draft":"2","current":"1"}`)
+	if got := read(); got != "2"+longer {
+		t.Errorf("in use: %s", got)
+	}
+	if u, err := At(t.Context(), s.store.engine, "", "patient-form", "1"); err != nil || string(u.Setup) != short {
+		t.Errorf("version 1: %s, %v", u.Setup, err)
+	}
+	for _, version := range []string{"7", "x", ""} {
+		if _, err := At(t.Context(), s.store.engine, "", "patient-form", version); err == nil {
+			t.Errorf("version %q was found", version)
+		}
+	}
+	if want := []string{"", "1" + short, "2" + longer, "2" + longer}; !slices.Equal(told, want) {
+		t.Errorf("told %q, want %q", told, want)
+	}
+	s.status = http.StatusForbidden
+	if got := read(); got != "not_allowed" {
+		t.Errorf("not allowed: %s", got)
+	}
+	s.status = http.StatusServiceUnavailable
+	if _, err := InUse(t.Context(), s.store.engine, "", "patient-form"); err == nil {
+		t.Error("unreachable looks like the usual setup")
+	}
+	if len(told) != 4 {
+		t.Errorf("told what nobody knows: %q", told[4:])
+	}
+}
+
+// What a clinic writes must not grow past the limit when it is kept.
+func TestSizeOfWhatIsKept(t *testing.T) {
+	type words struct{ Text string }
+	k := kind{check: func(raw json.RawMessage) (any, []server.Field) {
+		var w words
+		_ = json.Unmarshal(raw, &w)
+		return w, nil
+	}}
+	kept, err := checked(k, json.RawMessage(`{"Text":"`+strings.Repeat("&", 60<<10)+`"}`))
+	if err != nil || len(kept) > 61<<10 {
+		t.Errorf("kept %d characters, %v", len(kept), err)
+	}
+	if _, err := checked(k, json.RawMessage(`{"Text":"`+strings.Repeat("\u2028", maxSize/3)+`"}`)); err == nil {
+		t.Error("kept more than allowed")
 	}
 }

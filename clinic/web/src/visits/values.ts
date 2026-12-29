@@ -1,5 +1,5 @@
 // Reads and shows what people type.
-import { unitsOf, type Limits, type Vital } from './setup'
+import { unitsOf, type Limits, type Vital } from './vitals'
 
 /** Turns a digit of any script into 0 to 9. In Unicode, digits always come in runs of ten. */
 function digit(c: string) {

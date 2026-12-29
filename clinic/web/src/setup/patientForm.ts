@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { later } from '@openfmr/kit'
 import { ownField, type FieldSetup, type SetupField } from '../forms/fields'
 import { fields as usualFields } from '../patients/fields'
 import type { Kind } from './setups'
@@ -28,6 +28,6 @@ export const patientForm: Kind<PatientFormSetup> = {
     { label: 'setup.start.usual', setup: usual },
     { label: 'setup.start.short', setup: { fields: [{ id: 'givenName' }, { id: 'familyName' }, { id: 'phone' }, { id: 'birthDate', hidden: true }, { id: 'gender', hidden: true }, { id: 'address', hidden: true }] } },
   ],
-  Editor: lazy(() => import('./PatientFormSetup')),
+  Editor: later(() => import('./PatientFormSetup')),
   summary: (setup, t) => t('setup.fieldCount', { count: setup.fields.filter((f) => !f.hidden).length }),
 }
