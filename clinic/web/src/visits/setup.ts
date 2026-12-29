@@ -27,7 +27,7 @@ export type Vital = {
   /** The visit can't be finished without it. */
   required: boolean
 }
-export type Step = { id: 'vitals' | 'notes' | 'diagnoses'; hidden: boolean; required: boolean }
+export type Step = { id: 'vitals' | 'notes' | 'diagnoses'; /** Like the label of a vital sign. */ label?: string; hidden: boolean; required: boolean }
 export type Setup = { steps: Step[]; vitals: Vital[] }
 
 type Served = { text: string; possible: number[]; lowerPossible?: number[] }
@@ -44,7 +44,8 @@ function vital(id: keyof typeof table, unusual: Record<string, Limits>, lowerUnu
   return { id, label: `visits.vital.${id}`, units, defaultUnit: units[0]!.code, hidden: false, required: false }
 }
 
-// Wide enough for newborns and adults. They catch slips of the finger, and are not medical advice.
+// These catch slips of the finger and are not medical advice. They suit adults: common values of
+// newborns and small children are questioned too, such as a blood pressure of 65 / 35.
 export const defaultSetup: Setup = {
   steps: [
     { id: 'vitals', hidden: false, required: false },
@@ -72,6 +73,8 @@ export function unitsOf(vital: Vital, inUse: string): Unit[] {
   const old = defaultSetup.vitals.find((v) => v.id === vital.id)?.units.find((u) => u.code === inUse)
   return old ? [...vital.units, old] : vital.units
 }
+
+export const stepLabel = (step: Step) => step.label ?? `visits.${step.id}`
 
 /** Every step in its order. Those that the clinic left out come last, and only show what is recorded. */
 export const stepsOf = (setup: Setup): Step[] => [

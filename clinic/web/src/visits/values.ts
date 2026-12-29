@@ -15,7 +15,8 @@ function digit(c: string) {
  */
 export function readNumber(typed: string): string | null {
   const plain = typed
-    .replace(/[\s\u061c\u200e\u200f]/g, '')
+    .replace(/[\u061c\u200e\u200f]/g, '') // marks for the direction of writing
+    .trim() // a space inside could be a slip or a missing point, so it is not a number
     .replace(/\p{Nd}/gu, digit)
     .replace(/[,٫،，．]/g, '.')
   const parts = /^(\d*)(?:\.(\d*))?$/.exec(plain)

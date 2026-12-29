@@ -4,13 +4,17 @@
 // opens another page before it is saved. It is never written to the browser's storage. The
 // screen shows it again only after the server has let the current login open the visit.
 import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
-import { defaultSetup, vitalIn, type Setup, type Step } from './setup'
+import { defaultSetup, stepLabel, vitalIn, type Setup, type Step } from './setup'
 import { checkVital } from './values'
 
 export type Person = { id: string; name: string; birthDate?: string; gender?: string }
 export type Kind = 'vital' | 'note' | 'diagnosis'
-export type Part = { id: string; version?: string; kind: Kind; text?: string; vital?: string; value?: string; lowerValue?: string; unit?: string }
-export type VisitRecord = { id: string; version: string; patient: Person; started: string; ended?: string; finished: boolean; parts: Part[] }
+export type Part = { id: string; version?: string; kind: Kind; text?: string; vital?: string; value?: string; lowerValue?: string; unit?: string; recorded?: string
+  /** A value that another program recorded in a way that this screen can't edit, ready to be shown. */
+  shown?: string
+  unitMissing?: boolean
+}
+export type VisitRecord = { id: string; version: string; patient: Person; started: string; ended?: string; finished: boolean; unclear?: boolean; parts: Part[] }
 export type Typed = { text: string; value: string; lowerValue: string; unit: string }
 
 export type Row = {
@@ -30,6 +34,8 @@ export type Row = {
   /** The unusual value that the user confirmed. */
   confirmed?: string
   error?: unknown
+  /** Someone else marked it as a mistake while it was being changed here. */
+  withdrawn?: boolean
   /** The user asked for this place, so it stays even while it is empty. */
   added?: boolean
   /** When it was last saved, so that an older answer can't undo it. */
@@ -41,8 +47,13 @@ export const kindOf = { vitals: 'vital', notes: 'note', diagnoses: 'diagnosis' }
 export type State = 'empty' | 'saved' | 'saving' | 'unsaved'
 
 const typedFrom = (p: Part): Typed => ({ text: p.text ?? '', value: p.value ?? '', lowerValue: p.lowerValue ?? '', unit: p.unit ?? '' })
-const same = (a: Part, b: Part) => a.text === b.text && a.value === b.value && a.lowerValue === b.lowerValue && a.unit === b.unit
-const blank = (row: Row) => !(row.typed.text + row.typed.value + row.typed.lowerValue).trim()
+const same = (a: Part, b: Part) => a.text === b.text && a.value === b.value && a.lowerValue === b.lowerValue && a.unit === b.unit && a.shown === b.shown
+/** Prepares a text the way the server does, so that it comes back exactly as it was sent. */
+const tidy = (text: string) => text.replace(/\p{Surrogate}/gu, '\ufffd').replace(/\r\n/g, '\n').replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')
+const blank = (row: Row) => !tidy(row.typed.text + row.typed.value + row.typed.lowerValue)
+
+/** Nothing can be recorded any more. */
+export const closed = (visit: VisitRecord) => visit.finished || !!visit.unclear
 
 /** Whether the typed text is exactly what is saved. */
 function unchanged(row: Row) {
@@ -56,7 +67,7 @@ export type Content = { part: Part; unusual?: string } | { mistake: string }
 export function contentOf(row: Row, setup: Setup): Content {
   const base = { id: row.id, kind: row.kind, version: row.saved?.version }
   if (blank(row)) return { mistake: 'visits.cannotRemove' }
-  if (row.kind !== 'vital') return { part: { ...base, text: row.typed.text.replace(/\r\n/g, '\n').trim() } }
+  if (row.kind !== 'vital') return { part: { ...base, text: tidy(row.typed.text) } }
   const checked = checkVital(vitalIn(setup, row.vital!), row.typed)
   if ('mistake' in checked) return checked
   const { value, lowerValue } = checked
@@ -69,7 +80,7 @@ export function contentOf(row: Row, setup: Setup): Content {
 
 export function stateOf(row: Row, setup: Setup): State {
   if (row.saving) return 'saving'
-  if (row.unsure || row.theirs) return 'unsaved'
+  if (row.unsure || row.theirs || row.withdrawn) return 'unsaved'
   if (row.saved) {
     if (unchanged(row)) return 'saved'
     const content = contentOf(row, setup)
@@ -83,6 +94,8 @@ export class Draft {
   rows: Row[] = []
   /** Something here was typed before the page was left. */
   returned = false
+  /** What colleagues added, changed or withdrew since the user last asked to finish. */
+  news: Row[] = []
   private listeners = new Set<() => void>()
   private count = 0
   private saves = 0
@@ -96,7 +109,7 @@ export class Draft {
   get missing() {
     const nothing = (f: (r: Row) => boolean) => !this.rows.some((r) => f(r) && r.saved)
     return this.setup.steps.filter((s) => !s.hidden).flatMap((step) => [
-      ...(step.required && nothing((r) => r.kind === kindOf[step.id]) ? [`visits.${step.id}`] : []),
+      ...(step.required && nothing((r) => r.kind === kindOf[step.id]) ? [stepLabel(step)] : []),
       ...(step.id === 'vitals' ? this.setup.vitals.filter((v) => v.required && !v.hidden && nothing((r) => r.vital === v.id)).map((v) => v.label) : []),
     ])
   }
@@ -127,6 +140,7 @@ export class Draft {
 
   clear() {
     this.rows = []
+    this.news = []
     this.visit = undefined
     this.returned = false
     this.tell()
@@ -163,6 +177,12 @@ export class Draft {
     this.discard(row)
   }
 
+  /** Saves what is typed as something new, after a colleague withdrew the old one. */
+  saveAsNew(row: Row) {
+    row.withdrawn = false
+    return this.save(row)
+  }
+
   /** Saves a row if it needs it. While it is being saved, later changes wait for their turn. */
   save(row: Row): Promise<void> {
     row.left = true
@@ -175,7 +195,7 @@ export class Draft {
   }
 
   private async saveNow(row: Row): Promise<void> {
-    if (row.theirs || this.visit?.finished || this.stateOf(row) !== 'unsaved') return this.tell()
+    if (row.theirs || row.withdrawn || (this.visit && closed(this.visit)) || this.stateOf(row) !== 'unsaved') return this.tell()
     const content = contentOf(row, this.setup)
     let body = row.unsure
     if (!body) {
@@ -189,7 +209,9 @@ export class Draft {
     try {
       row.saved = await send<Part>('PUT', `/api/visits/${this.id}/parts/${row.id}`, body)
       row.savedAt = ++this.saves
-      again = row.left // what was typed meanwhile is saved now, if the user has left the field
+      const now = contentOf(row, this.setup)
+      if ('part' in now && same(now.part, body)) row.typed = typedFrom(row.saved)
+      else again = row.left // what was typed meanwhile is saved now, if the user has left the field
       row.unsure = undefined
       row.saving = false
     } catch (e) {
@@ -197,7 +219,7 @@ export class Draft {
       row.error = e
       const code = e instanceof Problem ? e.code : ''
       if (code !== 'login_needed') row.unsure = ['offline', 'engine_unreachable', 'internal', ''].includes(code) ? body : undefined
-      if (code === 'changed_by_someone_else') await this.load().catch(() => {})
+      if (code === 'changed_by_someone_else' || (code === 'not_found' && row.saved)) await this.load().catch(() => {})
     }
     this.tell()
     if (again) return this.saveNow(row)
@@ -215,7 +237,7 @@ export class Draft {
 
   /** Repeating this is harmless: the server answers the same when the visit is finished already. */
   async finish() {
-    if (!this.visit || this.unsaved.length || this.missing.length) return
+    if (!this.visit || closed(this.visit) || this.unsaved.length || this.missing.length) return
     try {
       this.merge(await send<VisitRecord>('POST', `/api/visits/${this.id}/finish`, { version: this.visit.version }))
     } catch (e) {
@@ -226,20 +248,35 @@ export class Draft {
   }
 
   private merge(visit: VisitRecord, asked = this.saves) {
+    const first = !this.visit
     this.visit = visit
+    const newer = (row: Row) => row.saving || (row.savedAt ?? 0) > asked // what we know is newer, or about to be
+    const news = (row: Row) => {
+      if (!first && !this.news.includes(row)) this.news.push(row)
+    }
     for (const part of visit.parts) {
       const row = this.rows.find((r) => r.id === part.id)
       if (!row) {
-        this.rows.push({ ...this.newRow(part.kind, part.vital), id: part.id, typed: typedFrom(part), saved: part })
-      } else if (row.saving || (row.savedAt ?? 0) > asked) {
-        // What we know about it is newer, or about to be.
+        const added = { ...this.newRow(part.kind, part.vital), id: part.id, typed: typedFrom(part), saved: part }
+        this.rows.push(added)
+        news(added)
+      } else if (newer(row)) {
+        continue
       } else if (row.unsure && same(part, row.unsure)) {
         Object.assign(row, { saved: part, unsure: undefined, error: undefined }) // it had arrived after all
       } else if (this.stateOf(row) === 'saved') {
+        if (part.version !== row.saved?.version) news(row)
         Object.assign(row, { saved: part, typed: typedFrom(part), error: undefined })
       } else if (part.version !== row.saved?.version) {
         Object.assign(row, { theirs: part, unsure: undefined, error: undefined })
       }
+    }
+    for (const row of [...this.rows]) {
+      if (!row.saved || newer(row) || visit.parts.some((p) => p.id === row.id)) continue
+      news(row)
+      if (this.stateOf(row) === 'saved') this.rows = this.rows.filter((r) => r !== row)
+      // Its place in the engine is taken, so what is typed here needs a new one.
+      else Object.assign(row, { id: crypto.randomUUID(), saved: undefined, unsure: undefined, theirs: undefined, error: undefined, withdrawn: true })
     }
     this.fill()
     this.tell()
@@ -248,7 +285,7 @@ export class Draft {
   /** Offers a place for each thing that the setup asks for, but no empty one next to a filled one. */
   private fill() {
     const empty = (r: Row) => this.stateOf(r) === 'empty'
-    const alike = (kind: Kind, vital?: string) => (r: Row) => r.kind === kind && r.vital === vital
+    const alike = (kind: Kind, vital?: string) => (r: Row) => r.kind === kind && r.vital === vital && !r.saved?.shown
     this.rows = this.rows.filter((r) => !empty(r) || r.added || !this.rows.some((o) => !empty(o) && alike(r.kind, r.vital)(o)))
     const offer = (kind: Kind, vital?: string) => {
       if (!this.rows.some(alike(kind, vital))) this.rows.push(this.newRow(kind, vital))

@@ -1,8 +1,9 @@
 import { Button, call, formatDateTime, go, Link, Panel, ProblemNotice, Status, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
+import { VisitState } from './rows'
 import { hasUnsaved, type VisitRecord } from './draft'
 
-type Line = { id: string; started: string; finished: boolean; diagnoses?: string[] }
+type Line = { id: string; started: string; finished: boolean; unclear?: boolean; diagnoses?: string[] }
 type Answer = { visits: Line[]; cursor?: string }
 
 /** The visits of one patient, and the way to start one. The patient's screen shows it. */
@@ -16,6 +17,11 @@ export function PatientVisits({ patientId }: { patientId: string }) {
   const [startError, setStartError] = useState<unknown>()
   // The same id until it works, so that trying again never starts a second visit.
   const newId = useRef(crypto.randomUUID())
+  const open = useRef(false)
+  useEffect(() => {
+    open.current = true
+    return () => void (open.current = false)
+  }, [])
   const address = `/api/patients/${patientId}/visits`
 
   useEffect(() => {
@@ -46,14 +52,14 @@ export function PatientVisits({ patientId }: { patientId: string }) {
     setStartError(undefined)
     try {
       const visit = await call<VisitRecord>('PUT', `/api/visits/${newId.current}`, { patientId })
-      go(`/visits/${visit.id}`)
+      if (open.current) go(`/visits/${visit.id}`) // not if the user has moved on to another patient
     } catch (e) {
       setStartError(e)
       setStarting(false)
     }
   }
 
-  const unfinished = found?.visits.some((v) => !v.finished)
+  const unfinished = found?.visits.some((v) => !v.finished && !v.unclear)
   return (
     <Panel title={t('visits.title')} actions={<Button kind={unfinished ? 'other' : 'main'} busy={starting} onClick={start}>{t('visits.start')}</Button>}>
       {startError !== undefined && <ProblemNotice error={startError} retry={start} />}
@@ -68,7 +74,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
               <tr key={v.id}>
                 <td><Link href={`/visits/${v.id}`}>{formatDateTime(v.started, language)}</Link></td>
                 <td>
-                  {v.finished ? <Status>{t('visits.finished')}</Status> : <Status kind="warn">{t('visits.unfinished')}</Status>}
+                  <VisitState visit={v} />
                   {hasUnsaved(v.id) && <> <Status kind="bad">{t('visits.unsaved')}</Status></>}
                 </td>
                 <td>{v.diagnoses?.map((d, i) => <div key={i}><bdi>{d}</bdi></div>)}</td>

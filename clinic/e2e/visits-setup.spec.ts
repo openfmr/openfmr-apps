@@ -10,7 +10,7 @@ const { Draft, contentOf } = (await import(draftFile)) as { Draft: new (id: stri
 const { defaultSetup, stepsOf } = await import('../web/src/visits/setup')
 
 const setup = {
-  steps: [{ id: 'diagnoses', hidden: false, required: true }, { id: 'vitals', hidden: false, required: false }] as typeof defaultSetup.steps,
+  steps: [{ id: 'diagnoses', label: 'Findings', hidden: false, required: true }, { id: 'vitals', hidden: false, required: false }] as typeof defaultSetup.steps,
   vitals: [
     { ...defaultSetup.vitals.find((v) => v.id === 'weight')!, required: true, defaultUnit: '[lb_av]', label: 'Body mass' },
     { ...defaultSetup.vitals.find((v) => v.id === 'pulse')!, hidden: true, required: true },
@@ -32,7 +32,7 @@ test('a setup chooses the steps, their order and what is required', async () => 
   const draft = visit([])
   await draft.load()
   expect(draft.rows.map((r) => [r.kind, r.vital, r.typed.unit])).toEqual([['vital', 'weight', '[lb_av]'], ['diagnosis', undefined, '']])
-  expect(draft.missing).toEqual(['visits.diagnoses', 'Body mass'])
+  expect(draft.missing).toEqual(['Findings', 'Body mass'])
   await draft.finish()
   expect(draft.visit!.finished).toBe(false)
 })
