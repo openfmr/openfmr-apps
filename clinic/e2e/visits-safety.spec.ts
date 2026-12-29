@@ -233,3 +233,36 @@ test('a visit with an unknown state is not called finished', async ({ page }) =>
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Finish visit' })).toHaveCount(0)
 })
+
+test('trying again after a failed look for news still asks before finishing', async ({ page }) => {
+  const { visit } = await begin(page)
+  await open(page, visit)
+  await page.route(`**/api/visits/${visit}`, (r) => r.abort())
+  await page.getByRole('button', { name: 'Finish visit' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.unrouteAll()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Finish now' })).toBeVisible()
+  expect((await fhir('GET', `Encounter/${visit}`)).status).toBe('in-progress')
+})
+
+test('typing goes on while a save is under way', async ({ page }) => {
+  const { visit } = await begin(page)
+  await open(page, visit)
+  for (const [name, first, middle, last, kind, saved] of [['Weight', '6', '.', '5', 'Observation', 6.5], ['Diagnosis', 'Dry', ' ', 'cough', 'Condition', 'Dry cough']] as const) {
+    let release = () => {}
+    const held = new Promise<void>((done) => { release = done })
+    await page.route('**/parts/*', async (r) => { await held; await r.continue() })
+    const answered = page.waitForResponse('**/parts/*')
+    await field(page, name).fill(first)
+    await field(page, name).press('Enter')
+    await page.keyboard.type(middle)
+    release()
+    await answered
+    await expect(field(page, name)).toHaveValue(first + middle)
+    await page.keyboard.type(last)
+    await field(page, name).blur()
+    await expect.poll(async () => (await records(kind, visit)).map((r) => r.valueQuantity?.value ?? r.code.text)).toEqual([saved])
+    await page.unrouteAll()
+  }
+})

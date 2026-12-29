@@ -105,7 +105,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   return (
     <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions}>
       {blocked && <div className="notice" role="alert"><p>{blocked}</p></div>}
-      {error !== undefined && <ProblemNotice error={error} retry={() => finish(true)} />}
+      {error !== undefined && <ProblemNotice error={error} retry={() => finish(false)} />}
       {draft.news.length > 0 && !busy && <div className="notice" role="alert"><p>{t('visits.news', { names: names(draft.news.map(nameOf), language) })}</p></div>}
       {children}
       <dl className="facts">

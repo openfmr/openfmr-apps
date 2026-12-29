@@ -202,6 +202,7 @@ export class Draft {
       if ('mistake' in content || content.unusual) return this.tell()
       body = content.part
     }
+    const sent = row.typed
     row.saving = true
     row.error = undefined
     this.tell()
@@ -210,8 +211,10 @@ export class Draft {
       row.saved = await send<Part>('PUT', `/api/visits/${this.id}/parts/${row.id}`, body)
       row.savedAt = ++this.saves
       const now = contentOf(row, this.setup)
-      if ('part' in now && same(now.part, body)) row.typed = typedFrom(row.saved)
-      else again = row.left // what was typed meanwhile is saved now, if the user has left the field
+      if ('part' in now && same(now.part, body)) {
+        // Someone in the middle of "6.5" may have come to "6.", which means the same as 6: leave it.
+        if (row.typed === sent) row.typed = typedFrom(row.saved)
+      } else again = row.left // what was typed meanwhile is saved now, if the user has left the field
       row.unsure = undefined
       row.saving = false
     } catch (e) {
