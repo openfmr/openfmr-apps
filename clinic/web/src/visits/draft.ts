@@ -5,7 +5,8 @@
 // screen shows it again only after the server has let the current login open the visit.
 import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
 import type { Role } from '../roles'
-import { defaultSetup, vitalIn, type PartName, type Setup, type Step, type VisitType } from './setup'
+import { defaultSetup, type PartName, type Setup, type Step, type VisitType } from './setup'
+import { vitalIn } from './vitals'
 import { checkVital } from './values'
 
 export type Person = { id: string; name: string; birthDate?: string; gender?: string }
@@ -77,7 +78,7 @@ export function contentOf(row: Row, setup: Setup): Content {
   const base = { id: row.id, kind: row.kind, version: row.saved?.version }
   if (blank(row)) return { mistake: 'visits.cannotRemove' }
   if (row.kind !== 'vital') return { part: { ...base, text: tidy(row.typed.text) } }
-  const checked = checkVital(vitalIn(setup, row.vital!), row.typed)
+  const checked = checkVital(vitalIn(setup.vitals, row.vital!), row.typed)
   if ('mistake' in checked) return checked
   const { value, lowerValue } = checked
   const shown = lowerValue === undefined ? value : `${value} / ${lowerValue}`
@@ -167,7 +168,7 @@ export class Draft {
   }
 
   private newRow(kind: Kind, vital?: string): Row {
-    const unit = vital ? vitalIn(this.setup, vital).defaultUnit : ''
+    const unit = vital ? vitalIn(this.setup.vitals, vital).defaultUnit : ''
     return { id: crypto.randomUUID(), kind, vital, typed: { text: '', value: '', lowerValue: '', unit }, saving: false, left: false }
   }
 

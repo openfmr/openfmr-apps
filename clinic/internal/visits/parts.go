@@ -1,7 +1,6 @@
 package visits
 
 import (
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/vitals"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
@@ -34,39 +34,6 @@ type Part struct {
 	UnitMissing bool   `json:"unitMissing,omitempty"`
 	Recorded    string `json:"recorded,omitempty"`
 }
-
-// vitals.json holds the codes, units and possible values of every vital sign. The screens
-// start from a copy that is built into them. Whatever a clinic changes there, this one decides.
-//
-//go:embed vitals.json
-var vitalsFile []byte
-
-// coded is a LOINC code. Display is LOINC's own name for it, if that differs from our words.
-type coded struct{ Code, Display, Text string }
-
-func (c coded) concept() map[string]any {
-	display := c.Display
-	if display == "" {
-		display = c.Text
-	}
-	return map[string]any{"text": c.Text, "coding": []any{map[string]any{"system": loinc, "code": c.Code, "display": display}}}
-}
-
-type vital struct {
-	coded
-	Upper, Lower coded // only blood pressure has them
-	Units        map[string]struct {
-		Text                    string
-		Possible, LowerPossible [2]float64
-	}
-}
-
-var vitals = func() (v map[string]vital) {
-	if err := json.Unmarshal(vitalsFile, &v); err != nil {
-		panic("vitals.json: " + err.Error())
-	}
-	return v
-}()
 
 // A note is a ClinicalImpression: what a clinician thinks during a visit, as plain text that
 // can still change. A DocumentReference is for finished files, and would hide the text in base64.
@@ -194,7 +161,7 @@ func (p *Part) check() error {
 			return wrong("text")
 		}
 	case "vital":
-		sign, known := vitals[p.Vital]
+		sign, known := vitals.All[p.Vital]
 		if !known || p.Text != "" {
 			return badRequest
 		}
@@ -236,15 +203,15 @@ func (p Part) create(encounter fhir.Record, now string) fhir.Record {
 	}
 	switch p.Kind {
 	case "vital":
-		sign := vitals[p.Vital]
+		sign := vitals.All[p.Vital]
 		record["status"] = "final"
 		record["category"] = []any{concept(hl7+"observation-category", "vital-signs")}
-		record["code"] = sign.concept()
+		record["code"] = sign.Concept()
 		record["effectiveDateTime"] = now
 		if sign.Lower.Code != "" {
 			record["component"] = []any{
-				map[string]any{"code": sign.Upper.concept()},
-				map[string]any{"code": sign.Lower.concept()},
+				map[string]any{"code": sign.Upper.Concept()},
+				map[string]any{"code": sign.Lower.Concept()},
 			}
 		}
 	case "note":
@@ -268,7 +235,7 @@ func (p Part) fill(record fhir.Record) {
 		// A code that was there described the old words, so it goes with them.
 		record["code"] = map[string]any{"text": p.Text}
 	case "vital":
-		sign := vitals[p.Vital]
+		sign := vitals.All[p.Vital]
 		quantity := func(value string) map[string]any {
 			return map[string]any{"value": json.Number(value), "unit": sign.Units[p.Unit].Text, "system": ucum, "code": p.Unit}
 		}
@@ -342,7 +309,7 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 		return p, p.Text != "" && !has(certain, hl7+"condition-ver-status", "entered-in-error") && !has(certain, hl7+"condition-ver-status", "refuted")
 	case "Observation":
 		p.Kind = "vital"
-		for name, sign := range vitals {
+		for name, sign := range vitals.All {
 			if !has(record["code"], loinc, sign.Code) {
 				continue
 			}
@@ -355,7 +322,7 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 }
 
 // read takes the value out of a vital sign. It says no if there is none.
-func (p *Part) read(sign vital, record fhir.Record) bool {
+func (p *Part) read(sign vitals.Vital, record fhir.Record) bool {
 	quantities := []map[string]any{object(record["valueQuantity"])}
 	if sign.Lower.Code != "" {
 		quantities = []map[string]any{

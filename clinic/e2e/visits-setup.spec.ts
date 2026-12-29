@@ -4,13 +4,13 @@ import { expect, test } from '@playwright/test'
 Object.assign(globalThis, { addEventListener: () => {}, location: { pathname: '/' }, history: { state: null, replaceState: () => {} } })
 // The types stay out, because clinic/e2e/tsconfig.json can't read the kit's .tsx files yet.
 type Row = { id: string; kind: string; vital?: string; saved?: object; typed: { unit: string } }
-type Draft = { rows: Row[]; missing: string[]; visit?: { finished: boolean }; load(): Promise<void>; finish(): Promise<void>; stateOf(row: Row): string; type(row: Row, change: object): void }
+type Draft = { rows: Row[]; missing: (string | { id: string })[]; visit?: { finished: boolean }; load(): Promise<void>; finish(): Promise<void>; stateOf(row: Row): string; type(row: Row, change: object): void }
 const draftFile = '../web/src/visits/draft'
 const { Draft, contentOf } = (await import(draftFile)) as { Draft: new (id: string, setup: object) => Draft; contentOf(row: Row, setup: object): object }
 const { defaultSetup, stepsOf } = await import('../web/src/visits/setup')
 
 const setup = {
-  steps: [{ id: 'diagnoses', label: 'Findings', hidden: false, required: true }, { id: 'vitals', hidden: false, required: false }] as typeof defaultSetup.steps,
+  steps: [{ id: 'findings', names: { en: 'Findings' }, parts: ['diagnoses'], required: true }, { id: 'vitals', parts: ['vitals'] }] as typeof defaultSetup.steps,
   vitals: [
     { ...defaultSetup.vitals.find((v) => v.id === 'weight')!, required: true, defaultUnit: '[lb_av]', label: 'Body mass' },
     { ...defaultSetup.vitals.find((v) => v.id === 'pulse')!, hidden: true, required: true },
@@ -21,18 +21,18 @@ const setup = {
 const realFetch = globalThis.fetch
 test.afterEach(() => void (globalThis.fetch = realFetch))
 
-function visit(parts: object[]) {
-  const answer = { id: 'v', version: '1', patient: { id: 'p', name: '' }, started: '2026-03-02T05:00:00Z', finished: false, parts }
+function visit(parts: object[], more: object = {}) {
+  const answer = { id: 'v', version: '1', patient: { id: 'p', name: '' }, started: '2026-03-02T05:00:00Z', finished: false, parts, ...more }
   globalThis.fetch = async () => new Response(JSON.stringify(answer), { status: 200 })
   return new Draft('v', setup)
 }
 
 test('a setup chooses the steps, their order and what is required', async () => {
-  expect(stepsOf(setup).map((s) => [s.id, s.hidden])).toEqual([['diagnoses', false], ['vitals', false], ['notes', true]])
+  expect(stepsOf(setup.steps).map((s) => [s.parts, !!s.hidden])).toEqual([[['diagnoses'], false], [['vitals'], false], [['notes'], true]])
   const draft = visit([])
   await draft.load()
   expect(draft.rows.map((r) => [r.kind, r.vital, r.typed.unit])).toEqual([['vital', 'weight', '[lb_av]'], ['diagnosis', undefined, '']])
-  expect(draft.missing).toEqual(['Findings', 'Body mass'])
+  expect(draft.missing).toEqual([setup.steps[0], 'Body mass'])
   await draft.finish()
   expect(draft.visit!.finished).toBe(false)
 })
@@ -49,4 +49,22 @@ test('what is recorded is always shown, also when the setup hides or leaves it o
   const temperature = draft.rows.find((r) => r.id === 'b')!
   draft.type(temperature, { value: '986' })
   expect(contentOf(temperature, setup)).toEqual({ mistake: 'visits.impossible' })
+})
+
+test('a step begins after the one before it, and something recorded never disappears', async () => {
+  const steps = [
+    { id: 'nurse', parts: ['vitals'], required: true },
+    { id: 'doctor', parts: ['notes', 'diagnoses'], required: true, after: ['nurse'] },
+  ]
+  const draft = visit([{ id: 'n', version: '1', kind: 'note', text: 'Written elsewhere' }], { workflow: { id: 'visit', steps } })
+  await draft.load()
+  // The vital signs wait for nobody. In the doctor's step is only what is there already.
+  expect(draft.rows.map((r) => [r.kind, !!r.saved])).toEqual([['vital', false], ['note', true]])
+  expect(draft.missing).toEqual([steps[0], 'Body mass', 'visits.diagnoses'])
+
+  // Skipped, with its vital signs that the clinic requires: then the next step begins, and nothing of it is missing.
+  const skipped = visit([], { workflow: { id: 'visit', steps }, skipped: [{ step: 'nurse', parts: ['vitals'], reason: 'No time', at: '2026-03-02T05:00:00Z' }] })
+  await skipped.load()
+  expect(skipped.rows.map((r) => r.kind)).toEqual(['vital', 'note', 'diagnosis'])
+  expect(skipped.missing).toEqual([steps[1]])
 })

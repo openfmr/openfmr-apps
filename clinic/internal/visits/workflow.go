@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -81,8 +82,17 @@ func (v *visits) workflowOf(ctx context.Context, token string, encounter fhir.Re
 		return nil, "broken", nil
 	}
 	used, err := setup.At(ctx, v.engine, token, "workflow", version)
+	var refused *fhir.Refused
+	if errors.As(err, &refused) {
+		switch refused.Status {
+		case http.StatusForbidden:
+			return nil, "not_allowed", nil
+		case http.StatusNotFound, http.StatusGone:
+			return nil, "broken", nil
+		}
+	}
 	if err != nil {
-		return nil, "", err
+		return nil, "", err // it may be there again in a moment
 	}
 	var w setup.Workflow
 	if used.Setup != nil && json.Unmarshal(used.Setup, &w) == nil {

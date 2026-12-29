@@ -57,16 +57,15 @@ func (i *imitation) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if of, version, ok := strings.Cut(key, "/_history"); ok {
+	if of, ok := strings.CutSuffix(key, "/_history"); ok {
 		entries := []any{}
+		before, err := strconv.Atoi(r.URL.Query().Get("_before"))
 		for _, record := range i.past[of] {
-			if version == "/"+fhir.Version(record) {
-				json.NewEncoder(w).Encode(record)
-				return
+			if version, _ := strconv.Atoi(fhir.Version(record)); err != nil || version < before {
+				entries = slices.Insert(entries, 0, any(map[string]any{"resource": record}))
 			}
-			entries = slices.Insert(entries, 0, any(map[string]any{"resource": record}))
 		}
-		if version != "" || len(entries) == 0 {
+		if len(i.past[of]) == 0 {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}

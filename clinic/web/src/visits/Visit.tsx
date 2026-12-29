@@ -106,7 +106,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
 
   const { patient, workflow } = visit
   const steps = stepsOf(draft.steps)
-  const news = [...draft.news.map(nameOf), ...draft.newSkips.map((s) => stepName(s))]
+  const news = [...draft.news.map(nameOf), ...draft.newSkips.map((k) => stepName(steps.find((s) => s.id === k.step) ?? k))]
   return (
     <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions}>
       {blocked && <div className="notice" role="alert"><p>{blocked}</p></div>}

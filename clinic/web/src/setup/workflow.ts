@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { later } from '@openfmr/kit'
 import { usualWorkflow, type Step, type Workflow } from '../visits/setup'
 import type { Kind } from './setups'
 
@@ -27,6 +27,6 @@ export const workflow: Kind<Workflow> = {
       },
     },
   ],
-  Editor: lazy(() => import('./WorkflowSetup')),
+  Editor: later(() => import('./WorkflowSetup')),
   summary: ({ types }, t) => t('setup.stepCount', { types: types.filter((v) => !v.hidden).length, steps: types.filter((v) => !v.hidden).flatMap((v) => v.steps.filter((s) => !s.hidden)).length }),
 }
