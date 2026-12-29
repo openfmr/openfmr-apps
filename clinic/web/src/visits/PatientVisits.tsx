@@ -8,6 +8,9 @@ import { wordsIn, type Workflow } from './setup'
 type Line = { id: string; started: string; finished: boolean; unclear?: boolean; diagnoses?: string[] }
 type Answer = { visits: Line[]; cursor?: string }
 
+/** The last one that started comes first. The engine sorts by the end, so it puts all that are not finished before the others. */
+const newestFirst = (visits: Line[]) => [...visits].sort((a, b) => Date.parse(b.started) - Date.parse(a.started))
+
 /** The visits of one patient, and the way to start one. The patient's screen shows it. */
 export function PatientVisits({ patientId }: { patientId: string }) {
   const { t, language } = useText()
@@ -92,7 +95,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
         <table className="table" aria-label={t('visits.title')}>
           <thead><tr><th scope="col">{t('visits.started')}</th><th scope="col">{t('visits.state')}</th><th scope="col">{t('visits.diagnoses')}</th></tr></thead>
           <tbody>
-            {found.visits.map((v) => (
+            {newestFirst(found.visits).map((v) => (
               <tr key={v.id}>
                 <td><Link href={`/visits/${v.id}`}>{formatDateTime(v.started, language)}</Link></td>
                 <td>

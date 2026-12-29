@@ -18,8 +18,11 @@ Written on 2026-12-29. The four setup lanes (S2-D forms, S2-E start page, S2-F s
 
 ## Open
 
-- **S2 isn't over.** From [the plan](../plan.md): the [summary of a patient](S2-A.md) (A), and the check of the sprint, by a newcomer who completes a visit unaided and someone who can't program who adds a field, a block and a step.
-- Not checked by anyone: the Arabic by a native speaker, a screen reader, a real phone, several copies of the server at once.
-- The visits of a patient show open ones before all others, because the engine sorts them by their end. The start page sorts for itself; that list could do the same.
-- `later()` in the kit announces "Loading…" for each part. With several blocks on a page that is too much.
-- The look: edges on the page background are not checked for contrast. `scripts/dev.sh` could set `CLINIC_LOOK_CACHE`.
+- **S2 isn't over.** What is left is [the check with two people](S2-check.md). Both cards were rehearsed with a script on a fresh clinic, with the restart in between, and work. That says nothing about whether a person finds the way.
+- Not checked by anyone: the Arabic by a native speaker, a screen reader, a real phone.
+- **Several copies of the server at once:** tried with two on one engine. When both change or finish the same thing, exactly one wins and the other is told, 25 times out of 25. But a login is known only to the copy that made it, because sessions are kept in memory. Until they have a store of their own, whoever runs several copies must send each person always to the same one.
+- A clinic whose own colours have edges that are hard to see on the page would now see the usual look, and a message, until it corrects them. Nobody has such a clinic yet.
+
+## Tests in parts
+
+A part needs an engine, an app and a port of its own. `--no-deps` drops the order between the groups, so keep it yourself: `empty` comes before `stops`, and nothing else may run on an engine while `stops` does. That test stops it.

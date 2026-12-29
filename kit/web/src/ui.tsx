@@ -109,9 +109,10 @@ export class Boundary extends Component<{ children: ReactNode }, { failed: boole
 
 /**
  * A part of the app that loads only when somebody opens it. Unlike lazy() of React it says that it
- * is loading, and can be tried again if the connection failed.
+ * is loading, and can be tried again if the connection failed. With `quiet` screen readers don't
+ * announce that it is loading: for one of several parts of a screen, which would talk over each other.
  */
-export function later<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): ComponentType<P> {
+export function later<P extends object>(load: () => Promise<{ default: ComponentType<P> }>, { quiet = false } = {}): ComponentType<P> {
   let ready: ComponentType<P> | undefined
   return function Later(props: P) {
     const { t } = useText()
@@ -129,7 +130,7 @@ export function later<P extends object>(load: () => Promise<{ default: Component
       return () => { open = false }
     }, [again])
     if (ready) return createElement(ready, props)
-    return <div className="content">{failed ? <ProblemNotice error={new Problem('part_missing')} retry={() => setAgain((n) => n + 1)} /> : <p role="status">{t('loading')}</p>}</div>
+    return <div className="content">{failed ? <ProblemNotice error={new Problem('part_missing')} retry={() => setAgain((n) => n + 1)} /> : <p role={quiet ? undefined : 'status'}>{t('loading')}</p>}</div>
   }
 }
 

@@ -331,3 +331,18 @@ test('the engine stops halfway: nothing is lost, doubled or left in the browser 
   expect((await records('Observation', visit)).map((o) => [o.valueQuantity.value, o.meta.versionId]).sort()).toEqual([[38.5, '1'], [92, '1']])
   expect((await records('ClinicalImpression', visit)).map((o) => [o.summary, o.meta.versionId])).toEqual([['Typed while nothing worked', '1']])
 })
+test('visits are listed by their start, also when more of them come', async ({ page }) => {
+  const [patient] = await save([{ name: [{ text: 'Sorted Visits' }] }])
+  await login(page)
+  // As the engine sorts them: all that are open first.
+  const pages = [
+    { visits: [{ id: 'open', started: '2025-05-01T08:00:00Z', finished: false }, { id: 'new', started: '2026-03-02T01:00:00Z', finished: true }], cursor: 'next' },
+    { visits: [{ id: 'east', started: '2026-03-02T05:00:00+05:45', finished: true }, { id: 'middle', started: '2025-09-01', finished: true }] },
+  ]
+  await page.route(`**/api/patients/${patient}/visits`, (r) => r.fulfill({ json: pages[r.request().postDataJSON().cursor ? 1 : 0] }))
+  await page.goto(`/patients/${patient}`)
+  const order = () => page.getByRole('table', { name: 'Visits' }).getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')!.slice(8)))
+  await expect.poll(order).toEqual(['new', 'open'])
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect.poll(order).toEqual(['new', 'east', 'middle', 'open'])
+})
