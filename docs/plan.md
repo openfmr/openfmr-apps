@@ -6,7 +6,7 @@ Covers the clinic app from your brief, plus the patient portal, admin console, a
 
 - **Every app has the same shape:** React and TypeScript screens, served by one small Go program that holds the login session and calls the engine over HTTP.
 - **Why Go for the server part, not Node:** the engine's design 0002 says the console must not need Node to run. One shared server library then covers every app. Node is only used to build the screens.
-- **One repo, `openfmr-apps`:** `clinic`, later `portal`, `console`, `automation` and `connect` (devices), `website`, and `kit` (shared login, session, FHIR code, translations and screen parts). Apps use only the kit, never each other, so any of them can still move to a repo of its own.
+- **One repo, `openfmr-apps`:** `clinic`, later `portal`, `console`, `automation` and `connect` (devices), and `kit` (shared login, session, FHIR code, translations and screen parts). Apps use only the kit, never each other, so any of them can still move to a repo of its own.
 - **What runs:** HTTPS proxy, engine, the apps you choose, a login server (OpenID Connect), and one PostgreSQL. No Redis, Kafka or Kubernetes. Sessions and job queues use their own database and role in that PostgreSQL, never the engine's.
 - **Scaling:** engine and apps keep no state, so add copies behind the proxy. Then add a PostgreSQL standby, then split tenants across databases.
 - **Speed:** static screens, small bundles, one app request per screen with engine calls made in parallel. S0 sets limits on a slow connection and cheap tablet; CI fails above them.
@@ -74,7 +74,7 @@ A sprint ends when its check passes, not on a date. Lanes in a sprint run at the
 
 ## Decisions
 
-1. **This folder (decided):** everything is developed here, in `openfmr-apps`, as one repo with a folder for each app.
+1. **This folder (decided):** all apps are developed here, in `openfmr-apps`, with a folder for each. The website has its own repo, `openfmr/openfmr-com`.
 2. **Go for the server part** instead of Node. I suggest yes, for the reasons above.
 3. **Login server:** I suggest Keycloak, as in your brief. It is probably the heaviest part, so S0 measures it; any OpenID Connect provider will work.
 4. **Order:** I suggest finishing Phase 2 before the portal, because the portal shows what the clinic app records.

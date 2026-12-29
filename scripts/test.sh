@@ -62,7 +62,6 @@ finish go $go_pid
 finish engine $engine_pid
 finish screens $screens_pid
 [ $failed = 0 ] || exit 1
-node website/check.mjs >"$logs/website" 2>&1 & website_pid=$!
 app=http://127.0.0.1:$((OPENFMR_TEST_PORT + 1))
 CLINIC_LISTEN=${app#http://} CLINIC_PUBLIC_URL=$app \
   CLINIC_FHIR_URL=http://127.0.0.1:$OPENFMR_TEST_PORT/demo/fhir \
@@ -75,5 +74,4 @@ until curl -sf "$app/livez"; do
   sleep 0.1
 done
 pnpm e2e || { failed=1; echo "The app's log:"; tail -40 "$logs/app"; }
-finish website $website_pid
 exit $failed
