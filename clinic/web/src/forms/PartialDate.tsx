@@ -1,6 +1,6 @@
 import { Field, useText } from '@openfmr/kit'
 import { useId } from 'react'
-import { digits } from './details'
+import { digits } from './values'
 
 /** A date of which only the year, or the year and month, may be known. Its value is `year-month-day`. */
 export function PartialDate({ label, value, error, readOnly, onChange }: { label: string; value: string; readOnly?: boolean; error?: string; onChange: (value: string) => void }) {

@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 )
 
@@ -83,7 +84,7 @@ func searchNames(d Details) []string {
 	if given := strings.Fields(d.GivenName); len(given) > 0 {
 		names = append(names, given[0])
 	}
-	if family := tidy(d.FamilyName); family != "" {
+	if family := words.Tidy(d.FamilyName); family != "" {
 		names = append(names, family)
 	}
 	return names
@@ -103,7 +104,7 @@ func likeness(d Details, record fhir.Record) int {
 			common++
 		}
 	}
-	samePhone := d.Phone != "" && slices.ContainsFunc(list(record, "telecom"), func(t map[string]any) bool { return tidy(text(t, "value")) == d.Phone })
+	samePhone := d.Phone != "" && slices.ContainsFunc(list(record, "telecom"), func(t map[string]any) bool { return words.Tidy(text(t, "value")) == d.Phone })
 	born := text(record, "birthDate")
 	sameBirth := d.BirthDate != "" && born != "" && (strings.HasPrefix(born, d.BirthDate) || strings.HasPrefix(d.BirthDate, born))
 

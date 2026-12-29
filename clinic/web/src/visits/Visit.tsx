@@ -1,11 +1,19 @@
 import { Button, formatDate, formatDateTime, Link, Page, Panel, ProblemNotice, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { AnswersInVisit } from '../forms/AnswersInVisit'
+import { useWords } from '../forms/useWords'
+import { answersOf } from '../forms/visitAnswers'
+import { WithVisitForm } from '../forms/WithVisitForm'
 import { closed, keepDraft, kindOf, openDraft, type Draft, type Row, type VisitRecord } from './draft'
 import { Amount, focusTitle, TextRow, useVitalName, VisitState, VitalRow } from './rows'
 import { stepLabel, stepsOf, type Setup, type Step } from './setup'
 import './visits.css'
 
 export function Visit({ id, setup }: { id: string; setup: Setup }) {
+  return <WithVisitForm visitId={id}>{(vitals) => <OpenVisit id={id} setup={{ ...setup, vitals }} />}</WithVisitForm>
+}
+
+function OpenVisit({ id, setup }: { id: string; setup: Setup }) {
   const { t } = useText()
   const [draft] = useState(() => openDraft(id, setup))
   const [returned, setReturned] = useState(draft.returned)
@@ -55,6 +63,9 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const vitalName = useVitalName(draft)
   const nameOf = (row: Row) => (row.vital ? vitalName(row).name : t(`visits.${row.kind}`))
   const over = closed(visit)
+  const words = useWords()
+  const own = answersOf(visit.id) // the clinic's own questions
+  useSyncExternalStore(own.subscribe, own.snapshot)
 
   // The buttons in the toolbar change places, so the focus must be led to the right one.
   const before = useRef({ asking, over })
@@ -74,6 +85,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
     setTried(true)
     try {
       await draft.saveAll()
+      await own.saveAll()
       draft.news = []
       if (!draft.unsaved.length) await draft.load()
       const ready = !draft.unsaved.length && !draft.missing.length && !(draft.visit && closed(draft.visit))
@@ -91,7 +103,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const unsaved = draft.unsaved
   const blocked = !busy && tried && !over && (
     unsaved.length ? t('visits.finishUnsaved', { names: names(unsaved.map(nameOf), language) })
-    : draft.missing.length ? t('visits.finishMissing', { names: names(draft.missing.map((k) => t(k)), language) })
+    : draft.missing.length ? t('visits.finishMissing', { names: names(draft.missing.map(words), language) })
     : '')
   const actions = over ? undefined : asking ? (
     <>
@@ -120,6 +132,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       {stepsOf(draft.setup).map((step) => over
         ? <Recorded key={step.id} draft={draft} step={step} />
         : <Editable key={step.id} draft={draft} step={step} />)}
+      <AnswersInVisit visitId={visit.id} closed={over} onChanged={() => draft.load().catch(() => {})} />
     </Page>
   )
 }

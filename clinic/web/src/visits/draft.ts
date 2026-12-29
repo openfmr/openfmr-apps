@@ -4,6 +4,8 @@
 // opens another page before it is saved. It is never written to the browser's storage. The
 // screen shows it again only after the server has let the current login open the visit.
 import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
+import { answersOf, hasUnsavedAnswers } from '../forms/visitAnswers'
+import type { Label } from '../forms/fields'
 import { defaultSetup, stepLabel, type Setup, type Step } from './setup'
 import { vitalIn } from './vitals'
 import { checkVital } from './values'
@@ -106,13 +108,13 @@ export class Draft {
 
   stateOf = (row: Row) => stateOf(row, this.setup)
 
-  /** What this clinic requires and is not saved yet, as keys of texts. */
-  get missing() {
+  /** What this clinic requires and is not saved yet: keys of texts, or the clinic's own words. */
+  get missing(): Label[] {
     const nothing = (f: (r: Row) => boolean) => !this.rows.some((r) => f(r) && r.saved)
-    return this.setup.steps.filter((s) => !s.hidden).flatMap((step) => [
+    return [...this.setup.steps.filter((s) => !s.hidden).flatMap((step) => [
       ...(step.required && nothing((r) => r.kind === kindOf[step.id]) ? [stepLabel(step)] : []),
       ...(step.id === 'vitals' ? this.setup.vitals.filter((v) => v.required && !v.hidden && nothing((r) => r.vital === v.id)).map((v) => v.label) : []),
-    ])
+    ]), ...answersOf(this.id).missing]
   }
 
   subscribe = (f: () => void) => {
@@ -337,9 +339,9 @@ whenPersonLeaves(() => {
   drafts.clear()
 })
 
-export const hasUnsaved = (id: string) => !!drafts.get(id)?.unsaved.length
+export const hasUnsaved = (id: string) => !!drafts.get(id)?.unsaved.length || hasUnsavedAnswers(id)
 
-export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.unsaved.length)
+export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.unsaved.length) || hasUnsavedAnswers()
 
 addEventListener('beforeunload', (e) => {
   if (hasUnsavedVisits()) e.preventDefault()

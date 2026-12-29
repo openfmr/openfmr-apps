@@ -34,9 +34,7 @@ function Overview() {
   )
 }
 
-export { Setups, useSetup } from './InUse'
-export { patientFields } from './setups'
-export { patientForm } from './patientForm'
+export { Setups } from './InUse'
 
 /**
  * Whether to offer the setup at all. The engine decides who may change it; this only leaves out
