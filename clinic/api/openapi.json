@@ -3,7 +3,7 @@
   "info": {
     "title": "OpenFMR Clinic: between the screens and their server",
     "version": "0.1.0",
-    "description": "Not a public API. To build an app of your own, use the engine's FHIR API. Operations marked x-planned do not exist yet; they are agreed so that people can work on both sides at once. Every problem has a code, which the screens turn into words. Every address except /api/session and the login needs a session. Saves that change a record send the version that was read; 409 changed_by_someone_else means that it is no longer the newest."
+    "description": "Not a public API. To build an app of your own, use the engine's FHIR API. Operations marked x-planned do not exist yet; they are agreed so that people can work on both sides at once. Every problem has a code, which the screens turn into words. Every address except /api/session and the login needs a session. Saves that change a record send the version that was read; 409 changed_by_someone_else means that it is no longer the newest, or that a record with the same id and other content is already there. Repeating the same save after a lost answer always counts as saved. In a form, a property that is absent stays as it is, and an empty text removes what was recorded."
   },
   "paths": {
     "/api/session": {
@@ -39,7 +39,7 @@
     },
     "/api/visits/{id}/parts/{part}": {
       "parameters": [{ "$ref": "#/components/parameters/id" }, { "name": "part", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "The screen makes it for each new part" }],
-      "put": { "x-planned": "S1-B", "summary": "Save one vital sign, note or diagnosis. Each is a save of its own, because the engine has no transactions yet", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VisitPart" } } } }, "responses": { "200": { "description": "Saved", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VisitPart" } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
+      "put": { "x-planned": "S1-B", "summary": "Save one vital sign, note or diagnosis. Each is a save of its own, so that a lost connection loses at most one", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VisitPart" } } } }, "responses": { "200": { "description": "Saved", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VisitPart" } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
     },
     "/api/visits/{id}/finish": {
       "parameters": [{ "$ref": "#/components/parameters/id" }],
@@ -50,7 +50,7 @@
     "parameters": { "id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9.-]{1,64}$" } } },
     "responses": { "Problem": { "description": "A problem", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } } } },
     "schemas": {
-      "Problem": { "type": "object", "required": ["code"], "properties": { "code": { "enum": ["bad_request", "invalid", "login_needed", "not_allowed", "not_found", "changed_by_someone_else", "engine_unreachable", "wrong_address", "internal"] }, "fields": { "type": "array", "description": "With code invalid (422)", "items": { "type": "object", "required": ["name", "code"], "properties": { "name": { "type": "string", "description": "The property of the form, or empty if the problem fits none" }, "code": { "enum": ["invalid"] } } } } } },
+      "Problem": { "type": "object", "required": ["code"], "properties": { "code": { "enum": ["bad_request", "invalid", "login_needed", "not_allowed", "not_found", "changed_by_someone_else", "engine_unreachable", "wrong_address", "too_large", "internal"] }, "fields": { "type": "array", "description": "With code invalid (422)", "items": { "type": "object", "required": ["name", "code"], "properties": { "name": { "type": "string", "description": "The property of the form, or empty if the problem fits none" }, "code": { "enum": ["invalid"] } } } } } },
       "Session": { "type": "object", "required": ["loggedIn", "login"], "properties": { "loggedIn": { "type": "boolean" }, "login": { "type": "string", "examples": ["practice"] }, "userName": { "type": "string" } } },
       "PatientLine": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string", "description": "Empty if none is recorded" }, "birthDate": { "type": "string", "description": "YYYY, YYYY-MM or YYYY-MM-DD" }, "gender": { "enum": ["male", "female", "other", "unknown"] } } },
       "PatientForm": { "type": "object", "additionalProperties": false, "properties": { "version": { "type": "string", "description": "Absent when registering" }, "givenName": { "type": "string" }, "familyName": { "type": "string" }, "birthDate": { "type": "string" }, "gender": { "enum": ["male", "female", "other", "unknown"] }, "phone": { "type": "string" }, "address": { "type": "string", "description": "Free text, because its parts differ by country" } }, "description": "One of the two names is enough: many people have a single name" },

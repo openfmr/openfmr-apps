@@ -6,7 +6,7 @@ export function Settings() {
   const { own, setOwn } = useLook()
   const options = <V extends string>(kind: string, values: V[]) => values.map((v) => ({ value: v, label: t(`${kind}.${v || 'clinic'}`) }))
   return (
-    <Page title={t('settings.title')}>
+    <Page title={t('settings.title')} tab={t('settings.title')}>
       <Panel title={t('settings.screen')}>
         <p className="hint">{t('settings.onlyYou')}</p>
         <Choice<Mode | ''> label={t('settings.mode')} value={own.mode} options={options('mode', ['', 'light', 'dark', 'system'])} onChange={(mode) => setOwn({ mode })} />

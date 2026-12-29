@@ -84,10 +84,11 @@ func (c *Client) Search(ctx context.Context, token, kind string, conditions url.
 		form.Set("_cursor", cursor)
 	}
 	if !validType(kind) {
-		return Page{}, errBadAddress
+		return Page{}, ErrBadAddress
 	}
 	var bundle struct {
-		Entry []struct {
+		ResourceType string
+		Entry        []struct {
 			Resource Record
 			Search   struct{ Mode string }
 		}
@@ -97,6 +98,9 @@ func (c *Client) Search(ctx context.Context, token, kind string, conditions url.
 		strings.NewReader(form.Encode()), "", &bundle)
 	if err != nil {
 		return Page{}, err
+	}
+	if bundle.ResourceType != "Bundle" { // an odd answer must not look like "nothing found"
+		return Page{}, ErrUnreachable
 	}
 	var page Page
 	for _, e := range bundle.Entry {
@@ -123,32 +127,39 @@ func (c *Client) Search(ctx context.Context, token, kind string, conditions url.
 // Read returns one record.
 func (c *Client) Read(ctx context.Context, token, kind, id string) (Record, error) {
 	if !validType(kind) || !ValidID(id) {
-		return nil, errBadAddress
+		return nil, ErrBadAddress
 	}
 	var record Record
-	err := c.do(ctx, token, http.MethodGet, kind+"/"+id, "", nil, "", &record)
-	return record, err
+	if err := c.do(ctx, token, http.MethodGet, kind+"/"+id, "", nil, "", &record); err != nil {
+		return nil, err
+	}
+	if record["resourceType"] != kind || record["id"] != id {
+		return nil, ErrUnreachable
+	}
+	return record, nil
 }
 
 // Create saves a new record and lets the engine choose its id. Repeating it saves a second one.
 func (c *Client) Create(ctx context.Context, token string, record Record) (Record, error) {
 	kind, _ := record["resourceType"].(string)
 	if !validType(kind) {
-		return nil, errBadAddress
+		return nil, ErrBadAddress
 	}
 	return c.save(ctx, token, http.MethodPost, kind, record, "")
 }
 
 // CreateAs saves a new record under an id that the caller chose, a random UUID. If the
 // record is already there, it returns that one unchanged, so a lost answer can be repeated.
+// Always compare what comes back with what you sent: someone may have corrected their form
+// before trying again, or the id may belong to another record.
 //
-// Two of these at the same moment can both save, because the engine has no "only if absent"
-// yet. The id is known to one form only, so the second save holds the same content.
+// A first save that is held up somewhere and arrives after a second one overwrites it, because
+// the engine ignores If-None-Match on PUT. See docs/engine-requests.md.
 // Callers who are limited to some patients can't choose ids; use Create for them.
 func (c *Client) CreateAs(ctx context.Context, token, id string, record Record) (Record, error) {
 	kind, _ := record["resourceType"].(string)
 	if !validType(kind) || !ValidID(id) {
-		return nil, errBadAddress
+		return nil, ErrBadAddress
 	}
 	found, err := c.Read(ctx, token, kind, id)
 	if err == nil {
@@ -169,7 +180,7 @@ func (c *Client) Update(ctx context.Context, token string, record Record) (Recor
 	id, _ := record["id"].(string)
 	version := Version(record)
 	if !validType(kind) || !ValidID(id) || !ValidID(version) {
-		return nil, errBadAddress
+		return nil, ErrBadAddress
 	}
 	return c.save(ctx, token, http.MethodPut, kind+"/"+id, record, `W/"`+version+`"`)
 }
@@ -187,8 +198,13 @@ func (c *Client) save(ctx context.Context, token, method, path string, record Re
 		return nil, errors.New("the record can't be written as JSON")
 	}
 	var saved Record
-	err = c.do(ctx, token, method, path, "application/fhir+json", bytes.NewReader(body), ifMatch, &saved)
-	return saved, err
+	if err := c.do(ctx, token, method, path, "application/fhir+json", bytes.NewReader(body), ifMatch, &saved); err != nil {
+		return nil, err
+	}
+	if id, _ := saved["id"].(string); saved["resourceType"] != record["resourceType"] || !ValidID(id) {
+		return nil, ErrUnreachable
+	}
+	return saved, nil
 }
 
 const maxAnswer = 32 << 20
@@ -196,7 +212,7 @@ const maxAnswer = 32 << 20
 func (c *Client) do(ctx context.Context, token, method, path, contentType string, body io.Reader, ifMatch string, into any) error {
 	r, err := http.NewRequestWithContext(ctx, method, c.base+"/"+path, body)
 	if err != nil {
-		return errBadAddress
+		return ErrBadAddress
 	}
 	r.Header.Set("Authorization", "Bearer "+token)
 	r.Header.Set("Accept", "application/fhir+json")
@@ -237,7 +253,8 @@ func (c *Client) do(ctx context.Context, token, method, path, contentType string
 }
 
 var (
-	errBadAddress = errors.New("not a usable record type, id or version")
+	// ErrBadAddress means that a type, id or version can't exist, so the engine was not asked.
+	ErrBadAddress = errors.New("not a usable record type, id or version")
 	typePattern   = regexp.MustCompile(`^[A-Z][A-Za-z]{1,63}$`)
 	idPattern     = regexp.MustCompile(`^[A-Za-z0-9.-]{1,64}$`)
 )

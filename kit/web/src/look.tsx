@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { call } from './api'
+import { recall, remember } from './remember'
 
 /** What the clinic chose. The colours and sizes come as /theme.css, before anything is shown. */
 export type Look = { name: string; logo: string; navigation: 'side' | 'top'; mode: Mode; density: Density }
@@ -14,7 +15,7 @@ const plain: Look = { name: '', logo: '', navigation: 'side', mode: 'light', den
 const allowed = { mode: ['light', 'dark', 'system'], density: ['compact', 'normal', 'roomy'] }
 
 function remembered<K extends keyof Own>(name: K): Own[K] {
-  const value = localStorage.getItem(`openfmr.${name}`) ?? ''
+  const value = recall(name)
   return (allowed[name].includes(value) ? value : '') as Own[K]
 }
 
@@ -36,10 +37,8 @@ export function LookProvider({ children }: { children: ReactNode }) {
   useEffect(() => void call<Look>('GET', '/api/look').then(setLook, () => {}), [])
   function setOwn(change: Partial<Own>) {
     const next = { ...own, ...change }
-    for (const name of ['mode', 'density'] as const) {
-      if (next[name]) localStorage.setItem(`openfmr.${name}`, next[name])
-      else localStorage.removeItem(`openfmr.${name}`)
-    }
+    remember('mode', next.mode)
+    remember('density', next.density)
     apply(next)
     setAll(next)
   }
