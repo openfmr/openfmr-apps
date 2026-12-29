@@ -1,9 +1,9 @@
-import { Button, call, formatDateTime, Page, Panel, Problem, ProblemNotice, Status, useText, useUnsaved } from '@openfmr/kit'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Button, call, formatDateTime, Page, Panel, Problem, ProblemNotice, Status, toTop, useText, useUnsaved } from '@openfmr/kit'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { MyRole } from '../roles'
 import { useSetups } from './InUse'
-import { sameSetup as same, type Kind, type Saved } from './setups'
+import { sameSetup as same, type Both, type Kind, type Saved } from './setups'
 
-type Both<S> = { current: Saved<S>; draft: Saved<S> }
 type Older<S> = { versions: Saved<S>[]; cursor: string }
 
 /** Where an administrator changes a setup: as a draft first, which nobody works with until it is switched on. */
@@ -22,12 +22,15 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [done, setDone] = useState('')
+  const [switched, setSwitched] = useState<{ before: S; after: S }>()
+  const role = useContext(MyRole)
 
   const inUse = both?.current.setup ?? kind.usual
   const kept = both?.draft.setup ?? inUse // what this screen would show if it was opened now
   const shown = conflict?.looking ? conflict.theirs : mine ?? kept
   const edited = mine !== undefined && !same(mine, kept)
   const isDraft = !!both?.current.problem || !same(shown, inUse) // over a damaged one, the usual one can be switched on too
+  const waiting = edited || !!both?.draft.setup && isDraft
   useUnsaved(edited && t('setup.leave'))
 
   const read = useCallback(async () => {
@@ -55,11 +58,15 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
     setBusy(true)
     setError(undefined)
     setDone('')
+    setSwitched(undefined)
     try {
       setDone(await work()) // the key of a text
     } catch (e) {
       if (e instanceof Problem && e.code === 'changed_by_someone_else') await ask().catch(setError)
-      else setError(e)
+      else {
+        setError(e)
+        toTop()
+      }
     } finally {
       setAsking(false)
       setBusy(false)
@@ -94,6 +101,8 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
     const draft = edited || !both?.draft.setup ? await saveDraft(shown) : both.draft
     await call('POST', `${address}/use`, { draft: draft.version, current: both?.current.version ?? '' })
     await Promise.all([read(), reload()])
+    setSwitched({ before: inUse, after: shown })
+    toTop()
     return 'setup.switchedOn'
   })
   /** Ends the question. Whatever was not chosen is dropped, so the buttons say so. */
@@ -139,13 +148,14 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
     </>
   ) : (
     <>
-      {isDraft && <Button busy={busy} onClick={() => setAsking(true)}>{t('setup.switchOn')}</Button>}
+      {waiting && <p id="setup-waits" className="hint">{t('setup.notYet')}</p>}
+      {isDraft && <Button busy={busy} aria-describedby={waiting ? 'setup-waits' : undefined} onClick={() => setAsking(true)}>{t('setup.switchOn')}</Button>}
       {edited && <Button kind="other" busy={busy} onClick={keep}>{t('setup.saveDraft')}</Button>}
-      {(edited || both.draft.setup && isDraft) && <Button kind="other" busy={busy} onClick={edited ? leave(() => setMine(undefined)) : discard}>{t(edited ? 'setup.undo' : 'setup.discard')}</Button>}
+      {waiting && <Button kind="other" busy={busy} onClick={edited ? leave(() => setMine(undefined)) : discard}>{t(edited ? 'setup.undo' : 'setup.discard')}</Button>}
     </>
   ))
   return (
-    <Page title={t(kind.title)} tab={t(kind.title)} actions={actions}>
+    <Page title={t(kind.title)} tab={t(kind.title)} actions={actions} staying>
       {error !== undefined && <ProblemNotice error={error} retry={both ? undefined : open} />}
       {conflict && (
         <div className="notice" role="alert" ref={conflictBox} tabIndex={-1}>
@@ -161,7 +171,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
       {both && (
         <>
           <p role="status" ref={state} tabIndex={-1}>
-            <Status kind={isDraft ? 'warn' : 'ok'}>{t(edited ? 'setup.state.edited' : isDraft ? 'setup.state.draft' : 'setup.state.inUse')}</Status> {done && t(done)}
+            <Status kind={isDraft ? 'warn' : 'ok'}>{t(edited ? 'setup.state.edited' : isDraft ? 'setup.state.draft' : 'setup.state.inUse')}</Status> {done && t(done)} {done && switched && kind.effect?.(switched.before, switched.after, t, role)}
           </p>
           <fieldset className="plain" disabled={!!conflict}>
             <kind.Editor setup={shown} onChange={change} />

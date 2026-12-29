@@ -4,7 +4,7 @@ import { Dashboard } from './dashboard/Dashboard'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
-import { roleOf, type Role } from './roles'
+import { MyRole, roleOf, type Role } from './roles'
 import { maySetUp, Setups, setupScreen } from './setup'
 import { ThemeInUse } from './theme/ThemeInUse'
 import { hasUnsavedVisits, visitScreen } from './visits'
@@ -82,7 +82,7 @@ export function App() {
 // every address start afresh, so that nothing typed for one patient shows up for another.
 function Screen({ role, rights }: { role: Role; rights?: string }) {
   const path = usePath()
-  return <Setups path={path}><ThemeInUse /><Boundary key={path}>{path === '/settings' ? <Settings /> : path === '/' ? <Dashboard role={role} rights={rights} /> : <Area path={path} role={role} />}</Boundary></Setups>
+  return <MyRole value={role}><Setups path={path}><ThemeInUse /><Boundary key={path}>{path === '/settings' ? <Settings /> : path === '/' ? <Dashboard role={role} rights={rights} /> : <Area path={path} role={role} />}</Boundary></Setups></MyRole>
 }
 
 function Area({ path }: { path: string; role: Role }) {

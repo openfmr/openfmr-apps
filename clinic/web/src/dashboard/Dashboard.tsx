@@ -2,6 +2,7 @@ import { Boundary, Button, later, Link, Page, Panel, recall, remember, useText }
 import { useState } from 'react'
 import { PatientList } from '../patients/Patients'
 import type { Role } from '../roles'
+import { maySetUp } from '../setup'
 import { useSetup } from '../setup/InUse'
 import { arranged, blocksOf, written, type Block, type DashboardSetup, type Placed } from './blocks'
 import './dashboard.css'
@@ -36,6 +37,7 @@ export function Dashboard({ role, rights }: { role: Role; rights?: string }) {
           <Panel title={t('dashboard.arrange')} actions={<Button kind="other" onClick={() => keep('')}>{t('mode.clinic')}</Button>}>
             <p className="hint">{t('settings.onlyYou')}</p>
             <Arrange blocks={blocks} onChange={(next) => keep(written(next))} />
+            {maySetUp(rights) && <p>{t('dashboard.more')} <Link href="/setup/dashboard">{t('dashboard.moreLink')}</Link></p>}
           </Panel>
         )}
         <Blocks blocks={blocks.filter((b) => !b.hidden)} notice={setup?.notice} rights={rights} />

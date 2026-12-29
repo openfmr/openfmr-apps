@@ -1,10 +1,10 @@
-import { later, Link, Page, UsualFont, useText } from '@openfmr/kit'
-import { useSetups } from './InUse'
+import { later, UsualFont } from '@openfmr/kit'
 import { kinds } from './kinds'
 import type { Kind } from './setups'
 
 // Only administrators need these, so nobody else waits for them.
 const EditSetup = later<{ kind: Kind<any> }>(() => import('./EditSetup'))
+const Overview = later(() => import('./Overview'))
 
 export function setupScreen(path: string) {
   if (path === '/setup') return <UsualFont><Overview /></UsualFont>
@@ -12,26 +12,6 @@ export function setupScreen(path: string) {
   if (!kind) return null
   const edit = <EditSetup kind={kind} />
   return kind.name === 'theme' ? <UsualFont>{edit}</UsualFont> : edit
-}
-
-function Overview() {
-  const { t } = useText()
-  const { setups } = useSetups()
-  return (
-    <Page title={t('setup.title')} tab={t('setup.title')}>
-      <table className="table">
-        <thead><tr><th scope="col">{t('setup.what')}</th><th scope="col">{t('setup.now')}</th></tr></thead>
-        <tbody>
-          {kinds.map((k) => (
-            <tr key={k.name}>
-              <th scope="row"><Link href={`/setup/${k.name}`}>{t(k.title)}</Link></th>
-              <td>{t(setups[k.name]?.problem ? 'setup.now.problem' : setups[k.name]?.setup ? 'setup.now.own' : 'setup.now.usual')}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Page>
-  )
 }
 
 export { Setups } from './InUse'

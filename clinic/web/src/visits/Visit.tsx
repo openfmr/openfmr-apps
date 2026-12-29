@@ -1,4 +1,4 @@
-import { Button, formatDate, formatDateTime, Link, Page, Panel, Problem, ProblemNotice, useText } from '@openfmr/kit'
+import { Button, formatDate, formatDateTime, Link, Page, Panel, Problem, ProblemNotice, toTop, useText } from '@openfmr/kit'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnswersInVisit } from '../forms/AnswersInVisit'
 import { useWords } from '../forms/useWords'
@@ -103,8 +103,10 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       const finishing = sure && ready && !draft.news.length && !draft.newSkips.length
       if (finishing) await draft.finish()
       setAsking(ready && !finishing)
+      if (!ready || finishing || draft.news.length || draft.newSkips.length) toTop()
     } catch (e) {
       setAsking(false)
+      toTop()
       // The clinic may require something since the visit was opened. Then the screen asks for it now.
       if (e instanceof Problem && e.code === 'invalid' && !own.unsaved.length) await own.renewForm()
       if (!draft.missing.length) setError(e)
@@ -130,7 +132,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const { patient, workflow } = visit
   const news = [...draft.news.map(nameOf), ...draft.newSkips.map((k) => stepName(steps.find((s) => s.id === k.step) ?? k))]
   return (
-    <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions}>
+    <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions} staying>
       {blocked && <div className="notice" role="alert"><p>{blocked}</p></div>}
       {error !== undefined && <ProblemNotice error={error} retry={() => finish(false)} />}
       {news.length > 0 && !busy && <div className="notice" role="alert"><p>{t('visits.news', { names: list(news) })}</p></div>}

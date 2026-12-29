@@ -35,7 +35,13 @@ a { color: var(--accent); }
 [data-navigation=top] > .places ul { display: flex; flex-wrap: wrap; padding: 0; }
 main { grid-area: main; min-width: 0; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--pad) * .375) var(--gap); min-height: calc(var(--control) + var(--pad)); padding: calc(var(--pad) * .5) var(--pad); background: var(--surface); border-block-end: 1px solid var(--line); }
+/* Not on a low window, where it would hide what it belongs to. What gets the focus must not end up below it. */
+@media (min-height: 35rem) {
+  .toolbar.staying { position: sticky; inset-block-start: 0; z-index: 1; }
+  html:has(.toolbar.staying) { scroll-padding-block-start: 10rem; }
+}
 .where { display: flex; flex-wrap: wrap; align-items: baseline; gap: calc(var(--pad) * .125) var(--gap); }
+.toolbar .hint { align-self: center; }
 .actions { display: flex; flex-wrap: wrap; gap: calc(var(--pad) * .5); }
 .content { display: grid; align-content: start; gap: var(--gap); padding: var(--pad); }
 
@@ -56,6 +62,7 @@ main { grid-area: main; min-width: 0; }
 .status { font-size: var(--small); font-weight: 600; color: var(--muted); }
 .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }
 .hint { color: var(--muted); font-size: var(--small); }
+.table .hint { font-weight: 400; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--pad) * .5) var(--gap); padding: calc(var(--pad) * .5) calc(var(--pad) * .75); background: var(--surface); border: 1px solid var(--bad); border-radius: var(--corner); color: var(--bad); }
 
 /* Buttons and fields */
