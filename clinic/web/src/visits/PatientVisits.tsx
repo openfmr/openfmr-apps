@@ -1,7 +1,6 @@
-import { Button, call, go, Link, Panel, ProblemNotice, Status, useText } from '@openfmr/kit'
+import { Button, call, formatDateTime, go, Link, Panel, ProblemNotice, Status, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
-import { hasUnsaved, type VisitRecord } from './draft'
-import { formatMoment } from './values'
+import { dropDrafts, hasUnsaved, leftPage, type VisitRecord } from './draft'
 
 type Line = { id: string; started: string; finished: boolean; diagnoses?: string[] }
 type Answer = { visits: Line[]; cursor?: string }
@@ -27,6 +26,8 @@ export function PatientVisits({ patientId }: { patientId: string }) {
     )
     return () => stop.abort()
   }, [address, again])
+
+  useEffect(() => () => { if (!leftPage(`/patients/${patientId}`)) dropDrafts() }, [patientId])
 
   async function more() {
     if (!found?.cursor) return
@@ -67,7 +68,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
           <tbody>
             {found.visits.map((v) => (
               <tr key={v.id}>
-                <td><Link href={`/visits/${v.id}`}>{formatMoment(v.started, language)}</Link></td>
+                <td><Link href={`/visits/${v.id}`}>{formatDateTime(v.started, language)}</Link></td>
                 <td>
                   {v.finished ? <Status>{t('visits.finished')}</Status> : <Status kind="warn">{t('visits.unfinished')}</Status>}
                   {hasUnsaved(v.id) && <> <Status kind="bad">{t('visits.unsaved')}</Status></>}

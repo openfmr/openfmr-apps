@@ -1,9 +1,8 @@
-import { Button, formatDate, Link, Page, Panel, ProblemNotice, Status, useText } from '@openfmr/kit'
+import { Button, formatDate, formatDateTime, Link, Page, Panel, ProblemNotice, Status, useText } from '@openfmr/kit'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { keepDraft, kindOf, openDraft, type Draft, type Row, type VisitRecord } from './draft'
 import { TextRow, VitalRow } from './rows'
 import { stepsOf, unitsOf, vitalIn, type Setup, type Step } from './setup'
-import { formatMoment } from './values'
 import './visits.css'
 
 export function Visit({ id, setup }: { id: string; setup: Setup }) {
@@ -30,7 +29,7 @@ export function Visit({ id, setup }: { id: string; setup: Setup }) {
   const back = visit && { href: `/patients/${visit.patient.id}`, label: t('patients.one') }
   if (!visit) {
     return (
-      <Page title={t('visits.one')}>
+      <Page title={t('visits.one')} tab={t('visits.one')}>
         {error === undefined ? <p role="status">{t('loading')}</p> : <ProblemNotice error={error} retry={() => setAgain(again + 1)} />}
       </Page>
     )
@@ -88,7 +87,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
 
   const { patient } = visit
   return (
-    <Page title={t('visits.one')} back={back} actions={actions}>
+    <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions}>
       {blocked && <div className="notice" role="alert"><p>{blocked}</p></div>}
       {error !== undefined && <ProblemNotice error={error} retry={() => finish(true)} />}
       {children}
@@ -96,8 +95,8 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
         <div><dt>{t('visits.patient')}</dt><dd><Link href={back.href}><bdi>{patient.name || t('patients.noName')}</bdi></Link></dd></div>
         {patient.birthDate && <div><dt>{t('visits.birthDate')}</dt><dd>{formatDate(patient.birthDate, language)}</dd></div>}
         {patient.gender && <div><dt>{t('visits.gender')}</dt><dd>{t(`gender.${patient.gender}`)}</dd></div>}
-        <div><dt>{t('visits.started')}</dt><dd>{formatMoment(visit.started, language)}</dd></div>
-        {visit.ended && <div><dt>{t('visits.ended')}</dt><dd>{formatMoment(visit.ended, language)}</dd></div>}
+        <div><dt>{t('visits.started')}</dt><dd>{formatDateTime(visit.started, language)}</dd></div>
+        {visit.ended && <div><dt>{t('visits.ended')}</dt><dd>{formatDateTime(visit.ended, language)}</dd></div>}
         <div><dt>{t('visits.state')}</dt><dd><span role="status"><Status kind={visit.finished ? 'plain' : 'warn'}>{t(visit.finished ? 'visits.finished' : 'visits.unfinished')}</Status></span></dd></div>
       </dl>
       {visit.finished && unsaved.length > 0 && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} />}

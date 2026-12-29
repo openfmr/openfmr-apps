@@ -116,7 +116,7 @@ test('impossible values are refused, unusual ones questioned, and digits of any 
   await field(page, 'Blood pressure, upper value').fill('80')
   await type(page, 'Blood pressure, lower value', '120')
   await expect(page.getByText('The first value must be higher')).toBeVisible()
-  await page.getByLabel('Unit: Height').selectOption({ label: 'in' })
+  await page.getByLabel('Unit: Height').selectOption('[in_i]')
   await type(page, 'Height', '५८') // 58 in Devanagari
   await saved(page, 'Height')
 
@@ -173,6 +173,30 @@ test('when answers get lost, trying again saves nothing twice', async ({ page })
   await expect(page.getByText('Finished', { exact: true })).toBeVisible()
 })
 
+test('what is typed waits while another page is open, but not after logging out', async ({ page }) => {
+  await begin(page)
+  await page.route('**/parts/*', (route) => route.abort())
+  await type(page, 'Note', 'Not sent yet')
+  await expect(page.getByRole('alert')).toContainText('no connection')
+  await page.getByRole('link', { name: 'Patient', exact: true }).click()
+  await expect(page.getByRole('table', { name: 'Visits' })).toContainText('Not saved')
+  await page.getByRole('table', { name: 'Visits' }).getByRole('link').click()
+  await expect(page.getByText('What you typed before is still here')).toBeVisible()
+  await expect(field(page, 'Note')).toHaveValue('Not sent yet')
+  await accessible(page)
+  await page.unrouteAll()
+  await page.getByRole('button', { name: 'Save now' }).click()
+  await saved(page, 'Note')
+
+  await page.route('**/parts/*', (route) => route.abort())
+  await type(page, 'Diagnosis', 'Secret of this person')
+  await expect(page.getByRole('alert')).toContainText('no connection')
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await page.getByRole('button', { name: 'Start practising' }).click()
+  await expect(field(page, 'Note')).toHaveValue('Not sent yet') // from the server
+  await expect(field(page, 'Diagnosis')).toHaveValue('')
+})
+
 test('two people in the same visit', async ({ page, browser }) => {
   const { visit } = await begin(page)
   await type(page, 'Temperature', '38.0')
@@ -208,9 +232,11 @@ test('two people in the same visit', async ({ page, browser }) => {
 
   // No address of one visit reaches into another, and a finished one stays as it is.
   const [temperature] = await records('Observation', visit)
-  const second = await begin(other, 'Dewi Example')
+  const [dewi] = await save([{ name: [{ text: 'Dewi Example' }] }])
+  const second = crypto.randomUUID()
+  expect((await other.request.put(`/api/visits/${second}`, { data: { patientId: dewi } })).status()).toBe(200)
   const change = { kind: 'vital', vital: 'temperature', value: '41.0', unit: 'Cel', version: temperature!.meta.versionId }
-  expect((await other.request.put(`/api/visits/${second.visit}/parts/${temperature!.id}`, { data: change })).status()).toBe(404)
+  expect((await other.request.put(`/api/visits/${second}/parts/${temperature!.id}`, { data: change })).status()).toBe(404)
   expect((await other.request.put(`/api/visits/${visit}/parts/${temperature!.id}`, { data: change })).status()).toBe(409)
   expect((await records('Observation', visit))[0]!.valueQuantity.value).toBe(39)
   await other.context().close()
@@ -292,14 +318,13 @@ test('the engine stops halfway: nothing is lost, doubled or left in the browser'
   // The restarted practice login has a new key, so the old login ends. What was typed waits in memory.
   await page.getByRole('button', { name: 'Try again' }).first().click()
   await expect(page.getByText('You were logged out')).toBeVisible()
-  await expect(page.getByText('Typed while')).toHaveCount(0)
+  await expect(page.getByText('Typed while')).toBeHidden()
   await page.getByRole('button', { name: 'Start practising' }).click()
-  await expect(page.getByText('What you typed before is still here')).toBeVisible()
   await expect(field(page, 'Pulse')).toHaveValue('92')
-  await page.getByRole('button', { name: 'Save now' }).click()
+  await expect(row(page, 'Pulse')).toContainText('Not saved')
+  await page.getByRole('button', { name: 'Finish visit' }).click() // saves the rest first
   await saved(page, 'Pulse')
   await saved(page, 'Note')
-  await page.getByRole('button', { name: 'Finish visit' }).click()
   await page.getByRole('button', { name: 'Finish now' }).click()
   await expect(page.getByText('Finished', { exact: true })).toBeVisible()
   expect((await records('Observation', visit)).map((o) => [o.valueQuantity.value, o.meta.versionId]).sort()).toEqual([[38.5, '1'], [92, '1']])

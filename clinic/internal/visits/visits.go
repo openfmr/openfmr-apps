@@ -144,7 +144,7 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	if err := server.Read(r, &form); err != nil {
 		return nil, err
 	}
-	if !uuid.MatchString(id) || !fhir.ValidID(form.PatientID) {
+	if !uuid.MatchString(id) {
 		return nil, badRequest
 	}
 	// The engine would refuse an unknown patient too, but with an answer that looks like a mistake in a form.
@@ -208,9 +208,6 @@ func (v *visits) finish(r *http.Request, s server.Session) (any, error) {
 
 // read returns the record of a visit, if it is one that the app shows.
 func (v *visits) read(ctx context.Context, token, id string) (fhir.Record, error) {
-	if !fhir.ValidID(id) {
-		return nil, notFound
-	}
 	encounter, err := v.engine.Read(ctx, token, "Encounter", id)
 	if err != nil {
 		return nil, err

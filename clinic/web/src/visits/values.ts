@@ -46,11 +46,3 @@ export function checkVital(vital: Vital, typed: { value: string; lowerValue: str
   if (+lowerValue >= +value) return { mistake: 'visits.swapped' }
   return { value, lowerValue, unusual: outside(+value, unit.unusual) || outside(+lowerValue, unit.lower.unusual) }
 }
-
-/** A moment in the user's time zone, written the way of their language and region. */
-export function formatMoment(moment: string, language: string) {
-  const at = new Date(moment)
-  if (!moment.includes('T') || Number.isNaN(+at)) return moment
-  const region = navigator.languages.find((l) => l.split('-')[0] === language.split('-')[0]) ?? language
-  return new Intl.DateTimeFormat(region, { dateStyle: 'medium', timeStyle: 'short' }).format(at)
-}

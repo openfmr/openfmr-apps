@@ -65,7 +65,7 @@ func (i *imitation) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if visit == nil {
 			entries = nil
 		}
-		json.NewEncoder(w).Encode(map[string]any{"entry": entries})
+		json.NewEncoder(w).Encode(map[string]any{"resourceType": "Bundle", "entry": entries})
 		return
 	}
 	found := i.records[key]
@@ -125,6 +125,8 @@ func (i *imitation) refuses(want string, f handler, body, visit, part string) {
 		if len(problem.Fields) > 0 {
 			got += " " + problem.Fields[0].Name
 		}
+	} else if errors.Is(err, fhir.ErrBadAddress) {
+		got = "not_found" // the kit answers this for it
 	} else if err != nil {
 		got = err.Error()
 	}
@@ -282,9 +284,9 @@ func TestList(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		asked = append(asked, r.PostFormValue("patient")+" "+r.PostFormValue("_sort")+" "+r.PostFormValue("_cursor"))
-		io.WriteString(w, `{"link":[{"relation":"next","url":"http://x.example/?_cursor=c2"}],"entry":[
-			{"search":{"mode":"match"},"resource":{"id":"v2","status":"in-progress","subject":{"reference":"Patient/p1"},"period":{"start":"2026-03-02T05:00:00Z"}}},
-			{"search":{"mode":"match"},"resource":{"id":"v1","status":"finished","subject":{"reference":"Patient/p1"},"meta":{"lastUpdated":"2026-01-02T05:00:00Z"}}},
+		io.WriteString(w, `{"resourceType":"Bundle","link":[{"relation":"next","url":"http://x.example/?_cursor=c2"}],"entry":[
+			{"search":{"mode":"match"},"resource":{"resourceType":"Encounter","id":"v2","status":"in-progress","subject":{"reference":"Patient/p1"},"period":{"start":"2026-03-02T05:00:00Z"}}},
+			{"search":{"mode":"match"},"resource":{"resourceType":"Encounter","id":"v1","status":"finished","subject":{"reference":"Patient/p1"},"meta":{"lastUpdated":"2026-01-02T05:00:00Z"}}},
 			{"search":{"mode":"include"},"resource":{"resourceType":"Condition","id":"c1","code":{"text":"Flu"},"subject":{"reference":"Patient/p1"},"encounter":{"reference":"Encounter/v1"}}}]}`)
 	}))
 	defer s.Close()

@@ -1,8 +1,8 @@
 // What is typed into a visit, and whether the server has it.
 //
-// This lives outside the screen, in memory only, so that nothing typed is lost when the login
-// ends or someone opens another page. It is never written to the browser's storage. The screen
-// shows it again only after the server has let the current login open the visit.
+// This lives outside the screen, in memory only, so that nothing typed is lost when someone
+// opens another page before it is saved. It is never written to the browser's storage. The
+// screen shows it again only after the server has let the current login open the visit.
 import { call, Problem } from '@openfmr/kit'
 import { defaultSetup, vitalIn, type Setup, type Step } from './setup'
 import { checkVital } from './values'
@@ -81,9 +81,8 @@ export function stateOf(row: Row, setup: Setup): State {
 export class Draft {
   visit?: VisitRecord
   rows: Row[] = []
-  /** Something here was typed before the login ended or the page was left. */
+  /** Something here was typed before the page was left. */
   returned = false
-  loginEnded = false
   private listeners = new Set<() => void>()
   private count = 0
   private saves = 0
@@ -123,6 +122,13 @@ export class Draft {
 
   add(kind: Kind) {
     this.rows.push({ ...this.newRow(kind), added: true })
+    this.tell()
+  }
+
+  clear() {
+    this.rows = []
+    this.visit = undefined
+    this.returned = false
     this.tell()
   }
 
@@ -190,8 +196,7 @@ export class Draft {
       row.saving = false
       row.error = e
       const code = e instanceof Problem ? e.code : ''
-      if (code === 'login_needed') this.loginEnded = true
-      else row.unsure = ['offline', 'engine_unreachable', 'internal', ''].includes(code) ? body : undefined
+      if (code !== 'login_needed') row.unsure = ['offline', 'engine_unreachable', 'internal', ''].includes(code) ? body : undefined
       if (code === 'changed_by_someone_else') await this.load().catch(() => {})
     }
     this.tell()
@@ -205,14 +210,14 @@ export class Draft {
   /** Reads the newest version of the visit, and keeps everything that is typed but not saved. */
   async load(signal?: AbortSignal) {
     const asked = this.saves
-    this.merge(await this.watched(call<VisitRecord>('GET', `/api/visits/${this.id}`, undefined, signal)), asked)
+    this.merge(await call<VisitRecord>('GET', `/api/visits/${this.id}`, undefined, signal), asked)
   }
 
   /** Repeating this is harmless: the server answers the same when the visit is finished already. */
   async finish() {
     if (!this.visit || this.unsaved.length || this.missing.length) return
     try {
-      this.merge(await this.watched(send<VisitRecord>('POST', `/api/visits/${this.id}/finish`, { version: this.visit.version })))
+      this.merge(await send<VisitRecord>('POST', `/api/visits/${this.id}/finish`, { version: this.visit.version }))
     } catch (e) {
       if (!(e instanceof Problem && e.code === 'changed_by_someone_else')) throw e
       await this.load()
@@ -220,18 +225,8 @@ export class Draft {
     }
   }
 
-  private async watched<T>(answer: Promise<T>) {
-    try {
-      return await answer
-    } catch (e) {
-      if (e instanceof Problem && e.code === 'login_needed') this.loginEnded = true
-      throw e
-    }
-  }
-
   private merge(visit: VisitRecord, asked = this.saves) {
     this.visit = visit
-    this.loginEnded = false
     for (const part of visit.parts) {
       const row = this.rows.find((r) => r.id === part.id)
       if (!row) {
@@ -288,16 +283,24 @@ export function openDraft(id: string, setup: Setup = defaultSetup) {
 }
 
 /**
- * Remembers a draft while its screen is open. After that, what is typed stays only if the login
- * ended by itself or the user went to another page. Someone who logs out leaves nothing behind
- * for the next person.
+ * Remembers a draft while its screen is open, and after that if the user went to another page
+ * with something unsaved.
  */
 export function keepDraft(draft: Draft) {
   drafts.set(draft.id, draft)
   return () => {
-    if (location.pathname === `/visits/${draft.id}` && !draft.loginEnded) drafts.clear()
+    if (!leftPage(`/visits/${draft.id}`)) dropDrafts()
     else if (!draft.unsaved.length) drafts.delete(draft.id)
   }
+}
+
+/** When a screen closes at the same address, someone logged out, or another person logged in. */
+export const leftPage = (address: string) => location.pathname !== address
+
+/** Nothing stays for the next person, also if their screen has already got hold of a draft. */
+export function dropDrafts() {
+  for (const draft of drafts.values()) draft.clear()
+  drafts.clear()
 }
 
 export const hasUnsaved = (id: string) => !!drafts.get(id)?.unsaved.length

@@ -18,7 +18,7 @@ export type Unit = {
 export type Vital = {
   /** One that the server knows, such as "temperature". */
   id: string
-  /** The key of a text. */
+  /** The key of a text. A clinic can also write its own words here: they are shown as they are. */
   label: string
   units: Unit[]
   defaultUnit: string

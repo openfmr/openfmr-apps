@@ -33,9 +33,9 @@ export function VitalRow({ draft, row }: { draft: Draft; row: Row }) {
             {hasLower(vital) && <><span aria-hidden="true">/</span><input size={6} value={row.typed.lowerValue} onChange={(e) => draft.type(row, { lowerValue: e.target.value })} aria-label={t('visits.lower', { name })} {...typing} /></>}
             {units.length > 1 ? (
               <select value={row.typed.unit} onChange={(e) => draft.type(row, { unit: e.target.value })} aria-label={t('visits.unitOf', { name })}>
-                {units.map((u) => <option key={u.code} value={u.code}>{unitName(u.code, u.label)}</option>)}
+                {units.map((u) => <option key={u.code} value={u.code}>{`\u2068${unitName(u.code, u.label)}\u2069`}</option>)}
               </select>
-            ) : units.map((u) => <bdi key={u.code} className="visit-unit">{unitName(u.code, u.label)}</bdi>)}
+            ) : units.map((u) => <span key={u.code} className="visit-unit"><bdi>{unitName(u.code, u.label)}</bdi></span>)}
           </div>
         </td>
         <td><RowState draft={draft} row={row} /></td>
