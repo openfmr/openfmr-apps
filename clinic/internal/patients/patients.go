@@ -55,21 +55,13 @@ func Register(app *server.App, engine *fhir.Client) {
 		return map[string]any{"patients": found}, nil
 	})
 	app.Handle("GET /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
-		id := r.PathValue("id")
-		if !fhir.ValidID(id) {
-			return nil, notFound
-		}
-		record, err := engine.Read(r.Context(), s.Token, "Patient", id)
+		record, err := engine.Read(r.Context(), s.Token, "Patient", r.PathValue("id"))
 		if err != nil {
 			return nil, err
 		}
 		return patient(record), nil
 	})
 	app.Handle("PUT /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
-		id := r.PathValue("id")
-		if !fhir.ValidID(id) {
-			return nil, notFound
-		}
 		var f Form
 		if err := server.Read(r, &f); err != nil {
 			return nil, err
@@ -78,15 +70,13 @@ func Register(app *server.App, engine *fhir.Client) {
 		if f.Version == "" {
 			save = register
 		}
-		record, err := save(r.Context(), engine, s.Token, id, f)
+		record, err := save(r.Context(), engine, s.Token, r.PathValue("id"), f)
 		if err != nil {
 			return nil, server.Mistakes(err, places)
 		}
 		return patient(record), nil
 	})
 }
-
-var notFound = &server.Problem{Status: http.StatusNotFound, Code: "not_found"}
 
 // A comma means "or" in a FHIR search, and the others have meanings too.
 var literally = strings.NewReplacer(`\`, `\\`, `,`, `\,`, `|`, `\|`, `$`, `\$`)

@@ -1,7 +1,7 @@
 import { Button, go, Link, Panel, ProblemNotice, useMistakes, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 import { detailsOf, duplicates, isProblem, type Line, merge, mistakesIn, read, same, store, tidy } from './details'
-import { forget, keep, type Draft, useLeaveWarning } from './draft'
+import { type Draft, useLeaveWarning } from './draft'
 import { shown, type FieldSetup } from './fields'
 import { OneField } from './OneField'
 import { People } from './People'
@@ -23,8 +23,8 @@ async function findQuickly(fields: FieldSetup[], d: Draft) {
 // After these nobody knows whether it was saved.
 const unsure = ['offline', 'engine_unreachable', 'internal']
 
-/** Registers a patient, or changes one if the draft has a version. `place` is where it can go on after a new login. */
-export function PatientForm({ setup, place, start, resumed }: { setup: FieldSetup[]; place: string; start: Draft; resumed: boolean }) {
+/** Registers a patient, or changes one if the draft has a version. */
+export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draft }) {
   const { t } = useText()
   const fields = shown(setup)
   const [draft, setDraft] = useState(start)
@@ -51,7 +51,6 @@ export function PatientForm({ setup, place, start, resumed }: { setup: FieldSetu
   useLeaveWarning(!same(tidy(fields, typed), before), t('patients.leave'))
 
   useEffect(() => {
-    forget()
     open.current = true
     return () => void (open.current = false)
   }, [])
@@ -81,11 +80,7 @@ export function PatientForm({ setup, place, start, resumed }: { setup: FieldSetu
     const stop = new AbortController()
     const timer = setTimeout(async () => {
       if (!givenName && !familyName && !phone) return showAlike([])
-      try {
-        showAlike(await find(fields, latest.current, stop.signal))
-      } catch (e) {
-        if (!stop.signal.aborted && isProblem(e, 'login_needed')) keep(place, latest.current)
-      }
+      await find(fields, latest.current, stop.signal).then(showAlike, () => {})
     }, 400)
     return () => {
       clearTimeout(timer)
@@ -135,7 +130,6 @@ export function PatientForm({ setup, place, start, resumed }: { setup: FieldSetu
       }
       if (open.current) go(`/patients/${id}`)
     } catch (e) {
-      if (isProblem(e, 'login_needed')) keep(place, now)
       setError(e)
       setFocus({ on: 'mistake' })
     } finally {
@@ -151,7 +145,6 @@ export function PatientForm({ setup, place, start, resumed }: { setup: FieldSetu
 
   return (
     <>
-      {resumed && <p role="status">{t('patients.resumed')}</p>}
       {conflict && (
         <div ref={conflictBox} tabIndex={-1} role="alert">
           <Panel title={t('patients.differences')}>

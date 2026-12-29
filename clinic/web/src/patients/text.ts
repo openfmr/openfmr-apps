@@ -52,7 +52,6 @@ const en = {
   'patients.sameNow': 'Same as saved',
   'patients.useSaved': 'Use saved',
   'patients.saveAgain': 'What you typed is still here. You can save again: the patient will not be registered twice.',
-  'patients.resumed': 'You were logged out before this was saved. What you typed is still here. Check it, then save.',
   'patients.leave': 'You have not saved. Leave and lose what you typed?',
 } satisfies Record<`patients.${string}`, string>
 
@@ -110,7 +109,6 @@ const ar: typeof en = {
   'patients.sameNow': 'مطابق للمحفوظ',
   'patients.useSaved': 'استخدم المحفوظ',
   'patients.saveAgain': 'ما كتبته لا يزال هنا. يمكنك الحفظ مرة أخرى: لن يُسجل المريض مرتين.',
-  'patients.resumed': 'تم تسجيل خروجك قبل الحفظ. ما كتبته لا يزال هنا. تحقق منه ثم احفظ.',
   'patients.leave': 'لم تحفظ بعد. هل تريد المغادرة وفقدان ما كتبته؟',
 }
 

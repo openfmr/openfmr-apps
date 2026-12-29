@@ -38,6 +38,7 @@ test('register somebody, find them again and correct a mistake', async ({ page }
   await accessible(page)
   await saveButton(page).click()
   await heading(page, 'Nadia Zoe Lindqvist')
+  await expect(page).toHaveTitle('Patient – OpenFMR Clinic') // browsers remember it, so no name
   for (const text of ['April 5, 1990', 'Female', '+00 555 010, ask for Sam', 'behind the market']) await expect(page.getByRole('main').getByText(text).first()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Visits' })).toBeVisible()
   await accessible(page)
@@ -227,11 +228,20 @@ test('what was typed survives the end of the login, and leaving asks first', asy
   await saveButton(page).click()
   await expect(page.getByText('You were logged out')).toBeVisible()
   await page.getByRole('button', { name: 'Start practising' }).click()
-  await expect(page.getByText('What you typed is still here')).toBeVisible()
   await expect(family(page)).toHaveValue('Loggedout')
   await saveButton(page).click()
   await heading(page, 'Loggedout')
   expect(await recordsNamed('Loggedout')).toHaveLength(1)
+  // The same while changing a patient: the version that was read is still known.
+  await page.getByRole('link', { name: 'Change details' }).click()
+  await page.getByLabel('Phone').fill('404')
+  await context.clearCookies()
+  await saveButton(page).click()
+  await page.getByRole('button', { name: 'Start practising' }).click()
+  await expect(page.getByLabel('Phone')).toHaveValue('404')
+  await expect(page.getByRole('alert')).toContainText('Your login had ended')
+  await saveButton(page).click()
+  await expect(page.getByText('404')).toBeVisible()
   // The next patient starts with an empty form.
   await page.getByRole('link', { name: 'Patients' }).first().click()
   await newPatient(page)
@@ -299,8 +309,9 @@ test('the list never offers people from an older search', async ({ page }) => {
 test('a failing "Show more" keeps the people who are already shown', async ({ page }) => {
   await save(Array.from({ length: 21 }, (_, i) => ({ name: [{ family: 'Moresearch', given: [`N${i}`] }] })))
   await login(page)
+  const answer = page.waitForResponse((r) => r.request().postData()?.includes('Moresearch') ?? false)
   await page.getByLabel('Find a patient').fill('Moresearch')
-  await expect(page.locator('tbody tr').first()).toContainText('Moresearch')
+  await answer
   await page.route('**/api/patients/search', (route) => route.abort(), { times: 1 })
   await page.getByRole('button', { name: 'Show more' }).click()
   await expect(page.getByRole('alert')).toContainText('There is no connection')

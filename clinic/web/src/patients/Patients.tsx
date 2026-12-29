@@ -52,7 +52,7 @@ export function Patients() {
   const old = found?.text !== text
   const count = found?.patients.length ?? 0
   return (
-    <Page title={t('patients.title')} actions={<Link className="button main" href="/patients/new">{t('patients.new')}</Link>}>
+    <Page title={t('patients.title')} tab={t('patients.title')} actions={<Link className="button main" href="/patients/new">{t('patients.new')}</Link>}>
       <Field label={t('patients.find')} hint={t('patients.hint')} type="search" autoComplete="off" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
       <div role="status">
         {old && !error && <p>{t('patients.searching')}</p>}
