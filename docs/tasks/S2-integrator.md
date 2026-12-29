@@ -1,6 +1,6 @@
 # S2: handoff of the integrator
 
-Written on 2026-12-29. The four setup lanes (S2-D forms, S2-E start page, S2-F steps, S2-G look) are merged into `main` and pushed: `origin/main` is 8a1e44e. What came after it is only in the local `main`. That yes was for one push; ask the maintainer before every other one.
+Written on 2026-12-29. The four setup lanes (S2-D forms, S2-E start page, S2-F steps, S2-G look) are merged into `main` and pushed up to 8a1e44e. CI failed on that commit, because a page was too wide with the fonts of its computer. The fix, [the summary of a patient](S2-A.md) and the points that were open came after it; `git log origin/main..main` shows what is not pushed. That yes was for one push; ask the maintainer before every other one.
 
 ## What the maintainer decided
 

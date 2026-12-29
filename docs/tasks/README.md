@@ -9,7 +9,7 @@
 | S1-C | openfmr.com, first version | – | In its own repo, `openfmr/openfmr-com` |
 | [S1-D](S1-D.md) | Application look and themes | S1-0 | Merged and reviewed |
 | [S2-0](S2-0.md) | Where a clinic's setup is kept | S1-A, S1-B | Merged and reviewed |
-| [S2-A](S2-A.md) | Summary of a patient | S2-D, S2-F | In work |
+| [S2-A](S2-A.md) | Summary of a patient | S2-D, S2-F | Merged and reviewed |
 | [S2-D](S2-D.md) | Setup of form fields | S2-0 | Merged and reviewed |
 | [S2-E](S2-E.md) | Dashboard | S2-0 | Merged and reviewed |
 | [S2-F](S2-F.md) | Setup of workflow | S2-0 | Merged and reviewed |
