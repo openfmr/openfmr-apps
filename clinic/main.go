@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
+	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
 	"github.com/openfmr/openfmr-apps/clinic/web"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
@@ -40,7 +41,9 @@ func run(ctx context.Context) error {
 		return err
 	}
 	login, err := server.NewPractice(public, listen, setting("CLINIC_PRACTICE_TOKEN_URL", "http://127.0.0.1:8090/dev/token"), map[string]string{
-		"reader": "system/*.rs",            // may look, not save
+		"reader": "system/*.rs", // may look, not save
+		"staff": "system/Patient.cruds system/Encounter.cruds system/Observation.cruds system/ClinicalImpression.cruds system/Condition.cruds" +
+			" system/Questionnaire.rs system/PlanDefinition.rs system/Basic.rs", // may do everything but change the clinic's setup
 		"nobody": "system/Organization.rs", // may not even look at patients
 	})
 	if err != nil {
@@ -65,6 +68,7 @@ func run(ctx context.Context) error {
 	}
 	patients.Register(app, engine)
 	visits.Register(app, engine)
+	setup.Register(app, engine)
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
 	return server.Run(ctx, listen, app)
 }

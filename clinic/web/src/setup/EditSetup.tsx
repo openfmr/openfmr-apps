@@ -1,0 +1,185 @@
+import { Button, call, formatDateTime, Page, Panel, Problem, ProblemNotice, Status, useText, useUnsaved } from '@openfmr/kit'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSetups } from './InUse'
+import { sameSetup as same, type Kind, type Saved } from './setups'
+
+type Both<S> = { current: Saved<S>; draft: Saved<S> }
+type Older<S> = { versions: Saved<S>[]; cursor: string }
+
+/** Where an administrator changes a setup: as a draft first, which nobody works with until it is switched on. */
+export function EditSetup<S>({ kind }: { kind: Kind<S> }) {
+  const address = `/api/setup/${kind.name}`
+  const { t, language } = useText()
+  const { reload } = useSetups()
+  const [both, setBoth] = useState<Both<S>>()
+  const [mine, setMine] = useState<S>()
+  const [older, setOlder] = useState<Older<S>>()
+  const [error, setError] = useState<unknown>()
+  const [conflict, setConflict] = useState<{ theirs: S; looking: boolean }>()
+  const conflictBox = useRef<HTMLDivElement>(null)
+  const state = useRef<HTMLParagraphElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [done, setDone] = useState('')
+
+  const inUse = both?.current.setup ?? kind.usual
+  const kept = both?.draft.setup ?? inUse // what this screen would show if it was opened now
+  const shown = conflict?.looking ? conflict.theirs : mine ?? kept
+  const edited = mine !== undefined && !same(mine, kept)
+  const isDraft = !same(shown, inUse)
+  useUnsaved(edited && t('setup.leave'))
+
+  const read = useCallback(async () => {
+    const [now, past] = await Promise.all([call<Both<S>>('GET', address), call<Older<S>>('POST', `${address}/versions`, {})])
+    setBoth(now)
+    setOlder(past)
+    return now
+  }, [address])
+  const open = useCallback(async () => {
+    setError(undefined)
+    try {
+      await read()
+    } catch (e) {
+      setError(e)
+    }
+  }, [read])
+  useEffect(() => void open(), [open])
+  const asked = !!conflict
+  useEffect(() => {
+    if (asked) conflictBox.current?.focus()
+  }, [asked])
+
+  /** Does one thing. If a colleague was faster, it shows both and lets the person choose. */
+  async function attempt(work: () => Promise<string>) {
+    setBusy(true)
+    setError(undefined)
+    setDone('')
+    try {
+      setDone(await work()) // the key of a text
+    } catch (e) {
+      if (e instanceof Problem && e.code === 'changed_by_someone_else') await ask().catch(setError)
+      else setError(e)
+    } finally {
+      setAsking(false)
+      setBusy(false)
+    }
+  }
+  async function ask() {
+    setMine((m) => m ?? shown)
+    const now = await read()
+    // If they switched something on, that is theirs. The draft can be the one that I just saved.
+    const switched = now.current.version !== both?.current.version
+    setConflict({ theirs: (switched ? undefined : now.draft.setup) ?? now.current.setup ?? kind.usual, looking: false })
+  }
+  const saveDraft = async (setup: S | null) => {
+    const draft = await call<Saved<S>>('PUT', `${address}/draft`, { setup, version: both?.draft.version ?? '' })
+    setBoth((b) => b && { ...b, draft })
+    setMine((m) => (setup === null || same(m, setup) ? undefined : m)) // it may have been changed since
+    return draft
+  }
+  const keep = () => attempt(async () => {
+    await saveDraft(shown)
+    return 'setup.draftSaved'
+  })
+  const discard = () => attempt(async () => {
+    await saveDraft(null)
+    return 'setup.discarded'
+  })
+  const switchOn = () => attempt(async () => {
+    const draft = edited || !both?.draft.setup ? await saveDraft(shown) : both.draft
+    await call('POST', `${address}/use`, { draft: draft.version, current: both?.current.version ?? '' })
+    await Promise.all([read(), reload()])
+    return 'setup.switchedOn'
+  })
+  /** Ends the question. Whatever was not chosen is dropped, so the buttons say so. */
+  function choose(theirs: boolean) {
+    if (theirs) setMine(same(conflict!.theirs, kept) ? undefined : conflict!.theirs)
+    setConflict(undefined)
+    state.current?.focus()
+  }
+  /** Buttons that go away when pressed leave the focus here. */
+  const leave = (work: () => void) => () => {
+    work()
+    state.current?.focus()
+  }
+  const change = (setup: S) => {
+    setMine(setup)
+    setDone('')
+    setAsking(false)
+  }
+
+  async function showOlder() {
+    try {
+      const more = await call<Older<S>>('POST', `${address}/versions`, { cursor: older?.cursor })
+      setOlder((o) => o && { versions: [...o.versions, ...more.versions], cursor: more.cursor })
+    } catch (e) {
+      setError(e)
+    }
+  }
+
+  const actions = both && !conflict && (asking ? (
+    <>
+      <p id="setup-sure" className="hint">{t('setup.sure')}</p>
+      <Button busy={busy} aria-describedby="setup-sure" onClick={switchOn}>{t('setup.switchOnNow')}</Button>
+      <Button kind="other" autoFocus aria-describedby="setup-sure" onClick={leave(() => setAsking(false))}>{t('setup.goBack')}</Button>
+    </>
+  ) : (
+    <>
+      {isDraft && <Button busy={busy} onClick={() => setAsking(true)}>{t('setup.switchOn')}</Button>}
+      {edited && <Button kind="other" busy={busy} onClick={keep}>{t('setup.saveDraft')}</Button>}
+      {(edited || both.draft.setup && isDraft) && <Button kind="other" busy={busy} onClick={edited ? leave(() => setMine(undefined)) : discard}>{t(edited ? 'setup.undo' : 'setup.discard')}</Button>}
+    </>
+  ))
+  return (
+    <Page title={t(kind.title)} tab={t(kind.title)} actions={actions}>
+      {error !== undefined && <ProblemNotice error={error} retry={both ? undefined : open} />}
+      {conflict && (
+        <div className="notice" role="alert" ref={conflictBox} tabIndex={-1}>
+          <p>{t('setup.conflict')} {t(conflict.looking ? 'setup.showsTheirs' : 'setup.showsMine')}</p>
+          <div className="actions">
+            <Button kind="other" onClick={() => setConflict({ ...conflict, looking: !conflict.looking })}>{t(conflict.looking ? 'setup.lookAtMine' : 'setup.lookAtTheirs')}</Button>
+            <Button kind="other" onClick={() => choose(true)}>{t('setup.useTheirs')}</Button>
+            <Button kind="other" onClick={() => choose(false)}>{t('setup.keepMine')}</Button>
+          </div>
+        </div>
+      )}
+      {!both && error === undefined && <p role="status">{t('loading')}</p>}
+      {both && (
+        <>
+          <p role="status" ref={state} tabIndex={-1}>
+            <Status kind={isDraft ? 'warn' : 'ok'}>{t(edited ? 'setup.state.edited' : isDraft ? 'setup.state.draft' : 'setup.state.inUse')}</Status> {done && t(done)}
+          </p>
+          <fieldset className="plain" disabled={!!conflict}>
+            <kind.Editor setup={shown} onChange={change} />
+            <Panel title={t('setup.start')}>
+              <p className="hint">{t('setup.startHint')}</p>
+              <div className="actions">
+                {kind.starts.map((s) => <Button key={s.label} kind="other" onClick={() => change(s.setup)}>{t(s.label)}</Button>)}
+              </div>
+            </Panel>
+            {older && older.versions.length > 0 && (
+              <Panel title={t('setup.versions')}>
+                <table className="table">
+                  <thead><tr><th scope="col">{t('setup.since')}</th><th scope="col">{t('setup.content')}</th><th scope="col"><span className="hidden">{t('setup.open')}</span></th></tr></thead>
+                  <tbody>
+                    {older.versions.map((v) => {
+                      const when = v.saved ? formatDateTime(v.saved, language) : ''
+                      return (
+                        <tr key={v.version}>
+                          <th scope="row">{when}</th>
+                          <td>{v.setup ? kind.summary(v.setup, t) : t('setup.unreadable')}</td>
+                          <td>{v.version === both.current.version ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} onClick={() => change(v.setup!)}>{t('setup.open')}</Button>}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                {older.cursor && <Button kind="other" onClick={showOlder}>{t('setup.showOlder')}</Button>}
+              </Panel>
+            )}
+          </fieldset>
+        </>
+      )}
+    </Page>
+  )
+}

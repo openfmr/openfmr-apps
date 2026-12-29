@@ -58,12 +58,14 @@ func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, 
 			}
 		}
 		form := url.Values{}
+		rights := ""
 		if who.As != "" {
 			scope, known := p.rights[who.As]
 			if !known {
 				Fail(w, http.StatusBadRequest, "bad_request")
 				return
 			}
+			rights = scope
 			form.Set("scope", scope)
 		}
 		asked := time.Now()
@@ -87,7 +89,7 @@ func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, 
 			Fail(w, http.StatusBadGateway, "engine_unreachable")
 			return
 		}
-		s := Session{Token: answer.Token, Expires: asked.Add(time.Duration(answer.Seconds) * time.Second)}
+		s := Session{Rights: rights, Token: answer.Token, Expires: asked.Add(time.Duration(answer.Seconds) * time.Second)}
 		if err := start(w, r, s); err != nil {
 			Fail(w, http.StatusInternalServerError, "internal")
 			return

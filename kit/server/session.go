@@ -15,6 +15,9 @@ type Session struct {
 	UserName string
 	Token    string
 	Expires  time.Time // when the token stops working
+	// Rights are the scopes of the token, or "" if they are not known. The screens use them only
+	// to leave out what someone can't do. Whether they may is always the engine's decision.
+	Rights string
 }
 
 // Store keeps sessions. Use one that several servers can share when you run more than one.

@@ -229,7 +229,7 @@ func (a *App) showSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if found {
-			answer["loggedIn"], answer["userName"] = true, s.UserName
+			answer["loggedIn"], answer["userName"], answer["rights"] = true, s.UserName, s.Rights
 		}
 	}
 	Send(w, http.StatusOK, answer)

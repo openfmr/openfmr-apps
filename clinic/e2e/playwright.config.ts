@@ -11,8 +11,10 @@ export default defineConfig({
   workers: 3,
   projects: [
     { name: 'empty', testMatch: '00-start.spec.ts', grepInvert: /@stops-engine/ },
-    { name: 'files', testIgnore: '00-start.spec.ts', grepInvert: /@stops-engine/, dependencies: ['empty'] },
-    { name: 'stops', grep: /@stops-engine/, dependencies: ['files'], workers: 1 },
+    { name: 'files', testIgnore: ['00-start.spec.ts', '**/setup.spec.ts'], grepInvert: /@stops-engine/, dependencies: ['empty'] },
+    // It changes the form for everybody.
+    { name: 'setup', testMatch: 'setup.spec.ts', dependencies: ['files'] },
+    { name: 'stops', grep: /@stops-engine/, dependencies: ['setup'], workers: 1 },
   ],
   forbidOnly: true,
   reporter: 'list',

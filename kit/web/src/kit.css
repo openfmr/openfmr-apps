@@ -49,6 +49,7 @@ main { grid-area: main; min-width: 0; }
 .table th, .table td { padding: var(--cell); border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; }
 .table th { color: var(--muted); font-size: var(--small); font-weight: 600; }
 .table tbody tr:last-child > * { border-block-end: 0; }
+.table thead th { overflow-wrap: normal; }
 .table tbody tr:hover { background: var(--selected); }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); gap: calc(var(--pad) * .5) var(--gap); }
 .facts dt { color: var(--muted); font-size: var(--small); }
@@ -64,6 +65,8 @@ main { grid-area: main; min-width: 0; }
 .button.main:hover { text-decoration: underline; }
 .button.bar { border-color: currentColor; background: none; color: inherit; }
 .button.bar:hover { text-decoration: underline; }
+fieldset.plain { display: contents; }
+.button:disabled { opacity: .5; cursor: default; }
 .button[aria-disabled] { opacity: .65; cursor: progress; }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: var(--gap); align-items: start; }
 .form > .wide, .form > .actions, .form > .notice { grid-column: 1 / -1; }

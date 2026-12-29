@@ -123,9 +123,10 @@ func TestEveryMeeting(t *testing.T) {
 
 		// Once it is cleared, nobody can change or remove it any more.
 		{"cleared", "nothing", "200", same, same},
-		{"cleared", "changed", "ask 111> then 200", "", same},
+		// If the clear may have arrived, saving again keeps what the other person wrote.
+		{"cleared", "changed", "ask 111> then 200", "", "ask 111>111 then 111 200"},
 		{"cleared", "removed", "200", "", same},
-		{"cleared", "added", "ask 100> then 200 300", "ask 300> then 200", same},
+		{"cleared", "added", "ask 100> then 200 300", "ask 300>300 then 200 300", same},
 
 		// Nothing was recorded, so others can change or remove it only once it is there.
 		{"new", "nothing", "122", same, same},
@@ -259,7 +260,7 @@ func TestEveryMeetingAtABirthDate(t *testing.T) {
 		{"1990", "1985", "1985", "", "ask >1985"},
 		{"1990", "", "1986", "", "1986"},
 		{"1990", "", "1986", "1970", "ask 1970>1986"},
-		{"1990", "", "", "1970", "ask 1970>"},
+		{"1990", "", "", "1970", "ask 1970>1970"},
 		{"", "1985", "", "1985", ""},
 		{"", "1985", "", "1970", "ask 1970>"},
 		{"", "1985", "1985", "", "ask >1985"},
@@ -387,5 +388,95 @@ func TestSavedAtTheSameMoment(t *testing.T) {
 	}
 	if err := c.send(Form{Version: "0", Read: &r, Fields: all(typed)}); !errors.Is(err, fhir.ErrChanged) || reading(c.stored).Phone != "111" {
 		t.Errorf("got %v, %v", err, c.stored)
+	}
+}
+
+// Two phones are recorded, and the form shows 100. Somebody else leaves the record with `now`.
+// An outcome reads like those of TestEveryMeeting.
+func TestNeverLosesWhatAColleagueDid(t *testing.T) {
+	const noLists = "no lists"
+	for what, c := range map[string]struct {
+		tried []string
+		typed string
+		now   string
+		lists string
+		want  string
+	}{
+		// My clear arrived, so 100 is gone already. Saving again must not take another one.
+		"clear lost, the other phone corrected":          {[]string{""}, "", "201", "", "ask 201>201 then 201"},
+		"clear lost, corrected and one added":            {[]string{""}, "", "201 300", "", "ask 201>201 then 201 300"},
+		"change and clear lost, the other one corrected": {[]string{"122", ""}, "", "201", "", "ask 201>201 then 201"},
+		"clear lost, another one typed, other corrected": {[]string{""}, "122", "201", "", "ask >122 then 201 122"},
+		"clear lost, nothing else happened":              {[]string{""}, "", "200", "", "200"},
+
+		"clear lost, the other phone typed, one added": {[]string{""}, "200", "200 300", "", "ask 300>300 then 200 300"},
+
+		// 200 was there all the time, so finding it says nothing about 100.
+		"typed the other phone, 100 corrected":           {nil, "200", "111 200", "", "ask 111>200 then 200 200"},
+		"typed the other phone, 100 corrected, now last": {nil, "200", "200 111", "", "ask 111>200 then 200 200"},
+		"typed the other phone, 100 removed":             {nil, "200", "200", "", "200"},
+		"typed the same as a colleague":                  {nil, "300", "300 200", "", "300 200"},
+		"typed the same as a colleague, and another one": {nil, "300", "111 200 300", "", "ask 111>300 then 300 200 300"},
+		"typed the other phone and lost, then corrected": {[]string{"200"}, "200", "111 200", "", "ask 111>200 then 200 200"},
+
+		// Without the lists nobody knows what else was there, so nothing recorded is replaced.
+		"no lists, 100 removed":                {[]string{"122"}, "122", "", noLists, "ask >122 then 122"},
+		"no lists, 100 removed, 200 stays":     {nil, "122", "200", noLists, "ask >122 then 200 122"},
+		"no lists, clear lost":                 {[]string{""}, "", "200", noLists, "ask > then 200"},
+		"no lists, 100 still there":            {[]string{"122"}, "122", "100 200", noLists, "ask 100>122 then 122 200"},
+		"no lists, mine arrived, then another": {[]string{"122"}, "133", "122 200", noLists, "ask 122>133 then 133 200"},
+		"no lists, mine arrived":               {[]string{"122"}, "122", "122 200", noLists, "ask 122>122 then 122 200"},
+	} {
+		clinic := newClinic(t, `{"resourceType":"Patient","id":"p1","name":[{"family":"Rai"}],"telecom":[{"system":"phone","value":"100"},{"system":"phone","value":"200"}]}`)
+		r := reading(clinic.stored)
+		if c.lists == noLists {
+			r.Names, r.Phones, r.Addresses = nil, nil, nil
+		}
+		phone := func(v string) Fields { d := r.Details; d.Phone = v; return all(d) }
+		f := Form{Version: "0", Read: &r, Fields: phone(c.typed)}
+		for _, v := range c.tried {
+			f.Tried = append(f.Tried, phone(v))
+		}
+		var phones []any
+		for _, v := range strings.Fields(c.now) {
+			phones = append(phones, kinds["phone"].entry(v))
+		}
+		theirs := fhir.Record{"resourceType": "Patient", "id": "p1", "name": []any{map[string]any{"family": "Rai"}}}
+		if len(phones) > 0 {
+			theirs["telecom"] = phones
+		}
+		clinic.save(theirs)
+
+		got := ""
+		if clinic.send(f) != nil {
+			if now := strings.Join(reading(clinic.stored).Phones, " "); now != c.now {
+				t.Errorf("%s: asked, but changed it to %s", what, now)
+			}
+			answer := compare(clinic.stored, f)
+			if what == "clear lost, another one typed, other corrected" && len(answer.Gone) != 0 {
+				t.Errorf("%s: says that somebody else removed it", what)
+			}
+			got = "ask " + answer.Read.Phone + ">" + answer.Typed.Phone + " then "
+			if err := clinic.send(Form{Version: answer.Version, Fields: all(answer.Typed), Read: &answer.Read}); err != nil {
+				t.Errorf("%s: asked twice", what)
+			}
+		}
+		if got += strings.Join(reading(clinic.stored).Phones, " "); got != c.want {
+			t.Errorf("%s: got %q, want %q", what, got, c.want)
+		}
+	}
+}
+
+// A form that changes only the birth date must notice as well that its read lacks the lists.
+func TestAsksIfTheListsAreMissing(t *testing.T) {
+	clinic := newClinic(t, `{"resourceType":"Patient","id":"p1","name":[{"family":"Rai"}],"telecom":[{"system":"phone","value":"100"}]}`)
+	r := reading(clinic.stored)
+	r.Phones = nil
+	typed := r.Details
+	typed.BirthDate = "1985"
+	f := Form{Version: "0", Read: &r, Fields: all(typed), Tried: []Fields{all(typed)}}
+	clinic.save(record(t, `{"resourceType":"Patient","id":"p1","name":[{"family":"Rai"}]}`))
+	if err := clinic.send(f); !errors.Is(err, fhir.ErrChanged) {
+		t.Errorf("got %v, %v", err, clinic.stored)
 	}
 }

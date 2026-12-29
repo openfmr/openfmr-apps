@@ -139,6 +139,50 @@ func (c *Client) Read(ctx context.Context, token, kind, id string) (Record, erro
 	return record, nil
 }
 
+type history struct {
+	ResourceType string
+	Entry        []struct {
+		Resource Record
+		Response struct{ Etag string }
+	}
+	Link []struct{ Relation, URL string }
+}
+
+// History returns older versions of a record too, the newest first, up to 20 on a page.
+func (c *Client) History(ctx context.Context, token, kind, id, cursor string) (Page, error) {
+	if !validType(kind) || !ValidID(id) || cursor != "" && !ValidID(cursor) {
+		return Page{}, ErrBadAddress
+	}
+	path := kind + "/" + id + "/_history"
+	if cursor != "" {
+		path += "?_before=" + url.QueryEscape(cursor)
+	}
+	var bundle history
+	if err := c.do(ctx, token, http.MethodGet, path, "", nil, "", &bundle); err != nil {
+		return Page{}, err
+	}
+	if bundle.ResourceType != "Bundle" {
+		return Page{}, ErrUnreachable
+	}
+	var page Page
+	for _, e := range bundle.Entry {
+		if e.Resource != nil { // a deletion has none
+			page.Matches = append(page.Matches, e.Resource)
+		}
+	}
+	for _, l := range bundle.Link {
+		if l.Relation != "next" {
+			continue
+		}
+		u, err := url.Parse(l.URL)
+		if err != nil || u.Query().Get("_before") == "" {
+			return Page{}, fmt.Errorf("%w: its link to older versions is not usable", ErrUnreachable)
+		}
+		page.Cursor = u.Query().Get("_before")
+	}
+	return page, nil
+}
+
 // Create saves a new record and lets the engine choose its id. Repeating it saves a second one.
 func (c *Client) Create(ctx context.Context, token string, record Record) (Record, error) {
 	kind, _ := record["resourceType"].(string)
@@ -171,6 +215,55 @@ func (c *Client) CreateAs(ctx context.Context, token, id string, record Record) 
 	}
 	record["id"] = id
 	return c.save(ctx, token, http.MethodPut, kind+"/"+id, record, "")
+}
+
+// CreateFixed saves the first version of a record whose id everybody knows, such as a setting.
+// If somebody else saved one, also in the same moment, theirs stays and it returns ErrChanged.
+// Unlike CreateAs it also saves over a deletion.
+func (c *Client) CreateFixed(ctx context.Context, token, id string, record Record) (Record, error) {
+	kind, _ := record["resourceType"].(string)
+	if !validType(kind) || !ValidID(id) {
+		return nil, ErrBadAddress
+	}
+	record["id"] = id
+	path := kind + "/" + id
+	_, err := c.Read(ctx, token, kind, id)
+	var refused *Refused
+	switch {
+	case err == nil:
+		return nil, ErrChanged
+	case errors.As(err, &refused) && refused.Status == http.StatusGone:
+		var past history
+		if err := c.do(ctx, token, http.MethodGet, path+"/_history", "", nil, "", &past); err != nil {
+			return nil, err
+		}
+		if len(past.Entry) == 0 || past.Entry[0].Response.Etag == "" {
+			return nil, ErrUnreachable
+		}
+		if past.Entry[0].Resource != nil {
+			return nil, ErrChanged // it is back already
+		}
+		return c.save(ctx, token, http.MethodPut, path, record, past.Entry[0].Response.Etag)
+	case !errors.As(err, &refused) || refused.Status != http.StatusNotFound:
+		return nil, err
+	}
+	saved, err := c.save(ctx, token, http.MethodPut, path, record, "")
+	if err != nil || Version(saved) == "1" {
+		return saved, err
+	}
+	// The engine can't refuse a second first save, so this one went over somebody else's. Put
+	// theirs back, unless it was changed again since.
+	var past history
+	if err := c.do(ctx, token, http.MethodGet, path+"/_history", "", nil, "", &past); err != nil {
+		return nil, err
+	}
+	if len(past.Entry) > 1 && Version(past.Entry[0].Resource) == Version(saved) && past.Entry[1].Resource != nil {
+		theirs := past.Entry[1].Resource
+		if _, err := c.save(ctx, token, http.MethodPut, path, theirs, `W/"`+Version(saved)+`"`); err != nil {
+			return nil, err
+		}
+	}
+	return nil, ErrChanged
 }
 
 // Update saves a changed record. The record must be one that was read, with its version,
