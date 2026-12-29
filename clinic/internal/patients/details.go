@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/openfmr/openfmr-apps/kit/fhir"
@@ -43,7 +44,7 @@ func (f Form) over(d Details) Details {
 		{&d.Gender, f.Gender}, {&d.Phone, f.Phone}, {&d.Address, f.Address},
 	} {
 		if field.from != nil {
-			*field.to = strings.TrimSpace(*field.from)
+			*field.to = strings.TrimSpace(plain(*field.from))
 		}
 	}
 	d.GivenName, d.FamilyName, d.Phone = tidy(d.GivenName), tidy(d.FamilyName), tidy(d.Phone)
@@ -219,7 +220,17 @@ func possibleBirth(date string, now time.Time) bool {
 	return date >= "1850" && date <= now.UTC().AddDate(0, 0, 1).Format(layout)
 }
 
-func tidy(s string) string { return strings.Join(strings.Fields(s), " ") }
+func tidy(s string) string { return strings.Join(words(s), " ") }
+
+// plain removes control characters, which a record can't hold, but keeps the lines.
+func plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
+			return -1
+		}
+		return r
+	}, s)
+}
 
 // nameParts returns the two halves of a name. One that was only written down as a whole
 // counts as the given name, because nobody but its owner knows where to cut it.

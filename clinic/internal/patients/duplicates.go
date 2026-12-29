@@ -18,6 +18,9 @@ const mostDuplicates = 5
 // the engine for everybody with the same names, the same birth date and a name in common,
 // or the same phone, and then leaves out those who only look alike to a search.
 func duplicates(ctx context.Context, engine *fhir.Client, token string, d Details) ([]Line, error) {
+	if !possibleBirth(d.BirthDate, time.Now()) {
+		d.BirthDate = "" // half typed, so it says nothing about anybody yet
+	}
 	var searches []url.Values
 	names := searchNames(d)
 	if len(names) > 0 {
@@ -27,7 +30,7 @@ func duplicates(ctx context.Context, engine *fhir.Client, token string, d Detail
 			some = append(some, literally.Replace(n))
 		}
 		searches = append(searches, all)
-		if len(d.BirthDate) > 4 && possibleBirth(d.BirthDate, time.Now()) {
+		if len(d.BirthDate) > 4 {
 			searches = append(searches, url.Values{"name": {strings.Join(some, ",")}, "birthdate": {d.BirthDate}})
 		}
 	}

@@ -30,7 +30,7 @@ func TestName(t *testing.T) {
 }
 
 func TestConditions(t *testing.T) {
-	got := conditions(` Asha  Rai,x `)["name"]
+	got := conditions(" Asha\x00 Rai,x ")["name"]
 	if !slices.Equal(got, []string{"Asha", `Rai\,x`}) {
 		t.Errorf("got %q", got)
 	}
