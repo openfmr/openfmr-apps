@@ -1,5 +1,7 @@
 /* Only how things are placed. Colours, sizes and spacing come from the kit. */
-.visit-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
-.visit-pair { display: flex; align-items: center; gap: var(--gap); }
-.visit-text { white-space: pre-wrap; }
-.visit-vitals td, .visit-vitals tbody th { vertical-align: middle; }
+@layer kit {
+  .visit-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
+  .visit-pair { display: flex; align-items: center; gap: var(--gap); }
+  .visit-text { white-space: pre-wrap; }
+  .visit-vitals td, .visit-vitals tbody th { vertical-align: middle; }
+}

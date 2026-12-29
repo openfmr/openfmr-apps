@@ -11,6 +11,15 @@ Covers the clinic app from your brief, plus the patient portal, admin console, a
 - **Scaling:** engine and apps keep no state, so add copies behind the proxy. Then add a PostgreSQL standby, then split tenants across databases.
 - **Speed:** static screens, small bundles, one app request per screen with engine calls made in parallel. S0 sets limits on a slow connection and cheap tablet; CI fails above them.
 
+## Customisable by each clinic, without programming
+
+- **Look:** name, logo, colours, fonts, sizes, corners, spacing and menu position come from a theme folder. Clinics can add CSS of their own. Unreadable colours are refused.
+- **Forms:** hide, reorder, rename or require fields, and add fields of their own. Saved as Questionnaire and QuestionnaireResponse.
+- **Dashboard:** choose and arrange blocks for each role.
+- **Workflow:** the steps of a visit, who does each, and what must be done before the next. Saved as PlanDefinition.
+- **Easy setup:** start from a ready-made setup, change it on screen with a preview, try it, then switch it on. Every change can be undone, because the engine keeps old versions.
+- **Limits:** a setup can't switch off safety checks, hide what is already recorded, or give anyone more rights.
+
 ## Security (confidentiality, integrity, availability)
 
 - **Confidentiality:** the browser gets only a random session id in a secure cookie; tokens stay on the server. Roles are enforced by engine scopes. Patient searches use POST, so names stay out of addresses and logs. The portal is a separate process with separate sessions from staff apps.
@@ -26,13 +35,13 @@ A sprint ends when its check passes, not on a date. Lanes in a sprint run at the
   - **S0 (nothing parallel):** repo, `AGENTS.md`, kit skeleton, practice login, session, API contracts between screens and server, CI, browser test against a real engine. *Check: log in and see an empty patient list.*
 - **Phase 1, a visit from start to finish**
   - **S1:** A) register, find, edit patients, duplicates. B) visit, vital signs, note, diagnosis. C) website v1: products, docs, honest status.
-  - **S2:** A) patient summary. B) edit conflicts, engine down, no permission. C) two countries, one non-Latin script, right-to-left, accessibility. *Check: a newcomer completes a visit unaided, and it survives a restart.*
+  - **S2:** A) patient summary. B) edit conflicts, engine down, no permission. C) two countries, one non-Latin script, right-to-left, accessibility. D) setup of forms, dashboard and workflow, and a theme editor. *Check: a newcomer completes a visit unaided, it survives a restart, and someone who can't program adds a field, a dashboard block and a visit step.*
 - **Phase 2, a clinic's day**
   - **S3:** A) real login server and four roles. B) schedule and check-in. C) prescriptions and allergy warnings.
   - **S4:** A) orders, results, review. B) printing. C) one-command self-hosting, backup and restore. *Check: each role is refused by the engine, not only hidden on screen.*
 - **Phase 3, make it their own, and patient portal**
-  - **S5:** A) forms. B) tasks, templates, care plans. C) portal: staff invite, login, own summary, visits, prescriptions.
-  - **S6:** A) clinic settings and staff messages. B) portal: appointment requests, forms, messages, released results. *Check: patient A can never reach patient B's records, by any route.*
+  - **S5:** A) forms for any purpose, beyond the patient and visit forms of S2. B) tasks, templates, care plans. C) portal: staff invite, login, own summary, visits, prescriptions.
+  - **S6:** A) remaining clinic settings and staff messages. B) portal: appointment requests, forms, messages, released results. *Check: patient A can never reach patient B's records, by any route.*
 - **Phase 4, admin console and hosting**
   - **S7:** A) console: clinics, staff, roles, patient access, FHIR packages, audit view. B) billing basics. C) guide to building your own app.
   - **S8:** A) hosted sign-up and operations. B) updates, monitoring, load and failover tests. C) website hosting pages. *Check: restore and failover are rehearsed and timed.*

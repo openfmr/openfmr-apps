@@ -1,6 +1,6 @@
-import { Title, useText } from '@openfmr/kit'
+import { Page, useText } from '@openfmr/kit'
 
 export function EditPatient(_: { id: string }) {
   const { t } = useText()
-  return <><Title>{t('patients.edit')}</Title><p>{t('soon')}</p></>
+  return <Page title={t('patients.edit')}><p>{t('soon')}</p></Page>
 }
