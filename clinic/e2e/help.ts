@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process'
 export const enginePort = Number(process.env.OPENFMR_TEST_PORT ?? 8092)
 export const engine = `http://127.0.0.1:${enginePort}`
 
-/** Logs in with every right, or as "reader", who can't save, or "nobody", who can't look either. */
-export async function login(page: Page, as?: 'reader' | 'nobody') {
+/** Logs in with every right, or as "staff", who can't change the setup, "reader", who can't save, or "nobody", who can't look either. */
+export async function login(page: Page, as?: 'staff' | 'reader' | 'nobody') {
   if (as) {
     expect((await page.request.post('/api/login/practice', { data: { as } })).status()).toBe(204)
     await page.goto('/')

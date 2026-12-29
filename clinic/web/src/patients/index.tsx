@@ -1,11 +1,11 @@
 import { match } from '@openfmr/kit'
 import { EditPatient } from './EditPatient'
-import { fields } from './fields'
+import type { FieldSetup } from './fields'
 import { NewPatient } from './NewPatient'
 import { Patient } from './Patient'
 import { Patients } from './Patients'
 
-export function patientScreen(path: string) {
+export function patientScreen(path: string, fields: FieldSetup[]) {
   if (path === '/') return <Patients />
   if (path === '/patients/new') return <NewPatient setup={fields} />
   const edit = match('/patients/:id/edit', path)
