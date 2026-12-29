@@ -1,4 +1,4 @@
-import { call, Frame, Link, Page, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
+import { call, Frame, Link, mayLeave, Page, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Login } from './Login'
 import { Settings } from './Settings'
@@ -40,6 +40,7 @@ export function App() {
   }, [load])
 
   async function logout() {
+    if (!mayLeave()) return
     try {
       await call('DELETE', '/api/session')
       user.current = undefined // nothing waits after a logout, even if an old answer comes late

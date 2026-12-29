@@ -58,13 +58,16 @@ export function useText() {
   return text
 }
 
+// "en" alone would mean American dates. The browser knows which English a person uses.
+const regional = (language: string) => navigator.languages.find((l) => l.split('-')[0] === language) ?? language
+
 /** Shows a FHIR date, which may be only a year or a month. It never shifts to another day. */
 export function formatDate(date: string, language: string) {
   const [year, month, day] = date.split('-').map(Number)
   if (!year) return date
   const at = new Date(Date.UTC(2000, (month ?? 1) - 1, day ?? 1))
   at.setUTCFullYear(year)
-  return new Intl.DateTimeFormat(language, {
+  return new Intl.DateTimeFormat(regional(language), {
     timeZone: 'UTC',
     year: 'numeric',
     ...(month && { month: 'long' }),
@@ -76,5 +79,5 @@ export function formatDate(date: string, language: string) {
 export function formatDateTime(moment: string, language: string) {
   const at = new Date(moment)
   if (Number.isNaN(at.getTime())) return moment
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(at)
+  return new Intl.DateTimeFormat(regional(language), { dateStyle: 'medium', timeStyle: 'short' }).format(at)
 }

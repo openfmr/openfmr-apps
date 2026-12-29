@@ -1,22 +1,66 @@
-import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react'
+import { useEffect, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react'
 
 // Addresses hold ids at most, never names or other patient data: browsers remember them.
 
 const changed = 'openfmr:address'
 
-function subscribe(f: () => void) {
-  addEventListener('popstate', f)
-  addEventListener(changed, f)
-  return () => {
-    removeEventListener('popstate', f)
-    removeEventListener(changed, f)
-  }
+// The address that is shown. It differs from the browser's only while we ask whether to leave.
+let shown = location.pathname
+let place = Number(history.state?.place ?? 0) // counts up, to know which way Back or Forward went
+history.replaceState({ place }, '')
+
+const questions = new Set<string>()
+
+/** Asks, if a screen has something unsaved. True means that it may close. */
+export function mayLeave() {
+  const [question] = questions
+  return question === undefined || confirm(question)
 }
 
-export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname)
+/** While `question` is a text, it is asked before a link, Back, Log out or closing the page loses what was typed. */
+export function useUnsaved(question: string | false) {
+  useEffect(() => {
+    if (!question) return
+    const closing = (e: BeforeUnloadEvent) => e.preventDefault()
+    questions.add(question)
+    addEventListener('beforeunload', closing)
+    return () => {
+      questions.delete(question)
+      removeEventListener('beforeunload', closing)
+    }
+  }, [question])
+}
 
-export function go(path: string) {
-  history.pushState(null, '', path)
+let returning = false
+addEventListener('popstate', () => {
+  const next = Number(history.state?.place ?? 0)
+  if (returning) {
+    returning = false
+    return
+  }
+  if (location.pathname !== shown && next !== place && !mayLeave()) {
+    returning = true
+    history.go(place - next)
+    return
+  }
+  place = next
+  shown = location.pathname
+  dispatchEvent(new Event(changed))
+})
+
+function subscribe(f: () => void) {
+  addEventListener(changed, f)
+  return () => removeEventListener(changed, f)
+}
+
+export const usePath = () => useSyncExternalStore(subscribe, () => shown)
+
+/** Opens another screen. After saving, use `ask: false`, because nothing is lost then. */
+export function go(path: string, { ask = true } = {}) {
+  if (ask && !mayLeave()) return
+  place += 1
+  shown = path
+  history.pushState({ place }, '', path)
   dispatchEvent(new Event(changed))
   scrollTo(0, 0)
 }
