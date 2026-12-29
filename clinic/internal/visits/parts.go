@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -288,14 +289,21 @@ func partsOf(encounter fhir.Record, records []fhir.Record) []Part {
 }
 
 // partOf reads a record as a part of this visit. It says no if the record belongs to another
-// visit or patient, was entered by mistake or ruled out, or is something that the screens can't show.
+// visit or patient, or if ReadPart does.
 func partOf(encounter, record fhir.Record) (Part, bool) {
-	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
 	if reference(record, "encounter") != "Encounter/"+text(encounter, "id") ||
 		reference(record, "subject") == "" || reference(record, "subject") != reference(encounter, "subject") {
-		return p, false
+		return Part{}, false
 	}
-	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"),
+	return ReadPart(record)
+}
+
+// ReadPart reads a record without looking at its visit. Whoever uses it must check whom the record
+// is about. It says no if the record was entered by mistake or ruled out, or can't be shown.
+func ReadPart(record fhir.Record) (Part, bool) {
+	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
+	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"), text(object(record["effectivePeriod"]), "end"),
+		text(record, "effectiveInstant"), LastEvent(object(record["effectiveTiming"])),
 		text(record, "date"), text(record, "recordedDate"), text(record, "issued")} {
 		if p.Recorded == "" {
 			p.Recorded = at
@@ -307,11 +315,10 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 	switch text(record, "resourceType") {
 	case "ClinicalImpression":
 		p.Kind, p.Text = "note", text(record, "summary")
-		return p, p.Text != "" && text(record, "status") != "entered-in-error"
+		return p, p.Text != "" && !Withdrawn(record)
 	case "Condition":
 		p.Kind, p.Text = "diagnosis", words(record["code"])
-		certain := record["verificationStatus"]
-		return p, p.Text != "" && !has(certain, hl7+"condition-ver-status", "entered-in-error") && !has(certain, hl7+"condition-ver-status", "refuted")
+		return p, p.Text != "" && !Withdrawn(record)
 	case "Observation":
 		p.Kind = "vital"
 		for name, sign := range vitals.All {
@@ -319,11 +326,62 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 				continue
 			}
 			p.Vital = name
-			status := text(record, "status")
-			return p, p.read(sign, record) && status != "entered-in-error" && status != "cancelled"
+			return p, p.read(sign, record) && !Withdrawn(record)
 		}
 	}
 	return p, false
+}
+
+// Withdrawn reports whether a record was entered by mistake, cancelled or ruled out.
+func Withdrawn(record fhir.Record) bool {
+	status, certain := text(record, "status"), record["verificationStatus"]
+	return status == "entered-in-error" || status == "cancelled" ||
+		has(certain, hl7+"condition-ver-status", "entered-in-error") || has(certain, hl7+"condition-ver-status", "refuted")
+}
+
+// In is whether the screen of this visit shows what the record says, so that a link to it helps.
+func In(encounter, record fhir.Record) bool {
+	_, ok := partOf(encounter, record)
+	return ok && shown(encounter)
+}
+
+// LastEvent is the newest moment that a timing names, wherever it stands in the list.
+func LastEvent(timing map[string]any) string {
+	events, _ := timing["event"].([]any)
+	last := ""
+	for _, e := range events {
+		if at, _ := e.(string); last == "" || Moment(at).After(Moment(last)) {
+			last = at
+		}
+	}
+	return last
+}
+
+// Moment is when a date begins, which can be a year or a month alone. It is zero for anything else.
+func Moment(date string) time.Time {
+	from, _ := span(date)
+	return from
+}
+
+// EndOf is when a date is over, or no if it is none.
+func EndOf(date string) (time.Time, bool) {
+	from, to := span(date)
+	return to, !from.IsZero()
+}
+
+func span(date string) (from, to time.Time) {
+	if at, err := time.Parse(time.RFC3339, date); err == nil {
+		return at, at
+	}
+	for _, form := range []struct {
+		layout              string
+		years, months, days int
+	}{{time.DateOnly, 0, 0, 1}, {"2006-01", 0, 1, 0}, {"2006", 1, 0, 0}} {
+		if at, err := time.Parse(form.layout, date); err == nil {
+			return at, at.AddDate(form.years, form.months, form.days)
+		}
+	}
+	return
 }
 
 // read takes the value out of a vital sign. It says no if there is none.

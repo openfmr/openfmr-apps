@@ -16,6 +16,7 @@ import (
 	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
+	"github.com/openfmr/openfmr-apps/clinic/internal/summary"
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
 	"github.com/openfmr/openfmr-apps/clinic/web"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
@@ -77,6 +78,7 @@ func run(ctx context.Context) error {
 	dashboard.Register(app, engine)
 	patients.Register(app, engine)
 	visits.Register(app, engine)
+	summary.Register(app, engine)
 	setup.ShowTheme(app)
 	setup.Register(app, engine)
 	forms.Register(app, engine)

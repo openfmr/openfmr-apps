@@ -4,6 +4,7 @@ import { useWords } from '../forms/useWords'
 import { Value } from '../forms/Value'
 import { useSetup } from '../setup/InUse'
 import { patientFields, patientForm, type PatientFormSetup } from '../setup/patientForm'
+import { PatientSummary } from '../summary'
 import { PatientVisits } from '../visits/PatientVisits'
 import { detailsOf } from './details'
 import { shown } from './fields'
@@ -32,6 +33,7 @@ export function Patient({ id }: { id: string }) {
         </dl>
         {saved.answersProblem && <p className="hint">{t('patients.answersHidden')}</p>}
       </Panel>
+      <PatientSummary patientId={id} />
       <PatientVisits patientId={id} />
     </Page>
   )
