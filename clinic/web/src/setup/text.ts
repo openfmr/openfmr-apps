@@ -48,8 +48,15 @@ const en = {
   'setup.openVersion': 'Open the version of {when}',
   'setup.showOlder': 'Show older ones',
   'setup.unreadable': 'Can’t be read',
-  'setup.problem.broken': 'The clinic’s own patient form is damaged, so the usual one is shown. Tell your administrator.',
-  'setup.problem.not_allowed': 'You are not allowed to see the clinic’s own patient form, so the usual one is shown. Tell your administrator.',
+  'setup.problem.broken': 'The clinic’s own {what} is damaged, so the usual one is used. Tell your administrator.',
+  'setup.problem.not_allowed': 'You are not allowed to see the clinic’s own {what}, so the usual one is used. Tell your administrator.',
+  'setup.name.patient-form': 'patient form',
+  'setup.title': 'Clinic setup',
+  'setup.what': 'What',
+  'setup.now': 'Now in use',
+  'setup.now.own': 'The clinic’s own',
+  'setup.now.usual': 'The usual one',
+  'setup.now.problem': 'Needs attention',
 }
 
 const ar: typeof en = {
@@ -102,8 +109,15 @@ const ar: typeof en = {
   'setup.openVersion': 'فتح نسخة {when}',
   'setup.showOlder': 'عرض الأقدم',
   'setup.unreadable': 'لا يمكن قراءته',
-  'setup.problem.broken': 'نموذج المريض الخاص بالعيادة تالف، لذلك يظهر النموذج المعتاد. أخبر المدير.',
-  'setup.problem.not_allowed': 'لا يُسمح لك برؤية نموذج المريض الخاص بالعيادة، لذلك يظهر النموذج المعتاد. أخبر المدير.',
+  'setup.problem.broken': 'إعداد العيادة الخاص ({what}) تالف، لذلك يُستخدم الإعداد المعتاد. أخبر المدير.',
+  'setup.problem.not_allowed': 'لا يُسمح لك برؤية إعداد العيادة الخاص ({what})، لذلك يُستخدم الإعداد المعتاد. أخبر المدير.',
+  'setup.name.patient-form': 'نموذج المريض',
+  'setup.title': 'إعداد العيادة',
+  'setup.what': 'العنصر',
+  'setup.now': 'المستخدم الآن',
+  'setup.now.own': 'الخاص بالعيادة',
+  'setup.now.usual': 'المعتاد',
+  'setup.now.problem': 'يحتاج إلى انتباه',
 }
 
 export const setup = { en, ar }

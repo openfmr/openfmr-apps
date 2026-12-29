@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
-import { maySetUp, Setups, setupScreen, useScreenSetup } from './setup'
+import { roleOf, type Role } from './roles'
+import { maySetUp, patientFields, patientForm, Setups, setupScreen, useSetup } from './setup'
+import type { PatientFormSetup } from './setup/setups'
 import { hasUnsavedVisits, visitScreen } from './visits'
 
-type Session = { loggedIn: boolean; login: string; userName?: string; rights?: string }
+type Session = { loggedIn: boolean; login: string; userName?: string; rights?: string; role?: string }
 
 export function App() {
   const { t } = useText()
@@ -63,28 +65,28 @@ export function App() {
   const loggedIn = session?.loggedIn
   const places = [
     { href: '/', label: t('patients.title'), holds: (path: string) => path === '/' || /^\/(patients|visits)\//.test(path) },
-    ...(maySetUp(session?.rights) ? [{ href: '/setup/patient-form', label: t('setup.patientForm') }] : []),
+    ...(maySetUp(session?.rights) ? [{ href: '/setup', label: t('setup.title'), holds: (path: string) => path === '/setup' || path.startsWith('/setup/') }] : []),
     { href: '/settings', label: t('settings.title') },
   ]
   return (
     <Frame places={loggedIn ? places : []} onLogout={loggedIn ? logout : undefined} userName={loggedIn ? session.userName : undefined}>
       {error !== undefined && <div className="content">{retry === 'logout' && <p>{t('logoutFailed')}</p>}<ProblemNotice error={error} retry={retry === 'logout' ? logout : load} /></div>}
       {session && !loggedIn && <Login ended={ended} onDone={load} />}
-      {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen /></div>}
+      {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen role={roleOf(session?.role)} /></div>}
     </Frame>
   )
 }
 
 // Each area chooses among its own screens, in the index.tsx of its folder. The key makes
 // every address start afresh, so that nothing typed for one patient shows up for another.
-function Screen() {
+function Screen({ role }: { role: Role }) {
   const path = usePath()
-  return <Setups path={path}><Boundary key={path}>{path === '/settings' ? <Settings /> : <Area path={path} />}</Boundary></Setups>
+  return <Setups path={path}><Boundary key={path}>{path === '/settings' ? <Settings /> : <Area path={path} role={role} />}</Boundary></Setups>
 }
 
-function Area({ path }: { path: string }) {
-  const { patientFields, unreachable } = useScreenSetup()
-  return patientScreen(path, patientFields, unreachable) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
+function Area({ path }: { path: string; role: Role }) {
+  const { setup, unreachable } = useSetup<PatientFormSetup>(patientForm)
+  return patientScreen(path, unreachable ? undefined : patientFields(setup), unreachable) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
 }
 
 function NotFound() {

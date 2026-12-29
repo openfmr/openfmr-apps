@@ -7,7 +7,7 @@ type Both<S> = { current: Saved<S>; draft: Saved<S> }
 type Older<S> = { versions: Saved<S>[]; cursor: string }
 
 /** Where an administrator changes a setup: as a draft first, which nobody works with until it is switched on. */
-export function EditSetup<S>({ kind }: { kind: Kind<S> }) {
+export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   const address = `/api/setup/${kind.name}`
   const { t, language } = useText()
   const { reload } = useSetups()

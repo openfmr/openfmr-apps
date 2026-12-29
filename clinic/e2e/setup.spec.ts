@@ -6,7 +6,8 @@ test.describe.configure({ mode: 'serial' })
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const open = async (page: Page) => {
-  await page.getByRole('link', { name: 'Patient form' }).click()
+  await page.getByRole('link', { name: 'Clinic setup' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Patient form' }).click()
   await expect(page.getByRole('table', { name: 'Fields' }).or(page.getByRole('checkbox', { name: 'Show Phone' }))).toBeVisible()
 }
 const labels = (page: Page) => page.locator('.form .field > label, .form .field legend').allTextContents()
@@ -50,7 +51,7 @@ test('an administrator changes the patient form, tries it, and a receptionist th
   // Nobody works with a draft.
   const desk = await browser.newPage()
   await login(desk, 'staff')
-  await expect(desk.getByRole('link', { name: 'Patient form' })).toHaveCount(0)
+  await expect(desk.getByRole('link', { name: 'Clinic setup' })).toHaveCount(0)
   await desk.getByRole('link', { name: 'New patient' }).click()
   expect(await labels(desk)).toContain('Gender')
 

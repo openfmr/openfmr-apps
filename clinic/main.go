@@ -40,10 +40,14 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// May do everything but change the clinic's setup.
+	const work = "system/Patient.cruds system/Encounter.cruds system/Observation.cruds system/ClinicalImpression.cruds system/Condition.cruds" +
+		" system/QuestionnaireResponse.cruds system/Questionnaire.rs system/PlanDefinition.rs system/Basic.rs"
 	login, err := server.NewPractice(public, listen, setting("CLINIC_PRACTICE_TOKEN_URL", "http://127.0.0.1:8090/dev/token"), map[string]string{
 		"reader": "system/*.rs", // may look, not save
-		"staff": "system/Patient.cruds system/Encounter.cruds system/Observation.cruds system/ClinicalImpression.cruds system/Condition.cruds" +
-			" system/Questionnaire.rs system/PlanDefinition.rs system/Basic.rs", // may do everything but change the clinic's setup
+		"staff":  work,
+		"nurse":  work,
+		"doctor": work,
 		"nobody": "system/Organization.rs", // may not even look at patients
 	})
 	if err != nil {
