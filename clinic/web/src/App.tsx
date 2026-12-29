@@ -1,5 +1,5 @@
-import { call, Frame, Link, mayLeave, Page, personLeft, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Boundary, call, Frame, Link, mayLeave, Page, personLeft, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
@@ -79,12 +79,12 @@ export function App() {
 // every address start afresh, so that nothing typed for one patient shows up for another.
 function Screen() {
   const path = usePath()
-  return <Setups path={path}><Fragment key={path}>{path === '/settings' ? <Settings /> : <Area path={path} />}</Fragment></Setups>
+  return <Setups path={path}><Boundary key={path}>{path === '/settings' ? <Settings /> : <Area path={path} />}</Boundary></Setups>
 }
 
 function Area({ path }: { path: string }) {
-  const { patientFields } = useScreenSetup()
-  return patientScreen(path, patientFields) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
+  const { patientFields, unreachable } = useScreenSetup()
+  return patientScreen(path, patientFields, unreachable) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
 }
 
 function NotFound() {

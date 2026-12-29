@@ -8,12 +8,14 @@ import { fields as usualFields, type FieldSetup } from '../patients/fields'
 export type PatientFormSetup = { fields: { id: string; hidden?: boolean; required?: boolean }[] }
 
 /** Without `setup`, the usual one counts. */
-export type Saved<S> = { setup?: S; version?: string; saved?: string; problem?: 'broken' | 'not_allowed' }
+export type Saved<S> = { setup?: S; version?: string; saved?: string; problem?: 'broken' | 'not_allowed' | 'unreachable' }
 
 /** One thing that a clinic can set up. EditSetup does the rest: drafts, switching on, two people at once, earlier versions. */
 export type Kind<S> = {
   /** Its name for the server, in clinic/internal/setup/kinds.go. */
   name: keyof InUse
+  /** What it is saved as, which decides who may change it. */
+  recordType: 'Questionnaire' | 'PlanDefinition' | 'Basic'
   /** Keys of texts. */
   title: string
   /** What counts while the clinic has none of its own. */
@@ -40,5 +42,10 @@ export function patientFields(setup: PatientFormSetup = usualPatientForm): Field
   const others = usualFields.filter((f) => !known.some((k) => k.id === f.id)).map((f) => ({ ...f, hidden: true, required: false }))
   return [...known, ...others]
 }
+
+/** Whether two setups say the same, whatever the order of their parts is. */
+export const sameSetup = (a: unknown, b: unknown) => JSON.stringify(a, sorted) === JSON.stringify(b, sorted)
+const sorted = (_: string, value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value
 
 export const loadSetups = (signal?: AbortSignal) => call<InUse>('GET', '/api/setup', undefined, signal)

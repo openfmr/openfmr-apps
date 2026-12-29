@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { Component, useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Problem } from './api'
 import { useText } from './i18n'
 
@@ -94,6 +94,17 @@ export function ProblemNotice({ error, retry }: { error: unknown; retry?: () => 
       {retry && <Button kind="other" onClick={retry}>{t('tryAgain')}</Button>}
     </div>
   )
+}
+
+/** Shows a notice in place of a screen that failed, so that the rest of the app goes on working. */
+export class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? <div className="content"><ProblemNotice error={undefined} retry={() => this.setState({ failed: false })} /></div> : this.props.children
+  }
 }
 
 export function LanguageChoice() {

@@ -65,6 +65,7 @@ main { grid-area: main; min-width: 0; }
 .button.main:hover { text-decoration: underline; }
 .button.bar { border-color: currentColor; background: none; color: inherit; }
 .button.bar:hover { text-decoration: underline; }
+fieldset.plain { display: contents; }
 .button:disabled { opacity: .5; cursor: default; }
 .button[aria-disabled] { opacity: .65; cursor: progress; }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: var(--gap); align-items: start; }

@@ -93,6 +93,13 @@ test('two administrators at once: the second sees it, and nothing is lost', asyn
   await button(other, 'Switch on').click()
   await button(other, 'Switch on now').click()
   await expect(other.getByRole('alert')).toContainText('Someone else changed this meanwhile')
+  // Looking at theirs loses nothing.
+  await button(other, 'Look at theirs').click()
+  await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeChecked()
+  await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeDisabled()
+  await accessible(other)
+  await button(other, 'Look at mine').click()
+  await expect(other.getByRole('checkbox', { name: 'Require Address' })).toBeChecked()
   await button(other, 'Go on with mine').click()
   await expect(other.getByRole('checkbox', { name: 'Require Address' })).toBeChecked()
   await button(other, 'Undo changes').click()
@@ -103,10 +110,89 @@ test('two administrators at once: the second sees it, and nothing is lost', asyn
 
 test('someone without the right can’t change it, also not without the screen', async ({ page }) => {
   await login(page, 'staff')
-  const answer = await page.request.put('/api/setup/patient-form/draft', { data: { setup: { fields: [{ id: 'givenName' }] }, version: '1' } })
-  expect(answer.status()).toBeGreaterThanOrEqual(403)
-  const { draft } = await (await page.request.get('/api/setup/patient-form')).json()
-  expect(draft.setup).toBeUndefined()
+  const now = async () => (await page.request.get('/api/setup/patient-form')).json()
+  const { draft } = await now()
+  expect(draft.version).toBeTruthy()
+  // With the right version, so that only the missing right is left to refuse it.
+  const answer = await page.request.put('/api/setup/patient-form/draft', { data: { setup: { fields: [{ id: 'givenName' }] }, version: draft.version } })
+  expect(answer.status()).toBe(403)
+  expect(await now()).toEqual(expect.objectContaining({ draft }))
+})
+
+test('someone without the right can’t switch a draft on', async ({ page, browser }) => {
+  await login(page)
+  const read = async () => (await page.request.get('/api/setup/patient-form')).json()
+  const before = await read()
+  const kept = await page.request.put('/api/setup/patient-form/draft', { data: { setup: { fields: [{ id: 'givenName' }] }, version: before.draft.version ?? '' } })
+  expect(kept.status()).toBe(200)
+  const { draft, current } = await read()
+  const desk = await browser.newPage()
+  await login(desk, 'staff')
+  const answer = await desk.request.post('/api/setup/patient-form/use', { data: { draft: draft.version, current: current.version ?? '' } })
+  expect(answer.status()).toBe(403)
+  expect((await read()).current).toEqual(current)
+  expect((await page.request.put('/api/setup/patient-form/draft', { data: { setup: null, version: draft.version } })).status()).toBe(200)
+})
+
+test('what is changed while a draft is being saved stays', async ({ page }) => {
+  await login(page)
+  await open(page)
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route('**/api/setup/patient-form/draft', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole('checkbox', { name: 'Require Phone' }).check()
+  await button(page, 'Save draft').click()
+  await page.getByRole('checkbox', { name: 'Require Address' }).check()
+  answer()
+  await expect(page.getByText('Only administrators see it')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Require Address' })).toBeChecked()
+  await expect(page.getByText('Not saved', { exact: true })).toBeVisible()
+  await button(page, 'Undo changes').click()
+  await expect(page.getByRole('checkbox', { name: 'Require Phone' })).toBeChecked()
+  await button(page, 'Discard draft').click()
+  await expect(page.getByText('In use', { exact: true }).first()).toBeVisible()
+})
+
+test('after a colleague switched something on, theirs is what is in use, not my own draft', async ({ page, browser }) => {
+  const other = await browser.newPage()
+  await login(page)
+  await open(page)
+  await page.getByRole('checkbox', { name: 'Require Gender' }).check()
+  await button(page, 'Save draft').click()
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+  await login(other)
+  await open(other)
+  await switchOn(page)
+  await other.getByRole('checkbox', { name: 'Require Gender' }).uncheck()
+  await other.getByRole('checkbox', { name: 'Require Address' }).check()
+  await button(other, 'Switch on').click()
+  await button(other, 'Switch on now').click()
+  await expect(other.getByRole('alert')).toBeFocused()
+  await button(other, 'Look at theirs').click()
+  await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeChecked()
+  await expect(other.getByRole('checkbox', { name: 'Require Address' })).not.toBeChecked()
+  await button(other, 'Use theirs and drop mine').click()
+  await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeChecked()
+  await expect(other.getByRole('checkbox', { name: 'Require Gender' })).toBeEnabled()
+  await usual(other)
+})
+
+test('a setup that can’t be read just now stops only the form that needs it', async ({ page }) => {
+  await login(page)
+  let down = true
+  await page.route('**/api/setup', (route) => (down ? route.fulfill({ json: { 'patient-form': { problem: 'unreachable' } } }) : route.continue()))
+  await page.reload()
+  await page.getByRole('link', { name: 'New patient' }).click()
+  await expect(page.getByRole('alert')).toContainText('can’t be reached right now')
+  await page.getByRole('link', { name: 'My settings' }).or(page.getByRole('link', { name: 'Settings' })).first().click()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.goBack()
+  down = false
+  await button(page, 'Try again').click()
+  await expect(page.getByRole('textbox', { name: 'Given name' })).toBeVisible()
 })
 
 test('a broken setup never stops the clinic, and an administrator can repair it', async ({ page }) => {

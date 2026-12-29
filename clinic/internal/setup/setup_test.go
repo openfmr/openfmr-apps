@@ -18,7 +18,16 @@ type engine struct {
 	records map[string][]fhir.Record
 	status  int // answers everything with this, if set
 	saves   int
-	deleted bool // as if another program had deleted everything
+	before  func() // runs once, right before the next save arrives
+}
+
+// put is another program saving, or with nil deleting, without asking for a version.
+func (e *engine) put(key string, record fhir.Record) fhir.Record {
+	if record != nil {
+		record["meta"] = map[string]any{"versionId": strconv.Itoa(len(e.records[key]) + 1), "lastUpdated": "2026-01-02T03:04:05Z"}
+	}
+	e.records[key] = append(e.records[key], record)
+	return record
 }
 
 func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -27,6 +36,10 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key, history := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/"), "/_history")
+	if first := e.before; r.Method == "PUT" && first != nil {
+		e.before = nil
+		first()
+	}
 	versions := e.records[key]
 	switch {
 	case r.Method == "PUT":
@@ -36,21 +49,22 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var record fhir.Record
 		json.NewDecoder(r.Body).Decode(&record)
-		record["meta"] = map[string]any{"versionId": strconv.Itoa(len(versions) + 1), "lastUpdated": "2026-01-02T03:04:05Z"}
-		e.records[key] = append(versions, record)
 		e.saves++
-		e.deleted = false
-		json.NewEncoder(w).Encode(record)
-	case e.deleted:
-		w.WriteHeader(http.StatusGone)
+		json.NewEncoder(w).Encode(e.put(key, record))
 	case len(versions) == 0:
 		w.WriteHeader(http.StatusNotFound)
 	case history:
 		entries := []any{}
 		for i := len(versions) - 1; i >= 0; i-- {
-			entries = append(entries, map[string]any{"resource": versions[i]})
+			entry := map[string]any{"response": map[string]any{"etag": `W/"` + strconv.Itoa(i+1) + `"`}}
+			if versions[i] != nil {
+				entry["resource"] = versions[i]
+			}
+			entries = append(entries, entry)
 		}
 		json.NewEncoder(w).Encode(map[string]any{"resourceType": "Bundle", "entry": entries})
+	case versions[len(versions)-1] == nil:
+		w.WriteHeader(http.StatusGone)
 	default:
 		json.NewEncoder(w).Encode(versions[len(versions)-1])
 	}
@@ -168,7 +182,28 @@ func TestNothingBrokenIsUsed(t *testing.T) {
 		t.Errorf("not allowed: %s", got)
 	}
 	s.status = http.StatusServiceUnavailable // must not look like "the clinic has no setup"
-	s.refuses("can't be reached", s.store.inUse, "")
+	if got := s.must(s.store.inUse, ""); got != `{"patient-form":{"problem":"unreachable"}}` {
+		t.Errorf("unreachable: %s", got)
+	}
+	s.status = http.StatusUnauthorized
+	if _, err := s.do(s.store.inUse, ""); err == nil {
+		t.Error("the end of the login went unnoticed")
+	}
+}
+
+// Go reads "Fields" as "fields", but the screens don't, so they must never get to see it.
+func TestOnlyWhatWasUnderstoodIsKept(t *testing.T) {
+	s := start(t)
+	s.must(s.store.saveDraft, `{"setup":{"Fields":[{"ID":"phone"}],"fields":[{"ID":"givenName","hidden":false}]},"version":""}`)
+	s.must(s.store.use, `{"draft":"1","current":""}`)
+	if got := string(content(s.records[inUse][0])); got != `{"fields":[{"id":"givenName"}]}` {
+		t.Errorf("kept: %s", got)
+	}
+	// Another program can write it as well.
+	s.put(inUse, fhir.Record{"resourceType": "Questionnaire", "id": "clinic-patient-form", "extension": []any{map[string]any{"url": part, "valueString": `{"FIELDS":[{"Id":"familyName"}]}`}}})
+	if got := s.must(s.store.inUse, ""); !strings.Contains(got, `{"fields":[{"id":"familyName"}]}`) {
+		t.Errorf("sent: %s", got)
+	}
 }
 
 func TestOtherPartsOfTheRecordStay(t *testing.T) {
@@ -186,9 +221,38 @@ func TestOtherPartsOfTheRecordStay(t *testing.T) {
 func TestAfterADeletion(t *testing.T) {
 	s := start(t)
 	s.must(s.store.saveDraft, `{"setup":`+short+`,"version":""}`)
-	s.deleted = true
-	if got := s.must(s.store.inUse, ""); got != `{"patient-form":{}}` {
-		t.Errorf("got %s", got)
+	s.must(s.store.use, `{"draft":"1","current":""}`)
+	s.put(inUse, nil)
+	s.put(drafts, nil)
+	const broken = `{"patient-form":{"problem":"broken"}}`
+	if got := s.must(s.store.inUse, ""); got != broken {
+		t.Errorf("deleted: %s", got)
 	}
 	s.must(s.store.saveDraft, `{"setup":`+longer+`,"version":""}`)
+	s.must(s.store.use, `{"draft":"3","current":""}`)
+	if got := s.must(s.store.inUse, ""); strings.Contains(got, "problem") || !strings.Contains(got, "gender") {
+		t.Errorf("repaired: %s", got)
+	}
+	s.put(inUse, fhir.Record{"resourceType": "Questionnaire", "id": "clinic-patient-form"})
+	if got := s.must(s.store.inUse, ""); !strings.Contains(got, `"problem":"broken"`) {
+		t.Errorf("emptied: %s", got)
+	}
+}
+
+// Two people save the very first one, or the first after a deletion, in the same moment.
+func TestTheFirstOneWins(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		s := start(t)
+		if gone {
+			s.put(drafts, fhir.Record{"resourceType": "Questionnaire", "id": "clinic-patient-form-draft"})
+			s.put(drafts, nil)
+		}
+		s.before = func() {
+			s.put(drafts, fhir.Record{"resourceType": "Questionnaire", "id": "clinic-patient-form-draft", "extension": []any{map[string]any{"url": part, "valueString": short}}})
+		}
+		s.refuses("changed by someone else", s.store.saveDraft, `{"setup":`+longer+`,"version":""}`)
+		if got := s.must(s.store.one, ""); !strings.Contains(got, "phone") || strings.Contains(got, "gender") {
+			t.Errorf("deleted before: %v, got %s", gone, got)
+		}
+	}
 }

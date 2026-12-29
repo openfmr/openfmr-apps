@@ -39,7 +39,8 @@ type saved struct {
 	Setup   json.RawMessage `json:"setup,omitempty"`
 	Version string          `json:"version,omitempty"` // of the record; empty if there is none yet
 	Saved   string          `json:"saved,omitempty"`   // when
-	// Problem says why the usual setup is used although the clinic has its own: "broken" or "not_allowed".
+	// Problem says why the usual setup is used although the clinic has its own: "broken" or
+	// "not_allowed". With "unreachable" nobody knows what the clinic requires.
 	Problem string `json:"problem,omitempty"`
 }
 
@@ -53,37 +54,51 @@ func recordID(name string, draft bool) string {
 }
 
 // inUse answers with every setup that the clinic works with. A broken one, or one that this
-// person may not read, never stops them from working. An engine that doesn't answer does: the
-// usual setup would then hide in silence what the clinic requires.
+// person may not read, never stops them from working. One that can't be read just now stops only
+// the screens that need it: the usual one would hide in silence what the clinic requires.
 func (s *store) inUse(r *http.Request, who server.Session) (any, error) {
-	ctx, stop := context.WithCancel(r.Context())
-	defer stop()
 	answer := map[string]saved{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	var failed error
+	var ended error
 	for name, k := range kinds {
 		wg.Go(func() {
-			record, err := s.read(ctx, who, k, recordID(name, false))
-			var refused *fhir.Refused
-			found := understand(k, record)
-			if errors.As(err, &refused) && refused.Status == http.StatusForbidden {
-				found, err = saved{Problem: "not_allowed"}, nil
-			}
+			found, err := s.current(r.Context(), who, k, name)
 			mu.Lock()
 			defer mu.Unlock()
-			if err != nil {
-				if failed == nil {
-					failed = err
-				}
-				stop()
-				return
+			switch {
+			case err == nil:
+			case status(err) == http.StatusUnauthorized:
+				ended = err
+			case status(err) == http.StatusForbidden:
+				found = saved{Problem: "not_allowed"}
+			default:
+				found = saved{Problem: "unreachable"}
 			}
 			answer[name] = found
 		})
 	}
 	wg.Wait()
-	return answer, failed
+	return answer, ended
+}
+
+// current reads the setup in use. This app never deletes or empties it, so if it once was there
+// and is not any more, it is broken, and people must be told.
+func (s *store) current(ctx context.Context, who server.Session, k kind, name string) (saved, error) {
+	record, err := s.engine.Read(ctx, who.Token, k.recordType, recordID(name, false))
+	switch {
+	case status(err) == http.StatusGone:
+		return saved{Problem: "broken"}, nil
+	case status(err) == http.StatusNotFound:
+		return saved{}, nil
+	case err != nil:
+		return saved{}, err
+	}
+	found := understand(k, record)
+	if found.Setup == nil {
+		found.Problem = "broken"
+	}
+	return found, nil
 }
 
 // one answers with the setup in use and the draft, for the screen that changes them.
@@ -93,7 +108,7 @@ func (s *store) one(r *http.Request, who server.Session) (any, error) {
 	if !known {
 		return nil, notFound
 	}
-	current, err := s.read(r.Context(), who, k, recordID(name, false))
+	current, err := s.current(r.Context(), who, k, name)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +116,7 @@ func (s *store) one(r *http.Request, who server.Session) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]saved{"current": understand(k, current), "draft": understand(k, draft)}, nil
+	return map[string]saved{"current": current, "draft": understand(k, draft)}, nil
 }
 
 // saveDraft keeps a draft. Without a setup it removes the draft; the empty record stays.
@@ -122,7 +137,8 @@ func (s *store) saveDraft(r *http.Request, who server.Session) (any, error) {
 		sent.Setup = nil
 	}
 	if sent.Setup != nil {
-		if err := checked(k, sent.Setup); err != nil {
+		var err error
+		if sent.Setup, err = checked(k, sent.Setup); err != nil {
 			return nil, err
 		}
 	}
@@ -149,7 +165,7 @@ func (s *store) use(r *http.Request, who server.Session) (any, error) {
 	if setup == nil || fhir.Version(record) != sent.Draft {
 		return nil, fhir.ErrChanged
 	}
-	if err := checked(k, setup); err != nil {
+	if setup, err = checked(k, setup); err != nil {
 		return nil, err
 	}
 	return s.write(r.Context(), who, name, k, false, setup, sent.Current)
@@ -167,10 +183,7 @@ func (s *store) versions(r *http.Request, who server.Session) (any, error) {
 		return nil, err
 	}
 	page, err := s.engine.History(r.Context(), who.Token, k.recordType, recordID(name, false), question.Cursor)
-	if missing(err) {
-		err = nil
-	}
-	if err != nil {
+	if err != nil && !missing(err) {
 		return nil, err
 	}
 	list := []saved{}
@@ -200,15 +213,7 @@ func (s *store) write(ctx context.Context, who server.Session, name string, k ki
 	}
 	fill(record, name, k, draft, setup)
 	if first {
-		record, err = s.engine.CreateAs(ctx, who.Token, id, record)
-		if deleted(err) { // with another program; the clinic must still be able to save its setup
-			again := fhir.Record{"resourceType": k.recordType}
-			fill(again, name, k, draft, setup)
-			record, err = s.engine.Restore(ctx, who.Token, id, again)
-		}
-		if err == nil && !same(content(record), setup) {
-			err = fhir.ErrChanged // two people saved the first one together
-		}
+		record, err = s.engine.CreateFixed(ctx, who.Token, id, record)
 	} else {
 		record, err = s.engine.Update(ctx, who.Token, record)
 	}
@@ -257,13 +262,16 @@ func (s *store) read(ctx context.Context, who server.Session, k kind, id string)
 }
 
 func missing(err error) bool {
-	var refused *fhir.Refused
-	return deleted(err) || errors.As(err, &refused) && refused.Status == http.StatusNotFound
+	return status(err) == http.StatusNotFound || status(err) == http.StatusGone
 }
 
-func deleted(err error) bool {
+// status is what the engine answered if it refused something, or 0.
+func status(err error) int {
 	var refused *fhir.Refused
-	return errors.As(err, &refused) && refused.Status == http.StatusGone
+	if errors.As(err, &refused) {
+		return refused.Status
+	}
+	return 0
 }
 
 // content is the setup in a record, or nil.
@@ -285,20 +293,26 @@ func understand(k kind, record fhir.Record) saved {
 	meta, _ := record["meta"].(map[string]any)
 	when, _ := meta["lastUpdated"].(string)
 	answer := saved{Setup: content(record), Version: fhir.Version(record), Saved: when}
-	if answer.Setup != nil && checked(k, answer.Setup) != nil {
-		answer.Setup, answer.Problem = nil, "broken"
+	if answer.Setup != nil {
+		var err error
+		if answer.Setup, err = checked(k, answer.Setup); err != nil {
+			answer.Setup, answer.Problem = nil, "broken"
+		}
 	}
 	return answer
 }
 
-func checked(k kind, setup json.RawMessage) error {
+// checked returns the setup as this program understood it, and that alone is saved and sent to
+// the screens. JSON can be read in two ways, such as with "Fields" for "fields".
+func checked(k kind, setup json.RawMessage) (json.RawMessage, error) {
 	if len(setup) > maxSize {
-		return &server.Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large"}
+		return nil, &server.Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large"}
 	}
-	if wrong := k.check(setup); len(wrong) > 0 {
-		return &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: wrong}
+	understood, wrong := k.check(setup)
+	if len(wrong) > 0 {
+		return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: wrong}
 	}
-	return nil
+	return json.Marshal(understood)
 }
 
 // same compares two setups, whatever their spaces are.

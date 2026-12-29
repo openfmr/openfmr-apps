@@ -74,6 +74,7 @@ function PatientFormEditor({ setup, onChange }: { setup: PatientFormSetup; onCha
 
 export const patientForm: Kind<PatientFormSetup> = {
   name: 'patient-form',
+  recordType: 'Questionnaire',
   title: 'setup.patientForm',
   usual: usualPatientForm,
   starts: [
