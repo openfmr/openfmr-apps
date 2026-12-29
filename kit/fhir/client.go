@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,6 +47,7 @@ type Page struct {
 	Matches  []Record
 	Included []Record
 	Cursor   string // for the next page; empty on the last one
+	Total    *int   // of all pages, if the search asked for it with _total=accurate
 }
 
 // Client reaches one tenant of an engine. It is safe for many requests at once.
@@ -88,6 +90,7 @@ func (c *Client) Search(ctx context.Context, token, kind string, conditions url.
 	}
 	var bundle struct {
 		ResourceType string
+		Total        *int
 		Entry        []struct {
 			Resource Record
 			Search   struct{ Mode string }
@@ -102,7 +105,7 @@ func (c *Client) Search(ctx context.Context, token, kind string, conditions url.
 	if bundle.ResourceType != "Bundle" { // an odd answer must not look like "nothing found"
 		return Page{}, ErrUnreachable
 	}
-	var page Page
+	page := Page{Total: bundle.Total}
 	for _, e := range bundle.Entry {
 		if e.Search.Mode == "include" {
 			page.Included = append(page.Included, e.Resource)
@@ -137,6 +140,22 @@ func (c *Client) Read(ctx context.Context, token, kind, id string) (Record, erro
 		return nil, ErrUnreachable
 	}
 	return record, nil
+}
+
+// ReadVersion returns a record as it was in an earlier version.
+func (c *Client) ReadVersion(ctx context.Context, token, kind, id, version string) (Record, error) {
+	n, err := strconv.ParseUint(version, 10, 62)
+	if err != nil {
+		return nil, ErrBadAddress
+	}
+	page, err := c.History(ctx, token, kind, id, strconv.FormatUint(n+1, 10))
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Matches) == 0 || Version(page.Matches[0]) != version {
+		return nil, &Refused{Status: http.StatusNotFound}
+	}
+	return page.Matches[0], nil
 }
 
 type history struct {
