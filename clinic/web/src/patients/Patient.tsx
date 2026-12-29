@@ -2,6 +2,7 @@ import { Link, Page, Panel, ProblemNotice, useText } from '@openfmr/kit'
 import { PatientVisits } from '../visits/PatientVisits'
 import { detailsOf } from './details'
 import { shown, type FieldSetup } from './fields'
+import { States } from './People'
 import { usePatient } from './usePatient'
 import { Value } from './Value'
 
@@ -17,7 +18,7 @@ export function Patient({ id, setup }: { id: string; setup: FieldSetup[] }) {
   const fields = setup.filter((f) => shown(setup).includes(f) || details[f.id])
   return (
     <Page title={<bdi>{saved.name || t('patients.noName')}</bdi>} tab={t('patients.one')} back={back} actions={<Link className="button other" href={`/patients/${id}/edit`}>{t('patients.edit')}</Link>}>
-      <Panel title={t('patients.details')}>
+      <Panel title={t('patients.details')} actions={<States of={saved} />}>
         <dl className="facts">
           {fields.map((f) => <div key={f.id}><dt>{t(f.label)}</dt><dd><Value field={f} value={details[f.id]!} /></dd></div>)}
         </dl>

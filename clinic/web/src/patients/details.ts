@@ -3,18 +3,22 @@ import { nameFields, type FieldSetup } from './fields'
 
 /** What the form shows and changes, by the ids of its fields. '' means that nothing is recorded. */
 export type Details = Record<string, string>
-export type Line = { id: string; name: string; birthDate?: string; gender?: string }
-export type Saved = Line & { version: string; [field: string]: string | undefined }
+export type Line = { id: string; name: string; birthDate?: string; gender?: string; inactive?: boolean; deceased?: boolean }
+export type Saved = Line & { version: string; [field: string]: string | boolean | undefined }
 
 const each = (fields: FieldSetup[], f: (field: FieldSetup) => string): Details => Object.fromEntries(fields.map((one) => [one.id, f(one)]))
 
-export const detailsOf = (fields: FieldSetup[], saved: Partial<Saved> = {}) => each(fields, ({ id }) => saved[id] ?? '')
+export const detailsOf = (fields: FieldSetup[], saved: Partial<Saved> = {}) => each(fields, ({ id }) => String(saved[id] ?? ''))
 export const same = (a: Details, b: Details) => Object.keys(a).every((id) => a[id] === b[id])
 
-/** Spaces that nobody sees don't count, on the server either. */
+// Some letters and symbols are as blank as a space.
+const seen = (text: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(text.replace(/[\u115f\u1160\u2800\u3164\uffa0]/g, ''))
+
+/** Spaces and other characters that nobody sees don't count, on the server either. */
 export const tidy = (fields: FieldSetup[], d: Details) =>
   each(fields, ({ id, kind }) => {
     const value = d[id]!.trim()
+    if (!seen(value)) return ''
     if (kind === 'date') return value.replace(/-(\d)$/, '-0$1').replace(/-+$/, '')
     return kind === 'text' ? value.replace(/\s+/g, ' ') : value
   })
@@ -52,22 +56,26 @@ function wrongDate(value: string, past?: boolean) {
 
 /** Keeps digits only, and turns those of any script into 0 to 9. */
 export const digits = (text: string) =>
-  text.replace(/\D/g, (c) => {
-    if (!/\p{Nd}/u.test(c)) return ''
-    const code = c.charCodeAt(0)
-    // Each script has its ten digits in a row, which begins at a code that ends in 0 or 6.
-    return String((code & 15) - (/\p{Nd}/u.test(String.fromCharCode(code & ~15)) ? 0 : 6))
-  })
+  [...text].map((c) => {
+    if (!isDigit(c.codePointAt(0)!)) return ''
+    // Each script has its ten digits in a row.
+    let before = 0
+    while (isDigit(c.codePointAt(0)! - before - 1)) before++
+    return before % 10
+  }).join('')
+const isDigit = (code: number) => /\p{Nd}/u.test(String.fromCodePoint(code))
 
 export const yesNo = [{ value: 'yes', label: 'patients.yes' }, { value: 'no', label: 'patients.no' }]
 
-const filled = (d: Details) => Object.fromEntries(Object.entries(d).filter(([, v]) => v))
-
 export const read = (id: string, signal?: AbortSignal) => call<Saved>('GET', `/api/patients/${id}`, undefined, signal)
-/** A field that is not sent stays as it is; an empty one is removed. */
-export const store = (id: string, version: string | undefined, d: Details) =>
-  call<Saved>('PUT', `/api/patients/${id}`, version === undefined ? filled(d) : { ...d, version })
+
+/** One try to save. `before` is what the form showed at first; the server changes only that. */
+export type Attempt = { version?: string; before: Details; typed: Details } // no version while registering
+
+/** Sends the shown fields. One that is not sent stays as it is; an empty one is removed. */
+export const store = (id: string, { version, before, typed }: Attempt, fields: FieldSetup[]) =>
+  call<Saved>('PUT', `/api/patients/${id}`, { ...each(fields, (f) => typed[f.id]!), ...(version !== undefined && { version, read: before }) })
 export const duplicates = async (d: Details, signal?: AbortSignal) =>
-  (await call<{ patients: Line[] }>('POST', '/api/patients/duplicates', filled(d), signal)).patients
+  (await call<{ patients: Line[] }>('POST', '/api/patients/duplicates', Object.fromEntries(Object.entries(d).filter(([, v]) => v)), signal)).patients
 
 export const isProblem = (e: unknown, code: string) => e instanceof Problem && e.code === code

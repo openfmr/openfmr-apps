@@ -47,17 +47,18 @@ export function LongField({ label, hint, error, ...rest }: TextareaHTMLAttribute
   )
 }
 
-/** One of a few answers, all of them visible. `value` is '' while nothing is chosen. */
-export function Choice<V extends string>({ label, hint, error, options, value, onChange }: Labels & { options: { value: V; label: string }[]; value: V | ''; onChange: (value: V) => void }) {
+/** One of a few answers, all of them visible. `value` is '' while nothing is chosen. An option may have the value '' too. */
+export function Choice<V extends string>({ label, hint, error, options, value, required, readOnly, onChange }: Labels & { required?: boolean; readOnly?: boolean; options: { value: V; label: string }[]; value: V | ''; onChange: (value: V) => void }) {
   const id = useId()
   return (
-    <fieldset className="field choice" aria-describedby={describedBy(id, { label, hint, error })}>
+    <fieldset role="radiogroup" className="field choice" aria-describedby={describedBy(id, { label, hint, error })}
+      aria-invalid={error ? true : undefined} aria-required={required} aria-readonly={readOnly}>
       <legend>{label}</legend>
       {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
       <div className="options">
         {options.map((o) => (
           <label key={o.value}>
-            <input type="radio" name={id} checked={o.value === value} onChange={() => onChange(o.value)} />
+            <input type="radio" name={id} checked={o.value === value} onChange={() => readOnly || onChange(o.value)} />
             {o.label}
           </label>
         ))}

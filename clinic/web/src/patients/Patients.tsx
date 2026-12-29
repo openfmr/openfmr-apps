@@ -1,6 +1,7 @@
 import { Button, call, Field, Link, Page, ProblemNotice, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 import type { Line } from './details'
+import { refocus } from './focus'
 import { People } from './People'
 
 type Found = { patients: Line[]; cursor?: string }
@@ -15,6 +16,13 @@ export function Patients() {
   // Ends every request that belongs to an older text, whatever its outcome.
   const current = useRef(new AbortController())
 
+  // A button may be gone after it was pressed. This says where to go on instead.
+  const place = useRef<HTMLDivElement>(null)
+  const [next, setNext] = useState<{ on: string }>()
+  useEffect(() => {
+    if (next) refocus(place.current?.parentElement?.querySelector<HTMLElement>(next.on))
+  }, [next])
+
   useEffect(() => {
     const stop = (current.current = new AbortController())
     setError(undefined)
@@ -25,7 +33,7 @@ export function Patients() {
         const page = await call<Found>('POST', '/api/patients/search', { text }, stop.signal)
         if (!stop.signal.aborted) setFound({ ...page, text })
       } catch (cause) {
-        if (!stop.signal.aborted) setError({ cause, retry: () => setAgain((n) => n + 1) })
+        if (!stop.signal.aborted) setError({ cause, retry: () => { setAgain((n) => n + 1); setNext({ on: 'input' }) } })
       }
     }, text ? 250 : 0)
     return () => {
@@ -39,13 +47,18 @@ export function Patients() {
     const { signal } = current.current
     setAdding(true)
     setError(undefined)
+    setNext({ on: '.more button' })
     try {
       const page = await call<Found>('POST', '/api/patients/search', { text: found.text, cursor: found.cursor }, signal)
-      if (!signal.aborted) setFound({ ...page, text: found.text, patients: [...found.patients, ...page.patients] })
+      if (signal.aborted) return
+      setFound({ ...page, text: found.text, patients: [...found.patients, ...page.patients] })
+      setNext({ on: `tbody tr:nth-child(${found.patients.length + 1}) a` })
     } catch (cause) {
-      if (!signal.aborted) setError({ cause, retry: more })
+      if (signal.aborted) return
+      setError({ cause, retry: more })
+      setNext({ on: '.notice button' })
     }
-    if (!signal.aborted) setAdding(false)
+    setAdding(false)
   }
 
   // Until the answer to this text is there, the rows still belong to an older one.
@@ -54,7 +67,7 @@ export function Patients() {
   return (
     <Page title={t('patients.title')} tab={t('patients.title')} actions={<Link className="button main" href="/patients/new">{t('patients.new')}</Link>}>
       <Field label={t('patients.find')} hint={t('patients.hint')} type="search" autoComplete="off" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
-      <div role="status">
+      <div ref={place} role="status">
         {old && !error && <p>{t('patients.searching')}</p>}
         {!old && count > 0 && <p>{t(found.cursor ? 'patients.countFirst' : 'patients.count', { count })}</p>}
         {!old && count === 0 && (text.trim()
@@ -63,7 +76,7 @@ export function Patients() {
       </div>
       {count > 0 && !(old && error) && <People people={found!.patients} label={t('patients.list')} old={old} />}
       {error && <ProblemNotice error={error.cause} retry={error.retry} />}
-      {found?.cursor && !old && !error && <p><Button kind="other" busy={adding} onClick={more}>{t('patients.more')}</Button></p>}
+      {found?.cursor && !old && !error && <p className="more"><Button kind="other" busy={adding} onClick={more}>{t('patients.more')}</Button></p>}
     </Page>
   )
 }

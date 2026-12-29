@@ -1,5 +1,11 @@
-import { formatDate, Link, useText } from '@openfmr/kit'
+import { formatDate, Link, Status, useText } from '@openfmr/kit'
 import type { Line } from './details'
+
+/** What everybody must notice before they go on with a patient. */
+export function States({ of }: { of: Line }) {
+  const { t } = useText()
+  return <>{of.deceased && <> <Status kind="warn">{t('patients.deceased')}</Status></>}{of.inactive && <> <Status kind="warn">{t('patients.inactive')}</Status></>}</>
+}
 
 /** Patients in a table. Their names lead to them, in a new tab if leaving would lose
  * something. Old rows, which wait for an answer to a newer question, lead nowhere. */
@@ -19,6 +25,7 @@ export function People({ people, label, newTab, old }: { people: Line[]; label: 
                 {old ? name : newTab
                   ? <a href={`/patients/${p.id}`} target="_blank" rel="noopener">{name}<span className="hidden"> {t('patients.newTab')}</span></a>
                   : <Link href={`/patients/${p.id}`}>{name}</Link>}
+                <States of={p} />
               </td>
               <td>{p.birthDate && formatDate(p.birthDate, language)}</td>
               <td>{p.gender && t(`gender.${p.gender}`)}</td>

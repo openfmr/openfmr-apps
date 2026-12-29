@@ -138,11 +138,12 @@ test('shows who may be the same person, and never stops anybody from saving', as
   await page.getByRole('button', { name: 'Save as a new patient' }).click()
   await heading(page, 'omar Twicefield')
 
-  // When the search for them fails, saving still works.
+  // When the search for them fails, the form says so, and saving still works.
   await page.goto('/patients/new')
   await page.route('**/api/patients/duplicates', (route) => route.fulfill({ status: 502, json: { code: 'engine_unreachable' } }))
   await given(page).fill('Omar')
   await family(page).fill('Twicefield')
+  await expect(page.getByText('Could not check whether this person is already registered.')).toBeVisible()
   await saveButton(page).click()
   await heading(page, 'Omar Twicefield')
 })
@@ -176,7 +177,8 @@ test('two people editing: the second sees what changed, and loses nothing', asyn
   await expect(page.getByLabel('Phone')).toHaveValue('122')
   await expect(page.getByLabel('Year')).toHaveValue('1980')
   await accessible(page)
-  await page.getByRole('button', { name: 'Use saved (Phone)' }).click()
+  await page.getByRole('button', { name: 'Use saved (Phone)' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Use saved (Given name)' })).toBeFocused()
   await expect(page.getByLabel('Phone')).toHaveValue('111')
   await page.getByLabel('Phone').fill('133')
   await saveButton(page).click()
@@ -197,11 +199,11 @@ test('a field that is not sent stays as it is, and an empty one is removed', asy
   await login(page)
   const put = (data: object) => page.request.put(`/api/patients/${id}`, { data })
   const { version } = await (await page.request.get(`/api/patients/${id}`)).json()
-  expect((await put({ version, birthDate: '' })).status()).toBe(200)
+  expect((await put({ version, birthDate: '', read: { birthDate: '1970' } })).status()).toBe(200)
   const now = await ask(`Patient/${id}`)
   expect(now.gender).toBe('other')
   expect(now).not.toHaveProperty('birthDate')
-  const refused = await put({ version: now.meta.versionId, familyName: '' })
+  const refused = await put({ version: now.meta.versionId, familyName: '', read: { familyName: 'Hiddenfield' } })
   expect([refused.status(), await refused.json()]).toEqual([422, { code: 'invalid', fields: [{ name: 'givenName', code: 'invalid' }] }])
 })
 
@@ -313,9 +315,138 @@ test('a failing "Show more" keeps the people who are already shown', async ({ pa
   await page.getByLabel('Find a patient').fill('Moresearch')
   await answer
   await page.route('**/api/patients/search', (route) => route.abort(), { times: 1 })
-  await page.getByRole('button', { name: 'Show more' }).click()
+  await page.getByRole('button', { name: 'Show more' }).press('Enter')
   await expect(page.getByRole('alert')).toContainText('There is no connection')
   await expect(page.locator('tbody tr')).toHaveCount(20)
-  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page.locator('tbody tr')).toHaveCount(21)
+  await expect(page.locator('tbody tr').last().getByRole('link')).toBeFocused()
+})
+
+/** The next save arrives, but its answer does not. */
+async function loseAnswer(page: Page) {
+  let lost = 0
+  await page.route('**/api/patients/*-*', async (route) => {
+    if (route.request().method() !== 'PUT' || lost++) return route.fallback()
+    await route.fetch()
+    await route.abort()
+  })
+  await saveButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('There is no connection')
+}
+
+test('after a lost answer, what was cleared while registering is not saved', async ({ page }) => {
+  await login(page)
+  await newPatient(page)
+  await family(page).fill('Lostandcleared')
+  await page.getByLabel('Phone').fill('100')
+  await page.getByRole('radio', { name: 'Other' }).check()
+  await loseAnswer(page)
+  await page.getByLabel('Phone').fill('')
+  await page.getByRole('radio', { name: 'Not recorded' }).check()
+  await saveButton(page).click()
+  await heading(page, 'Lostandcleared')
+  const [saved, ...others] = await recordsNamed('Lostandcleared')
+  expect(others).toHaveLength(0)
+  expect(saved).not.toHaveProperty('telecom')
+  expect(saved).not.toHaveProperty('gender')
+})
+
+test('after a lost answer, going back to the old value brings it back', async ({ page }) => {
+  const [id] = await save([{ name: [{ family: 'Lostandback' }], telecom: [{ system: 'phone', value: '100' }] }])
+  await login(page)
+  await page.goto(`/patients/${id}/edit`)
+  await page.getByLabel('Phone').fill('999')
+  await loseAnswer(page)
+  await page.getByLabel('Phone').fill('100')
+  await saveButton(page).click()
+  await heading(page, 'Lostandback')
+  expect((await ask(`Patient/${id}`)).telecom).toEqual([{ system: 'phone', value: '100' }])
+})
+
+test('after a lost answer, clearing a phone again does not touch the next one', async ({ page }) => {
+  const [id] = await save([{ name: [{ family: 'Lostphone' }], telecom: [{ system: 'phone', value: '100' }, { system: 'phone', value: '200' }] }])
+  await login(page)
+  await page.goto(`/patients/${id}/edit`)
+  await page.getByLabel('Phone').fill('')
+  await loseAnswer(page)
+  await saveButton(page).click()
+  await heading(page, 'Lostphone')
+  expect((await ask(`Patient/${id}`)).telecom).toEqual([{ system: 'phone', value: '200' }])
+})
+
+test('a gender can be taken back, and invisible names are refused', async ({ page }) => {
+  await login(page)
+  await newPatient(page)
+  await given(page).fill('\u200b\u3164')
+  await saveButton(page).click()
+  await expect(page.getByText('Fill in at least one of the two names.')).toBeVisible()
+  await given(page).fill('Takenback')
+  await page.getByLabel('Year').fill('𞥑𞥙𞥙𞥐')
+  await expect(page.getByLabel('Year')).toHaveValue('1990')
+  await expect(page.getByRole('radio', { name: 'Not recorded' })).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Female' }).check()
+  await accessible(page)
+  await saveButton(page).click()
+  await page.getByRole('link', { name: 'Change details' }).click()
+  await page.getByRole('radio', { name: 'Not recorded' }).check()
+  await saveButton(page).click()
+  await heading(page, 'Takenback')
+  expect((await recordsNamed('Takenback'))[0]).not.toHaveProperty('gender')
+})
+
+test('while saving, the form says so and takes no more typing', async ({ page }) => {
+  await login(page)
+  await newPatient(page)
+  await family(page).fill('Slowsave')
+  let go = () => {}
+  const held = new Promise<void>((resolve) => (go = resolve))
+  await page.route('**/api/patients/*-*', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await saveButton(page).click()
+  await expect(page.getByText('Saving…')).toBeVisible()
+  await expect(page.getByLabel('Phone')).toHaveAttribute('readonly')
+  await accessible(page)
+  go()
+  await heading(page, 'Slowsave')
+})
+
+test('an old patient with a common name and the same birth year is found among the duplicates', async ({ page }) => {
+  await save([
+    { name: [{ family: 'Crowded', given: ['Ana'] }], birthDate: '1970-01-01' },
+    ...Array.from({ length: 101 }, () => ({ name: [{ family: 'Crowded', given: ['Ana'] }], birthDate: '1950' })),
+  ])
+  await login(page)
+  for (const birthDate of ['1970', '1970-01-01']) {
+    const { patients } = await (await page.request.post('/api/patients/duplicates', { data: { givenName: 'Ana', familyName: 'Crowded', birthDate } })).json()
+    expect(patients.map((p: { birthDate: string }) => p.birthDate)).toEqual(['1970-01-01'])
+  }
+})
+
+test('says if a patient is inactive or has died', async ({ page }) => {
+  await save([{ name: [{ family: 'Statesshown' }], active: false, deceasedDateTime: '2020' }])
+  await login(page)
+  await page.getByLabel('Find a patient').fill('Statesshown')
+  await expect(page.getByRole('row', { name: 'Statesshown' })).toContainText(/Deceased.*Inactive/)
+  await accessible(page)
+  await page.getByRole('link', { name: 'Statesshown' }).click()
+  await heading(page, 'Statesshown')
+  for (const state of ['Deceased', 'Inactive']) await expect(page.getByText(state)).toBeVisible()
+})
+
+test('the focus stays on the screen when loading a patient again', async ({ page }) => {
+  const [id] = await save([{ name: [{ family: 'Loadagain' }] }])
+  await login(page)
+  await page.route(`**/api/patients/${id}`, (route) => route.abort(), { times: 2 })
+  await page.goto(`/patients/${id}/edit`)
+  const again = page.getByRole('button', { name: 'Try again' })
+  for (let i = 0; i < 2; i++) {
+    await expect(again).toBeVisible()
+    await again.press('Enter')
+  }
+  await expect(family(page)).toHaveValue('Loadagain')
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
