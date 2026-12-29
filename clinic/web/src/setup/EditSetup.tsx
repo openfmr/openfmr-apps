@@ -27,7 +27,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   const kept = both?.draft.setup ?? inUse // what this screen would show if it was opened now
   const shown = conflict?.looking ? conflict.theirs : mine ?? kept
   const edited = mine !== undefined && !same(mine, kept)
-  const isDraft = !same(shown, inUse)
+  const isDraft = !!both?.current.problem || !same(shown, inUse) // over a damaged one, the usual one can be switched on too
   useUnsaved(edited && t('setup.leave'))
 
   const read = useCallback(async () => {

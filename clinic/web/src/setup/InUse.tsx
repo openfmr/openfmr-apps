@@ -32,7 +32,8 @@ export function Setups({ path, children }: { path: string; children: ReactNode }
   }, [path, reload])
 
   if (!setups) return <div className="content">{error === undefined ? <p role="status">{t('loading')}</p> : <ProblemNotice error={error} retry={reload} />}</div>
-  const problems = Object.entries(setups).filter(([, one]) => one?.problem && one.problem !== 'unreachable')
+  // Everybody sees the clinic's look, also who may not read its setup.
+  const problems = Object.entries(setups).filter(([name, one]) => one?.problem && one.problem !== 'unreachable' && !(name === 'theme' && one.problem === 'not_allowed'))
   return (
     <Current value={{ setups, reload }}>
       {problems.length > 0 && (
