@@ -36,7 +36,7 @@
   - Hidden and required fields, and the kinds `number` and `yesNo`, are built but have no browser test; the server's side of hidden fields has one.
   - The Arabic needs a native speaker. No screen reader was tried, only axe and the keyboard.
 - **Last commit:** the one with this handoff, on `task/S1-A`, with `task/S1-join` merged in.
-- **Commands run, and results (2026-12-29):** `OPENFMR_TEST_PORT=8102 scripts/test.sh`: Go, screens, website and all 42 browser tests pass (19 of them in `patients.spec.ts`). Looked at the comparison after a conflict again at 1100 px and at 360 px in Arabic.
+- **Commands run, and results (2026-12-29):** `OPENFMR_TEST_PORT=8102 scripts/test.sh`: Go, screens, website and all 43 browser tests pass, also with the files side by side (19 of them in `patients.spec.ts`). Looked at the comparison after a conflict again at 1100 px and at 360 px in Arabic.
 - **Decisions, and why:**
   - The form sends what it had read (`read`) next to what was typed. If the entry that was read is gone, clearing it counts as done, and a new value gets an entry of its own, so that no other entry is ever overwritten.
   - After a lost answer the form first sends the same try again, with its old version. The server then only says whether it was done; it can't save anything. Only afterwards the form saves what was typed since.
