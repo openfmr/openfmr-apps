@@ -28,33 +28,29 @@
 ## Handoff
 
 - **Works:**
-  - Clinic setup → "Steps of a visit": kinds of visit, and for each its steps: add, remove, hide, order (also with the keyboard), name in every language of the app, what is recorded in it, who normally does it, whether it is required, and what must be done first. A table says in words how a visit will go. Four ready-made ones to start from.
-  - A visit keeps the kind and the version of the setup that it started with, whatever changes afterwards. Older visits have the usual steps.
+  - Clinic setup → "Steps of a visit": kinds of visit, and for each its steps: add, remove, hide, order (also with the keyboard), name in every language of the app, what is recorded in it, who normally does it, whether it is required, and what must be done first. What was chosen comes back when a step is hidden and shown, or moved and moved back. A table says in words how a visit will go, and what can't be recorded in it. Four ready-made ones to start from.
+  - Several steps can have notes or diagnoses, such as a nurse's note and a doctor's note. Each belongs to the step it was written in, also when it is corrected. The vital signs are in one step.
+  - A visit keeps its own copy of its steps, whatever changes afterwards, and whoever may read the setup. Older visits have the usual steps.
   - With more than one kind, people choose when they start a visit.
-  - A step begins when those before it are done or skipped. Until then it says what it waits for. "Look again" reads what a colleague did meanwhile.
-  - Every step that is required, or that another waits for, can be skipped with a reason. It is kept in the visit with the role, the time and, if the login has one, the name. It shows in the visit, also when it is finished.
-  - The server refuses to finish without a required step or a reason, to skip without a reason, and to record something new in a step that must wait.
-  - Someone who asks to finish is first shown which steps a colleague skipped meanwhile.
-  - If the visit's own steps can't be read (damaged, or not allowed), the visit says so, uses the usual ones, shows everything recorded and skipped, and can be finished.
+  - A step begins when those before it are done or skipped. "Look again" reads what a colleague did meanwhile.
+  - Every step that is required, or that another waits for, can be skipped with a reason. It is kept in the visit with the role, the time and, if the login has one, the name. A reason that is typed and not saved stops the visit from being finished.
+  - The server refuses to finish without a required step or a reason, without a vital sign that the visit form requires, and without an answer to a required question of the clinic. The vital signs aren't needed if their step was skipped, or if no step asks for them. A step waits for the required vital signs too. If the clinic hides all vital signs, their step keeps nobody waiting.
+  - If the clinic requires more while a visit is open, the server refuses to finish, and the screen then asks for it.
+  - If a visit started while the clinic's steps could not be read, or its copy is damaged, it says so, uses the usual ones, shows everything recorded and skipped, and can be finished.
 - **Does not work yet:**
-  - Each of vital signs, notes and diagnoses can be in one step of a kind of visit only. A nurse's note and a doctor's note as two steps would need the step to be saved with the note. So a kind of visit has at most three steps that are shown, and a step in which nothing is recorded, such as "explain the medicine", isn't possible.
+  - A step in which nothing is recorded, such as "explain the medicine", isn't possible.
   - A skip can't be taken back. What is recorded in the step later shows next to it.
   - The practice login has no user name, so only the role and the time say who skipped a step. The engine's audit has the login.
-  - If somebody may not read the setup, the server doesn't know what is required either, so they can finish without it.
-  - A part that a colleague saves is seen only after "Look again", asking to finish, or opening the visit again.
-  - The list of a patient's visits doesn't show the kind. It is in the engine as `Encounter.type`, in one language.
+  - The list of a patient's visits doesn't show the kind, and shows open visits before all others, because the engine sorts them by their end.
   - The Arabic needs a native speaker. Not tried with a screen reader or on a real phone.
 - **Last commit:** see `git log task/S2-F`.
-- **Commands run, and results:** `OPENFMR_TEST_PORT=8122 scripts/test.sh` on commit 34dcbda (2026-12-29): go, engine and screens ok, 82 of 82 browser tests, 7 of them in `setup-workflow.spec.ts`. After it only this file changed. 94.8 KB of the 100 KB allowed load at first. Looked at in English at 1100 px and in Arabic at 360 px; the setup page also used with the keyboard, in a test.
 - **Decisions, and why:**
-  - What a visit started with, and what was skipped, are extensions of the Encounter. They are saved with its version, so finishing can neither miss nor lose a skip.
-  - The server chooses the version when a visit starts, not the screen, which can be a minute behind.
-  - A step is done when something is recorded in each of its parts. The screen also wants the vital signs that the clinic requires.
-  - A step in which something is recorded can still be skipped, because the rest may be impossible to get. Without that, a required vital sign could make a visit impossible to finish. The usual steps can be skipped for the same reason.
-  - The words of the editor load with it (`setup/workflowText.ts`), to keep what everybody loads first small.
+  - What a visit started with, and what was skipped, are extensions of the Encounter. They are saved with its version, so finishing can neither miss nor lose a skip. The step of a note or diagnosis is an extension of its record.
+  - The visit has a copy of its steps, not only the version of the setup, so that a required step also counts for somebody who may not read the setup.
+  - A record without a known step belongs to the first step that people see with that part. It is never hidden, and counts for one step only. `place` in `workflow.go` and in `draft.ts` must stay the same, and so must `done` and `isDone`.
+  - What the visit form requires is that of now, not of the start, because a clinic requires it for a reason.
+  - Two steps that people see must have different names in every language, or nobody would know whose note they read.
+  - A step in which something is recorded can still be skipped, because the rest may be impossible to get.
+  - The visit loads later, because nobody needs it to find a patient. What everybody loads first went from 98.0 to 94.2 KB.
   - `PlanDefinition.action` describes the steps for other programs. The app doesn't read it.
-- **Needed from the integrator:**
-  - The server's finish: `complete` in `clinic/internal/visits/workflow.go` ends with the place for `forms.MissingInVisit`. If the step with the vital signs was skipped (`visit.Skipped`, whose `Parts` has "vitals"), required vital signs must not stop the visit.
-  - S2-D's own fields go in `Visit.tsx` right after the line with `steps.map`, and what is missing of them in `missing` in `draft.ts`. The vital signs of the clinic go in through `setup.vitals` in `visits/index.tsx`.
-  - The README still says that setting up the workflow comes next.
-- **Next step:** a review by someone else, then merge. After that, the step on each note and diagnosis, if clinics need the same part twice.
+- **Next step:** none here. The step without anything to record waits for a clinic that asks for it.
