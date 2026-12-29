@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { recall, remember } from './remember'
 
 export type Messages = Record<string, string>
 /** The languages of an app, by their code. The first one is used when none fits. */
@@ -13,10 +14,9 @@ type Text = {
 }
 
 const Context = createContext<Text | null>(null)
-const remembered = 'openfmr.language'
 
 function firstLanguage(codes: string[]) {
-  const wanted = [localStorage.getItem(remembered) ?? '', ...navigator.languages]
+  const wanted = [recall('language'), ...navigator.languages]
   for (const w of wanted) {
     const found = codes.find((c) => c === w) ?? codes.find((c) => c.split('-')[0] === w.split('-')[0])
     if (found) return found
@@ -42,7 +42,7 @@ export function TextProvider({ languages, children }: { languages: Languages<Mes
       language,
       languages: Object.entries(languages).map(([code, l]) => ({ code, name: l.name })),
       setLanguage(code) {
-        localStorage.setItem(remembered, code)
+        remember('language', code)
         choose(code)
       },
       has: (key) => key in messages,
@@ -70,4 +70,11 @@ export function formatDate(date: string, language: string) {
     ...(month && { month: 'long' }),
     ...(day && { day: 'numeric' }),
   }).format(at)
+}
+
+/** Shows a moment, such as when a visit began, in the time zone of this device. */
+export function formatDateTime(moment: string, language: string) {
+  const at = new Date(moment)
+  if (Number.isNaN(at.getTime())) return moment
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(at)
 }

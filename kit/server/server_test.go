@@ -113,7 +113,10 @@ func TestProblemsAndLogsHoldNoPatientData(t *testing.T) {
 		{fhir.ErrChanged, 409, "changed_by_someone_else"},
 		{&fhir.Refused{Status: 403}, 403, "not_allowed"},
 		{&fhir.Refused{Status: 404}, 404, "not_found"},
-		{&fhir.Refused{Status: 422, Issues: []fhir.Issue{{Diagnostics: "Asha"}}}, 500, "internal"},
+		{&fhir.Refused{Status: 422, Issues: []fhir.Issue{{Diagnostics: "Asha"}}}, 422, "invalid"},
+		{&fhir.Refused{Status: 400}, 400, "bad_request"},
+		{&fhir.Refused{Status: 413}, 413, "too_large"},
+		{fhir.ErrBadAddress, 404, "not_found"},
 		{&fhir.Refused{Status: 401}, 401, "login_needed"},
 	} {
 		err = c.err
@@ -169,7 +172,7 @@ func TestPracticeLoginWithFewerRights(t *testing.T) {
 	}))
 	defer engine.Close()
 	near, _ := url.Parse("http://127.0.0.1:8091")
-	login, err := NewPractice(near, engine.URL, map[string]string{"reader": "system/*.rs"})
+	login, err := NewPractice(near, "127.0.0.1:1", engine.URL, map[string]string{"reader": "system/*.rs"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +184,7 @@ func TestPracticeLoginWithFewerRights(t *testing.T) {
 	for _, c := range []struct {
 		body, scope string
 		status      int
-	}{{"", "", 204}, {`{"as":"reader"}`, "system/*.rs", 204}, {`{"as":"system/*.cruds"}`, "", 400}, {`{"scope":"x"}`, "", 400}} {
+	}{{"", "", 204}, {`{"as":"reader"}`, "system/*.rs", 204}, {`{"as":"system/*.cruds"}`, "", 400}, {`{"scope":"x"}`, "", 400}, {`{} {}`, "", 400}} {
 		scope = ""
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, httptest.NewRequest("POST", near.String()+"/api/login/practice", strings.NewReader(c.body)))
@@ -194,11 +197,16 @@ func TestPracticeLoginWithFewerRights(t *testing.T) {
 func TestUnsafeSetupsAreRefused(t *testing.T) {
 	far, _ := url.Parse(home)
 	near, _ := url.Parse("http://127.0.0.1:8091")
-	if _, err := NewPractice(far, "http://127.0.0.1:8090/dev/token", nil); err == nil {
+	if _, err := NewPractice(far, "127.0.0.1:1", "http://127.0.0.1:8090/dev/token", nil); err == nil {
 		t.Error("practice login on a public address")
 	}
-	if _, err := NewPractice(near, "https://login.example.org/token", nil); err == nil {
+	if _, err := NewPractice(near, "127.0.0.1:1", "https://login.example.org/token", nil); err == nil {
 		t.Error("practice login with a far token address")
+	}
+	for _, listen := range []string{":8091", "0.0.0.0:8091", "[::]:8091", "192.168.1.5:8091", "8091"} {
+		if _, err := NewPractice(near, listen, "http://127.0.0.1:8090/dev/token", nil); err == nil {
+			t.Errorf("practice login while listening on %s", listen)
+		}
 	}
 	plain, _ := url.Parse("http://clinic.example.org")
 	if _, err := New(Config{Public: plain}); err == nil {

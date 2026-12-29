@@ -31,6 +31,8 @@ Registering patients and recording visits come next. Everything else, such as re
 |---|---|
 | `clinic` | The clinic app: a small Go server, and React screens in `clinic/web` |
 | `kit` | What every app shares: the engine client, login sessions, translations, buttons and fields |
+| `themes` | An example of a clinic's own look |
+| `website` | The files of openfmr.com, not published yet. See [its README](website/README.md) |
 | `docs` | [Plan](docs/plan.md), [sprint board](docs/tasks/README.md), [what we need from the engine](docs/engine-requests.md) |
 
 The browser talks only to the app's server. That server holds the access token and calls the engine over HTTP. You can build your own app on the same engine in any language.

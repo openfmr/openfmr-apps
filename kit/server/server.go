@@ -114,12 +114,21 @@ func (a *App) failed(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, fhir.ErrChanged):
 		Fail(w, http.StatusConflict, "changed_by_someone_else")
 	case errors.As(err, &refused) && refused.Status == http.StatusUnauthorized:
-		a.forget(w, r)
+		// The cookie stays: in another tab it may already belong to a new login.
+		a.end(r)
 		Fail(w, http.StatusUnauthorized, "login_needed")
 	case errors.As(err, &refused) && refused.Status == http.StatusForbidden:
 		Fail(w, http.StatusForbidden, "not_allowed")
 	case errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusGone):
 		Fail(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, fhir.ErrBadAddress):
+		Fail(w, http.StatusNotFound, "not_found")
+	case errors.As(err, &refused) && refused.Status == http.StatusBadRequest:
+		Fail(w, http.StatusBadRequest, "bad_request")
+	case errors.As(err, &refused) && refused.Status == http.StatusRequestEntityTooLarge:
+		Fail(w, http.StatusRequestEntityTooLarge, "too_large")
+	case errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity:
+		a.failed(w, r, Mistakes(err, nil))
 	default:
 		a.Log.Error("request failed", "route", r.Pattern, "problem", describe(err))
 		Fail(w, http.StatusInternalServerError, "internal")
@@ -149,7 +158,7 @@ func Fail(w http.ResponseWriter, status int, code string) { Send(w, status, &Pro
 func Read(r *http.Request, into any) error {
 	d := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
 	d.DisallowUnknownFields()
-	if d.Decode(into) != nil {
+	if d.Decode(into) != nil || d.Decode(new(json.RawMessage)) != io.EOF {
 		return &Problem{Status: http.StatusBadRequest, Code: "bad_request"}
 	}
 	return nil

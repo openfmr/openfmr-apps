@@ -28,12 +28,14 @@ type Practice struct {
 	http     *http.Client
 }
 
-// NewPractice needs the public address of the app and the address that gives tokens.
+// NewPractice needs the public address of the app, the address it listens on, and the one that gives tokens.
 // Rights names logins that may do less, with their scopes, such as "reader": "system/*.rs".
 // They are for trying out what someone without permission sees.
-func NewPractice(public *url.URL, tokenURL string, rights map[string]string) (*Practice, error) {
+func NewPractice(public *url.URL, listen, tokenURL string, rights map[string]string) (*Practice, error) {
 	token, err := url.Parse(tokenURL)
-	if err != nil || !local(public.Hostname()) || !local(token.Hostname()) {
+	host, _, listenErr := net.SplitHostPort(listen)
+	// The listen address counts most: who calls from the network can claim any host name.
+	if err != nil || listenErr != nil || !local(host) || !local(public.Hostname()) || !local(token.Hostname()) {
 		return nil, errors.New("the practice login lets everybody in, so it only works on this computer")
 	}
 	return &Practice{tokenURL: tokenURL, rights: rights, http: &http.Client{Timeout: 10 * time.Second}}, nil

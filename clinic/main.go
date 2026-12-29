@@ -34,11 +34,12 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return errors.New("CLINIC_PUBLIC_URL is not a web address")
 	}
+	listen := setting("CLINIC_LISTEN", "127.0.0.1:8091")
 	engine, err := fhir.New(setting("CLINIC_FHIR_URL", "http://127.0.0.1:8090/demo/fhir"))
 	if err != nil {
 		return err
 	}
-	login, err := server.NewPractice(public, setting("CLINIC_PRACTICE_TOKEN_URL", "http://127.0.0.1:8090/dev/token"), map[string]string{
+	login, err := server.NewPractice(public, listen, setting("CLINIC_PRACTICE_TOKEN_URL", "http://127.0.0.1:8090/dev/token"), map[string]string{
 		"reader": "system/*.rs",            // may look, not save
 		"nobody": "system/Organization.rs", // may not even look at patients
 	})
@@ -65,7 +66,7 @@ func run(ctx context.Context) error {
 	patients.Register(app, engine)
 	visits.Register(app, engine)
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
-	return server.Run(ctx, setting("CLINIC_LISTEN", "127.0.0.1:8091"), app)
+	return server.Run(ctx, listen, app)
 }
 
 func setting(name, otherwise string) string {

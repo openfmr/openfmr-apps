@@ -4,8 +4,7 @@ Generic features only. We never change the engine's repo; this list is for its m
 
 | Needed | Why | Until then |
 |---|---|---|
-| Create only if absent: `If-None-Exist`, or `If-None-Match: *` on `PUT` | A lost answer must not make a second patient. Tried on 2026-12-29: `If-None-Exist` answers `501`, but **`If-None-Match: *` is ignored and the record is overwritten**. Refusing it would be safer | The kit chooses a random id, looks first, then saves with `PUT`. Two saves at the same moment can still both happen |
-| Transactions | A visit is several records | Separate saves in a safe order; an unfinished visit says so |
+| Create only if absent: `If-None-Exist`, or `If-None-Match: *` on `PUT` | A lost answer must not make a second patient, and a first save that arrives late must not undo a correction made since (the review of S0 showed both). Tried on 2026-12-29: `If-None-Exist` answers `501`, but **`If-None-Match: *` is ignored and the record is overwritten**. Refusing it would be safer | The kit chooses a random id, looks first, then saves with `PUT`. Two saves at the same moment can still both happen |
 | Telling others that a record changed, including deletions | Automation, live lists | Asking again regularly, in one place |
 | Management API for tenants, users, access and packages | Admin console, hosted sign-up | An operator uses the engine's commands |
 | Patients may read free `Slot` and `Schedule` records | Booking in the patient portal | Patients ask for an appointment; staff book it |

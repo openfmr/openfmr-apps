@@ -30,7 +30,7 @@ func TestSearchKeepsNamesOutOfTheAddress(t *testing.T) {
 		if r.PostFormValue("name") != "Asha" || r.PostFormValue("_cursor") != "abc" {
 			t.Errorf("form is %v", r.PostForm)
 		}
-		io.WriteString(w, `{"link":[{"relation":"next","url":"http://other.example/x?_cursor=def&name=Asha"}],
+		io.WriteString(w, `{"resourceType":"Bundle","link":[{"relation":"next","url":"http://other.example/x?_cursor=def&name=Asha"}],
 			"entry":[{"resource":{"id":"1"},"search":{"mode":"match"}},{"resource":{"id":"2"},"search":{"mode":"include"}}]}`)
 	})
 	page, err := c.Search(t.Context(), "t", "Patient", url.Values{"name": {"Asha"}}, "abc")
@@ -41,7 +41,7 @@ func TestSearchKeepsNamesOutOfTheAddress(t *testing.T) {
 
 func TestSearchRefusesANextPageItCannotFollow(t *testing.T) {
 	c := engine(t, func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"link":[{"relation":"next","url":"http://x.example/?page=2"}]}`)
+		io.WriteString(w, `{"resourceType":"Bundle","link":[{"relation":"next","url":"http://x.example/?page=2"}]}`)
 	})
 	if _, err := c.Search(t.Context(), "t", "Patient", nil, ""); err == nil {
 		t.Fatal("a cut-off list looked complete")
@@ -131,5 +131,17 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 	})
 	if _, err := c.Read(t.Context(), "t", "Patient", "p1"); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func TestOddAnswersAreNotNothingFound(t *testing.T) {
+	for _, odd := range []string{`{}`, `null`, `[]`, `{"resourceType":"Observation","id":"p1"}`, `{"resourceType":"Patient","id":"p2"}`} {
+		c := engine(t, func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, odd) })
+		if _, err := c.Search(t.Context(), "t", "Patient", nil, ""); !errors.Is(err, ErrUnreachable) {
+			t.Errorf("search, %s: got %v", odd, err)
+		}
+		if got, err := c.Read(t.Context(), "t", "Patient", "p1"); !errors.Is(err, ErrUnreachable) || got != nil {
+			t.Errorf("read, %s: got %v, %v", odd, got, err)
+		}
 	}
 }

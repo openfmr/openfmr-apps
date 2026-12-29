@@ -2,8 +2,9 @@
 name: openfmr-apps-test-${OPENFMR_TEST_PORT:-8092}
 services:
   engine:
-    image: openfmr-apps-engine:dev
-    build: "${OPENFMR_SOURCE:-https://github.com/openfmr/openfmr.git}"
+    # One fixed version, so that everybody tests the same engine. Change it in both files.
+    image: openfmr-apps-engine:6203797
+    build: "${OPENFMR_SOURCE:-https://github.com/openfmr/openfmr.git#62037975d5ef2ff7afbc4fd2858c12386fa53149}"
     restart: on-failure # it stops if the database is not ready yet
     command: ["dev", "-container", "-port", "${OPENFMR_TEST_PORT:-8092}"]
     environment:
