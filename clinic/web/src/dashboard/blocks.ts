@@ -13,7 +13,7 @@ export const usualDashboard = {
     staff: usual('today'),
     nurse: usual('unfinished', 'today'),
     doctor: usual('unfinished', 'numbers'),
-    administrator: usual('numbers'),
+    administrator: usual(),
   },
 } satisfies DashboardSetup
 

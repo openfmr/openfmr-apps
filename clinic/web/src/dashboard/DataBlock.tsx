@@ -69,12 +69,13 @@ function Loaded<A>({ id, day, children }: { id: string; day?: boolean; children:
     place.current?.focus() // the button goes away
     setAgain(again + 1)
   }
+  // Loading is not announced: with several blocks it would drown the result of a search.
   // After a failure nothing old is shown, because it would look like the state of now.
   return (
     <Panel title={t(`dashboard.block.${id}`)}>
       <div className="dashboard-blocks" ref={place} tabIndex={-1}>{error instanceof Problem && error.code === 'not_allowed' ? <p>{t('dashboard.notAllowed')}</p>
         : error !== undefined ? <ProblemNotice error={error} retry={retry} />
-          : !found ? <p role="status">{t('loading')}</p>
+          : !found ? <p>{t('loading')}</p>
             : <>{children(found.answer)}<p className="hint">{t('dashboard.asOf', { time: formatDateTime(found.at, language) })}</p></>}</div>
     </Panel>
   )
