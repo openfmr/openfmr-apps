@@ -133,6 +133,9 @@ func MadeByMistake(encounter fhir.Record) bool {
 }
 
 func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
+	if err := s.Named(); err != nil {
+		return nil, err
+	}
 	id := r.PathValue("id")
 	var form struct{ Step, Reason, Version string }
 	if err := server.Read(r, &form); err != nil {

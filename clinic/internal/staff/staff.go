@@ -21,6 +21,7 @@ type Person struct {
 
 // Register adds the addresses about people who work here.
 func Register(app *server.App, engine *fhir.Client) {
+	registerMembers(app, engine)
 	app.Handle("GET /api/staff", func(r *http.Request, s server.Session) (any, error) {
 		people, err := all(r.Context(), engine, s.Token)
 		if err != nil {
@@ -28,6 +29,10 @@ func Register(app *server.App, engine *fhir.Client) {
 		}
 		return map[string]any{"people": people}, nil
 	})
+}
+
+func asked(login server.Person) string {
+	return literally.Replace(login.Issuer) + "|" + literally.Replace(login.Subject)
 }
 
 // A comma means "or" in a FHIR search, and the others have meanings too.
@@ -43,7 +48,7 @@ func Who(engine *fhir.Client) func(context.Context, server.Session) (id, name st
 			return "", "", nil
 		}
 		page, err := engine.Search(ctx, s.Token, "Practitioner", url.Values{
-			"identifier": {literally.Replace(login.Issuer) + "|" + literally.Replace(login.Subject)}, "_count": {"50"},
+			"identifier": {asked(login)}, "_count": {"50"},
 		}, "")
 		if err != nil {
 			return "", "", err
@@ -64,18 +69,25 @@ func Who(engine *fhir.Client) func(context.Context, server.Session) (id, name st
 // all returns everybody who can be chosen.
 func all(ctx context.Context, engine *fhir.Client, token string) ([]Person, error) {
 	people := []Person{}
+	err := each(ctx, engine, token, func(record fhir.Record) {
+		if works(record) {
+			people = append(people, person(record))
+		}
+	})
+	return people, err
+}
+
+func each(ctx context.Context, engine *fhir.Client, token string, f func(fhir.Record)) error {
 	for cursor := ""; ; {
 		page, err := engine.Search(ctx, token, "Practitioner", url.Values{"_count": {"100"}}, cursor)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, record := range page.Matches {
-			if works(record) {
-				people = append(people, person(record))
-			}
+			f(record)
 		}
 		if cursor = page.Cursor; cursor == "" {
-			return people, nil
+			return nil
 		}
 	}
 }

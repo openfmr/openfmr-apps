@@ -53,6 +53,9 @@ const (
 )
 
 func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
+	if err := s.Named(); err != nil {
+		return nil, err
+	}
 	id, partID := r.PathValue("id"), r.PathValue("part")
 	var form Part
 	if err := server.Read(r, &form); err != nil {

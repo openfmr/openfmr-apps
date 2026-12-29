@@ -16,7 +16,7 @@
 | [S2-G](S2-G.md) | Theme editor | S1-D, S2-0 | Merged and reviewed |
 | [S2-setup](S2-setup.md) | Finding the way through Clinic setup | S2-E | Built, needs a review |
 | [S3-0](S3-0.md) | Integrator: places for the S3 lanes to plug in | – | Built, needs a review |
-| [S3-A](S3-A.md) | Login server and four roles | S3-0 | Waits |
+| [S3-A](S3-A.md) | Login server and four roles | S3-0 | Built, needs a review |
 | [S3-B](S3-B.md) | Appointments and check-in | S3-0 | Waits |
 | [S3-C](S3-C.md) | Allergies and prescriptions | S3-0 | Waits |
 

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -44,17 +45,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// For practising. Everybody has all roles, and the tests can log in with fewer.
-	everything := []string{"administrator", "doctor", "nurse", "staff"}
-	logins := map[string]server.Session{
-		"":       {Roles: everything, Rights: staff.Rights("system", everything...)},
-		"reader": {Roles: []string{"reader"}, Rights: "system/*.rs"},            // may look, not save
-		"nobody": {Roles: []string{"nobody"}, Rights: "system/Organization.rs"}, // may not even look at patients
-	}
-	for _, role := range staff.Roles {
-		logins[role] = server.Session{Roles: []string{role}, Rights: staff.Rights("system", role)}
-	}
-	login, err := server.NewPractice(public, listen, setting("CLINIC_PRACTICE_TOKEN_URL", "http://127.0.0.1:8090/dev/token"), logins)
+	login, err := loginFrom(public, listen)
 	if err != nil {
 		return err
 	}
@@ -88,6 +79,40 @@ func run(ctx context.Context) error {
 	staff.Register(app, engine)
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
 	return server.Run(ctx, listen, app)
+}
+
+// loginFrom uses the login server in the settings, and without one the practice login.
+func loginFrom(public *url.URL, listen string) (server.Login, error) {
+	if issuer := os.Getenv("CLINIC_LOGIN_ISSUER"); issuer != "" {
+		if os.Getenv("CLINIC_PRACTICE_TOKEN_URL") != "" {
+			return nil, errors.New("CLINIC_LOGIN_ISSUER and CLINIC_PRACTICE_TOKEN_URL are both set: with the practice login everybody gets in, so there can only be one")
+		}
+		secret := os.Getenv("CLINIC_LOGIN_SECRET")
+		if file := os.Getenv("CLINIC_LOGIN_SECRET_FILE"); file != "" {
+			text, err := os.ReadFile(file)
+			if err != nil {
+				return nil, errors.New("the file in CLINIC_LOGIN_SECRET_FILE can't be read")
+			}
+			secret = strings.TrimSpace(string(text))
+		}
+		return server.NewOIDC(server.OIDCConfig{
+			Public: public, Issuer: issuer, ClientID: setting("CLINIC_LOGIN_CLIENT", "openfmr-clinic"), Secret: secret,
+			Scopes: strings.Fields(os.Getenv("CLINIC_LOGIN_SCOPES")), RoleClaim: setting("CLINIC_LOGIN_ROLES", "roles"),
+			// A doctor who also looks after the program starts as a doctor.
+			Roles: []string{"doctor", "nurse", "staff", "administrator"},
+		})
+	}
+	// For practising. Everybody has all roles, and the tests can log in with fewer.
+	everything := []string{"administrator", "doctor", "nurse", "staff"}
+	logins := map[string]server.Session{
+		"":       {Roles: everything, Rights: staff.Rights("system", everything...)},
+		"reader": {Roles: []string{"reader"}, Rights: "system/*.rs"},            // may look, not save
+		"nobody": {Roles: []string{"nobody"}, Rights: "system/Organization.rs"}, // may not even look at patients
+	}
+	for _, role := range staff.Roles {
+		logins[role] = server.Session{Roles: []string{role}, Rights: staff.Rights("system", role)}
+	}
+	return server.NewPractice(public, listen, setting("CLINIC_PRACTICE_TOKEN_URL", "http://127.0.0.1:8090/dev/token"), logins)
 }
 
 func setting(name, otherwise string) string {

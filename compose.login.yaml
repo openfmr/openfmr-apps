@@ -1,0 +1,17 @@
+# Keycloak with four made-up people, to try out a real login. It goes on top of another file:
+#   scripts/dev.sh --login
+# FOR TRYING OUT ONLY. The passwords and the secret are in login/realm.json, where everybody can
+# read them, and this Keycloak forgets everything when it stops.
+services:
+  engine:
+    ports: ["127.0.0.1:${CLINIC_LOGIN_PORT:-8088}:${CLINIC_LOGIN_PORT:-8088}"]
+  login:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm", "--http-port=${CLINIC_LOGIN_PORT:-8088}", "--hostname=http://127.0.0.1:${CLINIC_LOGIN_PORT:-8088}"]
+    # It shares the engine's network, so that http://127.0.0.1 with this port is the same address for the
+    # engine, the app and the browser. A real login server has https, and needs none of this.
+    network_mode: service:engine
+    environment:
+      CLINIC_ADDRESS: "${CLINIC_PUBLIC_URL:-http://127.0.0.1:8091}"
+      JAVA_OPTS_KC_HEAP: "-Xms64m -Xmx384m"
+    volumes: ["./login/realm.json:/opt/keycloak/data/import/realm.json:ro"]

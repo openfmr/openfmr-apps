@@ -18,6 +18,22 @@ When it says `OpenFMR Clinic is at http://127.0.0.1:8091`, open that address and
 
 Ctrl+C stops the app. `docker compose down` stops the engine and keeps its data; `docker compose down -v` deletes the data too.
 
+## Log in as yourself
+
+`scripts/dev.sh --login` also starts Keycloak, which needs about 600 MB of memory and one or two minutes to start. Log in as `reception`, `nurse`, `doctor` or `administrator`. The password is the name and `-practice`, such as `nurse-practice`. **These are for trying out only:** everybody can read them in [login/realm.json](login/realm.json).
+
+For a login server of your own, set these for the clinic app:
+
+| Setting | What it is |
+|---|---|
+| `CLINIC_LOGIN_ISSUER` | The address of the login server, exactly as it names itself. It must use `https` |
+| `CLINIC_LOGIN_CLIENT` | What the app is called there. `openfmr-clinic` if you don't say |
+| `CLINIC_LOGIN_SECRET_FILE` | A file with the app's secret. Or put it in `CLINIC_LOGIN_SECRET` |
+| `CLINIC_LOGIN_ROLES` | The claim of the ID token that has the roles `staff`, `nurse`, `doctor` and `administrator`. `roles` if you don't say |
+| `CLINIC_LOGIN_SCOPES` | Scopes to ask for, if the login server doesn't give them by itself |
+
+There, allow the address `/api/login/callback` of the app, and give each role the scopes that `login/realm.json` lists. Then register the login server with the engine: `openfmr tenant add-issuer -slug clinic -issuer ADDRESS -audience openfmr -users all`. The token must name `openfmr` as its audience.
+
 ## What works today
 
 - **Patients:** register, find by name in any script, and correct them. The app warns about people who may already be registered, and asks when two people change the same patient at once.
@@ -26,7 +42,8 @@ Ctrl+C stops the app. `docker compose down` stops the engine and keeps its data;
 - **Your own forms:** under *Clinic setup*, an administrator hides, orders and requires what the patient form and the visit ask for, renames the patient's fields, and adds questions: text, number, date, choice, yes or no. They try the form before they switch it on. Answers stay visible after a question is removed.
 - **Your own steps of a visit:** an administrator decides the kinds of visit and their steps, who normally does each, what is required and what must be done first, such as "nurse, then doctor" with a note for each. A required step can be skipped only with a reason, which stays in the visit. A visit keeps the steps that it started with.
 - **Start page:** each role sees its own blocks, such as unfinished visits and the visits of today. Administrators arrange them and can write a notice, and everybody can rearrange their own. The setup opens on the administrator's own role, and says whose page changed.
-- **Rights for each role:** the engine refuses what a role may not do. Reception can start a visit, but not see the notes, diagnoses and measurements in it. *Start practising* has all roles; a login of one's own comes next. *Appointments*, *Allergies* and *Who works here* have their places on the screen and can't be used yet.
+- **Rights for each role:** the engine refuses what a role may not do. Reception can start a visit, but not see the notes, diagnoses and measurements in it. *Start practising* has all roles; *Appointments* and *Allergies* have their places on the screen and can't be used yet.
+- **Logins of your own:** people log in at a login server that speaks OpenID Connect, such as Keycloak. Under *Clinic setup*, an administrator adds who works here and links each to a login. See [how to try it](#log-in-as-yourself).
 - **Languages:** English and Arabic, also on a phone. A native speaker has not checked the Arabic yet.
 - **Your own look:** an administrator changes name, logo, colours, font, spacing and menu under **Clinic setup**, with a preview. Colours that are hard to read are refused, and a near one is suggested. The login screen shows the look too. Set `CLINIC_LOOK_CACHE` to the name of a file if it should do so right after a restart, before anybody has logged in; `scripts/dev.sh` does.
 - **A look from a folder:** `CLINIC_THEME=themes/example scripts/dev.sh` starts the app with another look. Copy that folder to make your own, also with a font file, an icon or your own styles. What is chosen on screen goes over it.

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -30,6 +31,25 @@ type Session struct {
 	Person Person
 	// Practitioner is the id of this person's record in the clinic, or "" if there is none.
 	Practitioner string
+	// Unlinked means that somebody looked for that record and there is none.
+	Unlinked bool
+	// Refresh gets the next token, and IDToken ends the login at the login server. They are as secret
+	// as Token. A session with Refresh does not end with its token.
+	Refresh, IDToken string
+}
+
+// Nameless reports whether nobody could tell from a record who made it. Such a person may look, but
+// must not record anything about a patient. Practice logins are nameless on purpose.
+func (s Session) Nameless() bool {
+	return s.UserName == "" && s.Practitioner == "" && s.Person != (Person{}) && s.Person.Issuer != PracticeIssuer
+}
+
+// Named refuses whoever is Nameless.
+func (s Session) Named() error {
+	if s.Nameless() {
+		return &Problem{Status: http.StatusForbidden, Code: "no_name"}
+	}
+	return nil
 }
 
 // Person is one login. Both parts together say who it is.
@@ -79,6 +99,8 @@ func (s Session) May(what, kind string) bool {
 type Store interface {
 	Create(ctx context.Context, s Session) (id string, err error)
 	Get(ctx context.Context, id string) (s Session, found bool, err error)
+	// Update replaces a session. If it has ended, it stays ended and found is false.
+	Update(ctx context.Context, id string, s Session) (found bool, err error)
 	Delete(ctx context.Context, id string) error
 }
 
@@ -136,6 +158,17 @@ func (m *Memory) Get(_ context.Context, id string) (Session, bool, error) {
 	return found.Session, true, nil
 }
 
+func (m *Memory) Update(_ context.Context, id string, s Session) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	found := m.sessions[sha256.Sum256([]byte(id))]
+	if found == nil {
+		return false, nil
+	}
+	found.Session = s
+	return true, nil
+}
+
 func (m *Memory) Delete(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -145,5 +178,5 @@ func (m *Memory) Delete(_ context.Context, id string) error {
 
 func (m *Memory) over(s *remembered) bool {
 	now := m.now()
-	return !now.Before(s.Expires) || now.Sub(s.used) >= m.idle
+	return s.Refresh == "" && !now.Before(s.Expires) || now.Sub(s.used) >= m.idle
 }

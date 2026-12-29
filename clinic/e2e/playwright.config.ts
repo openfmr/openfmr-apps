@@ -11,10 +11,12 @@ export default defineConfig({
   workers: 3,
   projects: [
     { name: 'empty', testMatch: '00-start.spec.ts', grepInvert: /@stops-engine/ },
-    { name: 'files', testIgnore: ['00-start.spec.ts', '**/setup*.spec.ts'], grepInvert: /@stops-engine/, dependencies: ['empty'] },
+    { name: 'files', testIgnore: ['00-start.spec.ts', '**/setup*.spec.ts', '**/login*.spec.ts'], grepInvert: /@stops-engine/, dependencies: ['empty'] },
+    // At a real login server, with an app of its own.
+    { name: 'login', testMatch: '**/login*.spec.ts', workers: 1, use: { baseURL: `http://127.0.0.1:${enginePort + 4}` }, dependencies: ['files'] },
     // They change what everybody works with, so they run one after the other. Each puts back the usual.
     { name: 'setup', testMatch: '**/setup*.spec.ts', grepInvert: /@stops-engine/, dependencies: ['files'], workers: 1 },
-    { name: 'stops', grep: /@stops-engine/, dependencies: ['setup'], workers: 1 },
+    { name: 'stops', grep: /@stops-engine/, dependencies: ['setup', 'login'], workers: 1 },
   ],
   forbidOnly: true,
   reporter: 'list',
