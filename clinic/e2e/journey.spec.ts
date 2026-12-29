@@ -73,3 +73,13 @@ test('unsaved visit text is gone after logging out on another page', async ({ pa
   await expect(page.getByRole('heading', { name: 'Visit', exact: true })).toBeVisible()
   await expect(box(page, 'Note')).toHaveValue('')
 })
+
+test('says so when logging out did not work, and tries that again', async ({ page }) => {
+  await login(page)
+  await page.route('**/api/session', (r) => (r.request().method() === 'DELETE' ? r.abort() : r.continue()))
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page.getByText('You are still logged in.')).toBeVisible()
+  await page.unroute('**/api/session')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+})

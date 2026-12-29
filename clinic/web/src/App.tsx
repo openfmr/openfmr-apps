@@ -11,12 +11,14 @@ export function App() {
   const { t } = useText()
   const [session, setSession] = useState<Session>()
   const [error, setError] = useState<unknown>()
+  const [retry, setRetry] = useState<'load' | 'logout'>('load')
   const [ended, setEnded] = useState(false) // the login ran out; the open screen waits, hidden
   const [person, setPerson] = useState(0)
   const user = useRef<string>(undefined)
 
   const load = useCallback(async () => {
     setError(undefined)
+    setRetry('load')
     try {
       const next = await call<Session>('GET', '/api/session')
       setSession(next)
@@ -50,7 +52,9 @@ export function App() {
       user.current = undefined // nothing waits after a logout, even if an old answer comes late
       setEnded(false)
       setSession((s) => s && { ...s, loggedIn: false })
+      setError(undefined)
     } catch (e) {
+      setRetry('logout') // still logged in, so say so and offer to try that again
       setError(e)
     }
   }
@@ -61,8 +65,8 @@ export function App() {
     { href: '/settings', label: t('settings.title') },
   ]
   return (
-    <Frame places={loggedIn ? places : []} onLogout={loggedIn ? logout : undefined} userName={session?.userName}>
-      {error !== undefined && <div className="content"><ProblemNotice error={error} retry={load} /></div>}
+    <Frame places={loggedIn ? places : []} onLogout={loggedIn ? logout : undefined} userName={loggedIn ? session.userName : undefined}>
+      {error !== undefined && <div className="content">{retry === 'logout' && <p>{t('logoutFailed')}</p>}<ProblemNotice error={error} retry={retry === 'logout' ? logout : load} /></div>}
       {session && !loggedIn && <Login ended={ended} onDone={load} />}
       {(loggedIn || ended) && <div key={person} hidden={!loggedIn}><Screen /></div>}
     </Frame>
