@@ -15,11 +15,11 @@
     "units": { "/min": { "text": "/min", "possible": [0, 200] } }
   },
   "oxygen": {
-    "code": "2708-6", "text": "Oxygen saturation",
+    "code": "2708-6", "display": "Oxygen saturation in Arterial blood", "text": "Oxygen saturation",
     "units": { "%": { "text": "%", "possible": [1, 100] } }
   },
   "bloodPressure": {
-    "code": "85354-9", "text": "Blood pressure",
+    "code": "85354-9", "display": "Blood pressure panel with all children optional", "text": "Blood pressure",
     "upper": { "code": "8480-6", "text": "Systolic blood pressure" },
     "lower": { "code": "8462-4", "text": "Diastolic blood pressure" },
     "units": { "mm[Hg]": { "text": "mmHg", "possible": [10, 400], "lowerPossible": [0, 300] } }
