@@ -43,11 +43,11 @@ func Register(app *server.App, engine *fhir.Client) {
 		return answer, nil
 	})
 	app.Handle("POST /api/patients/duplicates", func(r *http.Request, s server.Session) (any, error) {
-		var d Details
-		if err := server.Read(r, &d); err != nil {
+		var f Form
+		if err := server.Read(r, &f); err != nil {
 			return nil, err
 		}
-		found, err := duplicates(r.Context(), engine, s.Token, d)
+		found, err := duplicates(r.Context(), engine, s.Token, f.over(Details{}))
 		if err != nil {
 			return nil, err
 		}
@@ -69,15 +69,15 @@ func Register(app *server.App, engine *fhir.Client) {
 		if !fhir.ValidID(id) {
 			return nil, notFound
 		}
-		var d Details
-		if err := server.Read(r, &d); err != nil {
+		var f Form
+		if err := server.Read(r, &f); err != nil {
 			return nil, err
 		}
 		save := update
-		if d.Version == "" {
+		if f.Version == "" {
 			save = register
 		}
-		record, err := save(r.Context(), engine, s.Token, id, d)
+		record, err := save(r.Context(), engine, s.Token, id, f)
 		if err != nil {
 			return nil, server.Mistakes(err, places)
 		}

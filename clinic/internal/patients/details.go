@@ -24,6 +24,32 @@ type Details struct {
 	Address    string `json:"address,omitempty"`
 }
 
+// Form is what the screens send. A clinic can leave fields out of its form, so an absent
+// one means "leave it as it is", and an empty one means "remove it".
+type Form struct {
+	Version    string  `json:"version"`
+	GivenName  *string `json:"givenName"`
+	FamilyName *string `json:"familyName"`
+	BirthDate  *string `json:"birthDate"`
+	Gender     *string `json:"gender"`
+	Phone      *string `json:"phone"`
+	Address    *string `json:"address"`
+}
+
+// over returns the details with the form filled in over them.
+func (f Form) over(d Details) Details {
+	for _, field := range []struct{ to, from *string }{
+		{&d.GivenName, f.GivenName}, {&d.FamilyName, f.FamilyName}, {&d.BirthDate, f.BirthDate},
+		{&d.Gender, f.Gender}, {&d.Phone, f.Phone}, {&d.Address, f.Address},
+	} {
+		if field.from != nil {
+			*field.to = strings.TrimSpace(*field.from)
+		}
+	}
+	d.GivenName, d.FamilyName, d.Phone = tidy(d.GivenName), tidy(d.FamilyName), tidy(d.Phone)
+	return d
+}
+
 // Patient is one patient, for their own screen.
 type Patient struct {
 	ID   string `json:"id"`
@@ -55,7 +81,7 @@ func details(record fhir.Record) Details {
 		FamilyName: family,
 		BirthDate:  text(record, "birthDate"),
 		Gender:     text(record, "gender"),
-		Phone:      text(shownPhone(record), "value"),
+		Phone:      tidy(text(shownPhone(record), "value")),
 		Address:    addressInWords(shownAddress(record)),
 	}
 }
@@ -63,29 +89,29 @@ func details(record fhir.Record) Details {
 // register saves a new patient under the id that the form chose. If an earlier try was saved
 // although its answer got lost, that one comes back. If the form was changed in between,
 // it answers ErrChanged, because saying "saved" would lose what was typed since.
-func register(ctx context.Context, engine *fhir.Client, token, id string, d Details) (fhir.Record, error) {
+func register(ctx context.Context, engine *fhir.Client, token, id string, f Form) (fhir.Record, error) {
 	record := fhir.Record{"resourceType": "Patient"}
-	if _, err := change(record, d); err != nil {
+	if _, err := change(record, f); err != nil {
 		return nil, err
 	}
 	saved, err := engine.CreateAs(ctx, token, id, record)
 	if err != nil {
 		return nil, err
 	}
-	if differs, err := change(saved, d); differs || err != nil {
+	if differs, err := change(saved, f); differs || err != nil {
 		return nil, fhir.ErrChanged
 	}
 	return saved, nil
 }
 
 // update changes the record that was read, and nothing in it that the form doesn't show.
-func update(ctx context.Context, engine *fhir.Client, token, id string, d Details) (fhir.Record, error) {
+func update(ctx context.Context, engine *fhir.Client, token, id string, f Form) (fhir.Record, error) {
 	record, err := engine.Read(ctx, token, "Patient", id)
 	if err != nil {
 		return nil, err
 	}
-	stale := fhir.Version(record) != d.Version
-	changed, err := change(record, d)
+	stale := fhir.Version(record) != f.Version
+	changed, err := change(record, f)
 	switch {
 	case stale && (changed || err != nil):
 		return nil, fhir.ErrChanged
@@ -98,19 +124,11 @@ func update(ctx context.Context, engine *fhir.Client, token, id string, d Detail
 	return engine.Update(ctx, token, record)
 }
 
-// change puts the details into the record and says whether that changed anything. It touches
+// change puts the form into the record and says whether that changed anything. It touches
 // only the name, phone and address that the form showed, and keeps all others.
-func change(record fhir.Record, d Details) (bool, error) {
+func change(record fhir.Record, f Form) (bool, error) {
 	was := details(record)
-	is := Details{
-		Version:    was.Version,
-		GivenName:  tidy(d.GivenName),
-		FamilyName: tidy(d.FamilyName),
-		BirthDate:  strings.TrimSpace(d.BirthDate),
-		Gender:     d.Gender,
-		Phone:      strings.TrimSpace(d.Phone),
-		Address:    strings.TrimSpace(d.Address),
-	}
+	is := f.over(was)
 	if err := check(was, is); err != nil {
 		return false, err
 	}
@@ -174,7 +192,7 @@ func check(was, is Details) error {
 	}{
 		{"givenName", was.GivenName, is.GivenName, 200},
 		{"familyName", was.FamilyName, is.FamilyName, 200},
-		{"phone", was.Phone, is.Phone, 100},
+		{"phone", was.Phone, is.Phone, 200},
 		{"address", was.Address, is.Address, 1000},
 	} {
 		if f.was != f.is && utf8.RuneCountInString(f.is) > f.most {

@@ -24,6 +24,11 @@ func record(t *testing.T, text string) fhir.Record {
 	return r
 }
 
+// all sends every field, as the usual form does.
+func all(d Details) Form {
+	return Form{d.Version, &d.GivenName, &d.FamilyName, &d.BirthDate, &d.Gender, &d.Phone, &d.Address}
+}
+
 // The version makes change treat them as records that were saved before.
 const saved = `"resourceType":"Patient","id":"p1","meta":{"versionId":"3"}`
 
@@ -75,7 +80,7 @@ func TestChangeKeepsTheRest(t *testing.T) {
 		r := record(t, "{"+saved+","+c.was+"}")
 		d := details(r)
 		c.edit(&d)
-		changed, err := change(r, d)
+		changed, err := change(r, all(d))
 		if err != nil {
 			t.Errorf("%s: %v", what, err)
 			continue
@@ -91,9 +96,26 @@ func TestChangeKeepsTheRest(t *testing.T) {
 			t.Errorf("%s: got %s", what, got)
 		}
 		// Clearing a phone brings up the next one of the record, which is a new situation.
-		if again, _ := change(r, d); again && what != "clearing" {
+		if again, _ := change(r, all(d)); again && what != "clearing" {
 			t.Errorf("%s: the same details changed it again", what)
 		}
+	}
+}
+
+func TestAbsentFieldsStay(t *testing.T) {
+	full := `{` + saved + `,"name":[{"family":"Rai"}],"birthDate":"1990","gender":"other","telecom":[{"system":"phone","value":"1"}],"address":[{"text":"X"}]}`
+	r, phone, none := record(t, full), "2", ""
+	if changed, err := change(r, Form{Version: "3", Phone: &phone}); !changed || err != nil {
+		t.Fatal(changed, err)
+	}
+	if want := record(t, strings.Replace(full, `"value":"1"`, `"value":"2"`, 1)); !reflect.DeepEqual(r, want) {
+		t.Errorf("got %v", r)
+	}
+	if _, err := change(r, Form{Version: "3", FamilyName: &none}); err == nil {
+		t.Error("the only name could be removed")
+	}
+	if _, err := change(fhir.Record{}, Form{Phone: &phone}); err == nil {
+		t.Error("nobody can be registered without a name, even if the form has no field for it")
 	}
 }
 
@@ -103,7 +125,7 @@ func TestMistakes(t *testing.T) {
 		"familyName": {FamilyName: strings.Repeat("x", 201)},
 		"birthDate":  {GivenName: "Asha", BirthDate: "1990-02-30"},
 	} {
-		_, err := change(fhir.Record{}, d)
+		_, err := change(fhir.Record{}, all(d))
 		var problem *server.Problem
 		if !errors.As(err, &problem) || len(problem.Fields) != 1 || problem.Fields[0].Name != field {
 			t.Errorf("%s: got %v", field, err)
@@ -171,23 +193,23 @@ func TestSaving(t *testing.T) {
 	}
 	asha := Details{GivenName: "Asha"}
 	for range 2 {
-		r, err := register(t.Context(), client, "", "p1", asha)
+		r, err := register(t.Context(), client, "", "p1", all(asha))
 		if err != nil || patient(r).Name != "Asha" || patient(r).Version != "1" || saves != 1 {
 			t.Fatalf("got %v, %v after %d saves", r, err, saves)
 		}
 	}
 	corrected := Details{GivenName: "Asha", FamilyName: "Rai"}
-	if _, err := register(t.Context(), client, "", "p1", corrected); !errors.Is(err, fhir.ErrChanged) {
+	if _, err := register(t.Context(), client, "", "p1", all(corrected)); !errors.Is(err, fhir.ErrChanged) {
 		t.Errorf("a changed form: got %v", err)
 	}
 	corrected.Version = "1"
 	for range 2 { // the second is a repeat after a lost answer, with the old version
-		r, err := update(t.Context(), client, "", "p1", corrected)
+		r, err := update(t.Context(), client, "", "p1", all(corrected))
 		if err != nil || patient(r).Name != "Asha Rai" || patient(r).Version != "2" || saves != 2 {
 			t.Fatalf("got %v, %v after %d saves", r, err, saves)
 		}
 	}
-	if _, err := update(t.Context(), client, "", "p1", Details{Version: "1", GivenName: "Usha"}); !errors.Is(err, fhir.ErrChanged) || saves != 2 {
+	if _, err := update(t.Context(), client, "", "p1", all(Details{Version: "1", GivenName: "Usha"})); !errors.Is(err, fhir.ErrChanged) || saves != 2 {
 		t.Errorf("an old version: got %v", err)
 	}
 }

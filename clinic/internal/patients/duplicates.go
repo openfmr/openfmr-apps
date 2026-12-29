@@ -27,11 +27,11 @@ func duplicates(ctx context.Context, engine *fhir.Client, token string, d Detail
 			some = append(some, literally.Replace(n))
 		}
 		searches = append(searches, all)
-		if d.BirthDate = strings.TrimSpace(d.BirthDate); len(d.BirthDate) > 4 && possibleBirth(d.BirthDate, time.Now()) {
+		if len(d.BirthDate) > 4 && possibleBirth(d.BirthDate, time.Now()) {
 			searches = append(searches, url.Values{"name": {strings.Join(some, ",")}, "birthdate": {d.BirthDate}})
 		}
 	}
-	if d.Phone = strings.TrimSpace(d.Phone); d.Phone != "" {
+	if d.Phone != "" {
 		searches = append(searches, url.Values{"phone": {literally.Replace(d.Phone)}})
 	}
 
@@ -95,7 +95,7 @@ func likeness(d Details, record fhir.Record) int {
 			common++
 		}
 	}
-	samePhone := d.Phone != "" && slices.ContainsFunc(list(record, "telecom"), func(t map[string]any) bool { return text(t, "value") == d.Phone })
+	samePhone := d.Phone != "" && slices.ContainsFunc(list(record, "telecom"), func(t map[string]any) bool { return tidy(text(t, "value")) == d.Phone })
 	born := text(record, "birthDate")
 	sameBirth := d.BirthDate != "" && born != "" && (strings.HasPrefix(born, d.BirthDate) || strings.HasPrefix(d.BirthDate, born))
 
