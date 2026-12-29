@@ -139,6 +139,45 @@ func (c *Client) Read(ctx context.Context, token, kind, id string) (Record, erro
 	return record, nil
 }
 
+// History returns older versions of a record too, the newest first, up to 20 on a page.
+func (c *Client) History(ctx context.Context, token, kind, id, cursor string) (Page, error) {
+	if !validType(kind) || !ValidID(id) || cursor != "" && !ValidID(cursor) {
+		return Page{}, ErrBadAddress
+	}
+	path := kind + "/" + id + "/_history"
+	if cursor != "" {
+		path += "?_before=" + url.QueryEscape(cursor)
+	}
+	var bundle struct {
+		ResourceType string
+		Entry        []struct{ Resource Record }
+		Link         []struct{ Relation, URL string }
+	}
+	if err := c.do(ctx, token, http.MethodGet, path, "", nil, "", &bundle); err != nil {
+		return Page{}, err
+	}
+	if bundle.ResourceType != "Bundle" {
+		return Page{}, ErrUnreachable
+	}
+	var page Page
+	for _, e := range bundle.Entry {
+		if e.Resource != nil { // a deletion has none
+			page.Matches = append(page.Matches, e.Resource)
+		}
+	}
+	for _, l := range bundle.Link {
+		if l.Relation != "next" {
+			continue
+		}
+		u, err := url.Parse(l.URL)
+		if err != nil || u.Query().Get("_before") == "" {
+			return Page{}, fmt.Errorf("%w: its link to older versions is not usable", ErrUnreachable)
+		}
+		page.Cursor = u.Query().Get("_before")
+	}
+	return page, nil
+}
+
 // Create saves a new record and lets the engine choose its id. Repeating it saves a second one.
 func (c *Client) Create(ctx context.Context, token string, record Record) (Record, error) {
 	kind, _ := record["resourceType"].(string)
