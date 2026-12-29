@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/dashboard"
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
@@ -70,6 +71,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	dashboard.Register(app, engine)
 	patients.Register(app, engine)
 	visits.Register(app, engine)
 	setup.Register(app, engine)

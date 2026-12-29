@@ -1,0 +1,8 @@
+/* Only how things are placed. Colours, text and spacing come from the kit. */
+@layer kit {
+  .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: var(--gap); align-items: start; }
+  .dashboard-blocks { display: grid; gap: var(--gap); min-width: 0; }
+  .dashboard-blocks:empty { display: none; }
+  .dashboard-blocks > .table { border: 1px solid var(--line); }
+  .dashboard-notice { white-space: pre-line; }
+}
