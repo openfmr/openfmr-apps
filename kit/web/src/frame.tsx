@@ -1,10 +1,16 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, type MouseEvent, type ReactNode } from 'react'
 import { Button, LanguageChoice, Title } from './ui'
 import { useText } from './i18n'
 import { useLook } from './look'
 import { Link, usePath } from './router'
 
 export type Place = { href: string; label: string; /** Whether an address lies in this place. */ holds?: (path: string) => boolean }
+
+// Without a new address, which would be one more step for Back.
+function skip(e: MouseEvent) {
+  e.preventDefault()
+  document.getElementById('content')?.focus()
+}
 
 /** The window of an app: a bar with the clinic's name, the navigation, and the current screen. */
 export function Frame({ places, onLogout, userName, children }: { places: Place[]; onLogout?: () => void; userName?: string; children: ReactNode }) {
@@ -13,7 +19,7 @@ export function Frame({ places, onLogout, userName, children }: { places: Place[
   const path = usePath()
   return (
     <div className="frame" data-navigation={places.length ? look.navigation : 'none'}>
-      <a className="skip" href="#content">{t('skip')}</a>
+      <a className="skip" href="#content" onClick={skip}>{t('skip')}</a>
       <p className="practice">{t('practiceOnly')}</p>
       <header className="bar">
         <Link className="brand" href="/">

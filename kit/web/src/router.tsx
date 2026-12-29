@@ -33,9 +33,13 @@ export function useUnsaved(question: string | false) {
 
 let returning = false
 addEventListener('popstate', () => {
-  const next = Number(history.state?.place ?? 0)
+  // An entry that go() didn't make, such as a link to a part of the page, comes after the current one.
+  if (history.state?.place === undefined) history.replaceState({ place: place + 1 }, '')
+  const next = Number(history.state.place)
   if (returning) {
-    returning = false
+    // Someone may have pressed Back again meanwhile, so go on until we are there.
+    if (next === place) returning = false
+    else history.go(place - next)
     return
   }
   if (location.pathname !== shown && next !== place && !mayLeave()) {
