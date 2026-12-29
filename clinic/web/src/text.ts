@@ -1,6 +1,7 @@
 import type { Languages } from '@openfmr/kit'
 import { patients } from './patients/text'
 import { setup } from './setup/text'
+import { theme } from './theme/text'
 import { visits } from './visits/text'
 
 // Texts that every area uses. Each area keeps its own in a text.ts in its folder, and
@@ -112,6 +113,6 @@ const ar: typeof en = {
 }
 
 export const languages: Languages<Record<string, string>> = {
-  en: { name: 'English', messages: { ...en, ...patients.en, ...visits.en, ...setup.en } },
-  ar: { name: 'العربية', messages: { ...ar, ...patients.ar, ...visits.ar, ...setup.ar } },
+  en: { name: 'English', messages: { ...en, ...patients.en, ...visits.en, ...setup.en, ...theme.en } },
+  ar: { name: 'العربية', messages: { ...ar, ...patients.ar, ...visits.ar, ...setup.ar, ...theme.ar } },
 }

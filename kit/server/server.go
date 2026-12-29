@@ -26,7 +26,10 @@ type Config struct {
 	Login    Login
 	Sessions Store
 	Log      *slog.Logger
-	Look     *theme.Look // the default look if nil
+	Look     *theme.Look // of the theme folder; the default look if nil
+	// LookCache is a file that keeps the look a clinic chose on screen, so that the login screen
+	// has it after a restart too. It may be empty.
+	LookCache string
 }
 
 // App is an application. Add its own addresses with Handle, then serve it.
@@ -35,6 +38,7 @@ type App struct {
 	mux     *http.ServeMux
 	handler http.Handler
 	cookie  string
+	looks   *looks
 }
 
 // New returns an app that has its login and screens, and nothing else yet.
@@ -52,7 +56,8 @@ func New(c Config) (*App, error) {
 	if c.Look == nil {
 		c.Look = theme.Default()
 	}
-	a := &App{Config: c, mux: http.NewServeMux(), cookie: "openfmr_session"}
+	a := &App{Config: c, mux: http.NewServeMux(), cookie: "openfmr_session", looks: newLooks(c.Look, c.LookCache)}
+	a.recallLook()
 	if a.secure() {
 		a.cookie = "__Host-openfmr_session" // browsers then refuse it from other subdomains
 	}
@@ -60,15 +65,10 @@ func New(c Config) (*App, error) {
 	a.mux.HandleFunc("DELETE /api/session", a.endSession)
 	a.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { Fail(w, http.StatusNotFound, "not_found") })
 	a.mux.HandleFunc("GET /api/look", a.showLook)
+	a.Handle("POST /api/look/check", a.checkLook)
 	a.mux.HandleFunc("GET /theme.css", a.showStyles)
 	a.mux.HandleFunc("GET /theme/{file}", func(w http.ResponseWriter, r *http.Request) { a.sendThemeFile(w, r, r.PathValue("file")) })
-	a.mux.HandleFunc("GET /icon", func(w http.ResponseWriter, r *http.Request) {
-		if a.Look.Icon == "" {
-			http.ServeFileFS(w, r, c.Screens, "icon.svg")
-			return
-		}
-		a.sendThemeFile(w, r, a.Look.Icon)
-	})
+	a.mux.HandleFunc("GET /icon", a.showIcon)
 	a.mux.Handle("/", screens(c.Screens, index))
 	c.Login.Register(a.mux, a.start)
 	a.handler = a.logged(a.guarded(http.NewCrossOriginProtection().Handler(a.mux)))
@@ -238,28 +238,6 @@ func (a *App) showSession(w http.ResponseWriter, r *http.Request) {
 func (a *App) endSession(w http.ResponseWriter, r *http.Request) {
 	a.forget(w, r)
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// showLook answers before a login too, because the login screen has the clinic's name and logo.
-func (a *App) showLook(w http.ResponseWriter, _ *http.Request) {
-	Send(w, http.StatusOK, map[string]any{"name": a.Look.Name, "logo": a.Look.Logo, "navigation": a.Look.Navigation, "mode": a.Look.Mode, "density": a.Look.Density})
-}
-
-func (a *App) showStyles(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(a.Look.CSS)
-}
-
-func (a *App) sendThemeFile(w http.ResponseWriter, r *http.Request, name string) {
-	file, found := a.Look.File(name)
-	if !found {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", file.Type)
-	w.Header().Set("Cache-Control", "public, max-age=300")
-	_, _ = w.Write(file.Content)
 }
 
 // guarded refuses other host names, so that a web page can't point its own domain at this
