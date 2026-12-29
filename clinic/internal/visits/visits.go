@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
@@ -61,7 +62,7 @@ type visits struct {
 // Register adds the addresses about visits.
 func Register(app *server.App, engine *fhir.Client) {
 	v := &visits{engine, time.Now}
-	app.Handle("GET /api/patients/{id}/visits", v.list)
+	app.Handle("POST /api/patients/{id}/visits", v.list)
 	app.Handle("GET /api/visits/{id}", v.show)
 	app.Handle("PUT /api/visits/{id}", v.start)
 	app.Handle("PUT /api/visits/{id}/parts/{part}", v.savePart)
@@ -73,13 +74,17 @@ func (v *visits) list(r *http.Request, s server.Session) (any, error) {
 	if !fhir.ValidID(patient) {
 		return nil, notFound
 	}
+	var question struct{ Cursor string }
+	if err := server.Read(r, &question); err != nil {
+		return nil, err
+	}
 	page, err := v.engine.Search(r.Context(), s.Token, "Encounter", url.Values{
 		"patient":     {patient},
 		"status":      {strings.Join(append(slices.Clone(open), ended...), ",")},
 		"_sort":       {"-date"},
 		"_count":      {"20"},
 		"_revinclude": {"Condition:encounter"},
-	}, r.URL.Query().Get("cursor"))
+	}, question.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +130,7 @@ func (v *visits) load(ctx context.Context, token, id string) (*Visit, error) {
 	}
 	for _, record := range page.Included {
 		if text(record, "resourceType") == "Patient" && reference(encounter, "subject") == "Patient/"+text(record, "id") {
-			visit.Patient = Person{text(record, "id"), name(record), text(record, "birthDate"), text(record, "gender")}
+			visit.Patient = Person{text(record, "id"), patients.Name(record), text(record, "birthDate"), text(record, "gender")}
 		}
 	}
 	if visit.Patient.ID == "" {
@@ -245,31 +250,3 @@ func text(o map[string]any, key string) string {
 }
 
 func reference(record fhir.Record, key string) string { return text(object(record[key]), "reference") }
-
-// name does the same as in the patients package, which does not share it yet.
-func name(record fhir.Record) string {
-	names, _ := record["name"].([]any)
-	best, bestRank := "", -1
-	for _, n := range names {
-		n := object(n)
-		rank, known := map[string]int{"official": 4, "usual": 3, "": 2, "old": 0}[text(n, "use")]
-		if !known {
-			rank = 1
-		}
-		words := strings.TrimSpace(text(n, "text"))
-		if words == "" {
-			var parts []string
-			given, _ := n["given"].([]any)
-			for _, g := range append(slices.Clone(given), n["family"]) {
-				if g, _ := g.(string); g != "" {
-					parts = append(parts, g)
-				}
-			}
-			words = strings.Join(parts, " ")
-		}
-		if words != "" && rank > bestRank {
-			best, bestRank = words, rank
-		}
-	}
-	return best
-}

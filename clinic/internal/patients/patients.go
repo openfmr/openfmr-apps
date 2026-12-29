@@ -98,7 +98,7 @@ func conditions(text string) url.Values {
 }
 
 func line(record fhir.Record) Line {
-	l := Line{Name: name(record)}
+	l := Line{Name: Name(record)}
 	l.ID, _ = record["id"].(string)
 	l.BirthDate, _ = record["birthDate"].(string)
 	l.Gender, _ = record["gender"].(string)
@@ -106,7 +106,7 @@ func line(record fhir.Record) Line {
 }
 
 // name is the name to show.
-func name(record fhir.Record) string { return inWords(shownName(record)) }
+func Name(record fhir.Record) string { return inWords(shownName(record)) }
 
 // shownName chooses among the names: the official one, then the usual one, then the first that is not old.
 func shownName(record fhir.Record) map[string]any {

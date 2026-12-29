@@ -39,7 +39,7 @@ test('register somebody, find them again and correct a mistake', async ({ page }
   await saveButton(page).click()
   await heading(page, 'Nadia Zoe Lindqvist')
   await expect(page).toHaveTitle('Patient – OpenFMR Clinic') // browsers remember it, so no name
-  for (const text of ['April 5, 1990', 'Female', '+00 555 010, ask for Sam', 'behind the market']) await expect(page.getByRole('main').getByText(text).first()).toBeVisible()
+  for (const text of ['5 April 1990', 'Female', '+00 555 010, ask for Sam', 'behind the market']) await expect(page.getByRole('main').getByText(text).first()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Visits' })).toBeVisible()
   await accessible(page)
 

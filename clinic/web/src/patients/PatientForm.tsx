@@ -1,7 +1,7 @@
-import { Button, go, Link, Panel, ProblemNotice, useMistakes, useText } from '@openfmr/kit'
+import { Button, go, Link, Panel, ProblemNotice, useMistakes, useText, useUnsaved } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
 import { detailsOf, duplicates, isProblem, type Line, merge, mistakesIn, read, same, store, tidy } from './details'
-import { type Draft, useLeaveWarning } from './draft'
+import type { Draft } from './draft'
 import { shown, type FieldSetup } from './fields'
 import { OneField } from './OneField'
 import { People } from './People'
@@ -48,7 +48,7 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
   const { id, version, before, typed } = draft
   const isNew = version === undefined
   const fromServer = useMistakes(error)
-  useLeaveWarning(!same(tidy(fields, typed), before), t('patients.leave'))
+  useUnsaved(!same(tidy(fields, typed), before) && t('patients.leave'))
 
   useEffect(() => {
     open.current = true
@@ -128,7 +128,7 @@ export function PatientForm({ setup, start }: { setup: FieldSetup[]; start: Draf
         }
         await store(id, saved.version, details)
       }
-      if (open.current) go(`/patients/${id}`)
+      if (open.current) go(`/patients/${id}`, { ask: false })
     } catch (e) {
       setError(e)
       setFocus({ on: 'mistake' })

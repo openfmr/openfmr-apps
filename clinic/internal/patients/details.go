@@ -69,7 +69,7 @@ var places = map[string]string{
 }
 
 func patient(record fhir.Record) Patient {
-	p := Patient{Name: name(record), Details: details(record)}
+	p := Patient{Name: Name(record), Details: details(record)}
 	p.ID = text(record, "id")
 	return p
 }

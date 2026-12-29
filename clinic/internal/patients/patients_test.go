@@ -23,7 +23,7 @@ func TestName(t *testing.T) {
 		if err := json.Unmarshal([]byte(record), &r); err != nil {
 			t.Fatal(err)
 		}
-		if got := name(r); got != want {
+		if got := Name(r); got != want {
 			t.Errorf("%s: got %q", record, got)
 		}
 	}

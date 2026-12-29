@@ -1,6 +1,6 @@
 import { Button, call, formatDateTime, go, Link, Panel, ProblemNotice, Status, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState } from 'react'
-import { dropDrafts, hasUnsaved, leftPage, type VisitRecord } from './draft'
+import { hasUnsaved, type VisitRecord } from './draft'
 
 type Line = { id: string; started: string; finished: boolean; diagnoses?: string[] }
 type Answer = { visits: Line[]; cursor?: string }
@@ -20,20 +20,18 @@ export function PatientVisits({ patientId }: { patientId: string }) {
 
   useEffect(() => {
     const stop = new AbortController()
-    call<Answer>('GET', address, undefined, stop.signal).then(
+    call<Answer>('POST', address, {}, stop.signal).then(
       (answer) => { setFound(answer); setError(undefined) },
       (e) => { if (!stop.signal.aborted) setError(e) },
     )
     return () => stop.abort()
   }, [address, again])
 
-  useEffect(() => () => { if (!leftPage(`/patients/${patientId}`)) dropDrafts() }, [patientId])
-
   async function more() {
     if (!found?.cursor) return
     setAdding(true)
     try {
-      const next = await call<Answer>('GET', `${address}?cursor=${encodeURIComponent(found.cursor)}`)
+      const next = await call<Answer>('POST', address, { cursor: found.cursor })
       setFound({ ...next, visits: [...found.visits, ...next.visits.filter((v) => !found.visits.some((f) => f.id === v.id))] })
       setError(undefined)
     } catch (e) {

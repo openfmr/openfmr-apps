@@ -191,6 +191,7 @@ test('what is typed waits while another page is open, but not after logging out'
   await page.route('**/parts/*', (route) => route.abort())
   await type(page, 'Diagnosis', 'Secret of this person')
   await expect(page.getByRole('alert')).toContainText('no connection')
+  page.once('dialog', (d) => d.accept()) // it asks, because something is unsaved
   await page.getByRole('button', { name: 'Log out' }).click()
   await page.getByRole('button', { name: 'Start practising' }).click()
   await expect(field(page, 'Note')).toHaveValue('Not sent yet') // from the server

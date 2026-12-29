@@ -3,7 +3,7 @@
 // This lives outside the screen, in memory only, so that nothing typed is lost when someone
 // opens another page before it is saved. It is never written to the browser's storage. The
 // screen shows it again only after the server has let the current login open the visit.
-import { call, Problem } from '@openfmr/kit'
+import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
 import { defaultSetup, vitalIn, type Setup, type Step } from './setup'
 import { checkVital } from './values'
 
@@ -282,29 +282,24 @@ export function openDraft(id: string, setup: Setup = defaultSetup) {
   return draft
 }
 
-/**
- * Remembers a draft while its screen is open, and after that if the user went to another page
- * with something unsaved.
- */
+/** Remembers a draft while its screen is open, and after that if something in it is unsaved. */
 export function keepDraft(draft: Draft) {
   drafts.set(draft.id, draft)
   return () => {
-    if (!leftPage(`/visits/${draft.id}`)) dropDrafts()
-    else if (!draft.unsaved.length) drafts.delete(draft.id)
+    if (!draft.unsaved.length) drafts.delete(draft.id)
   }
 }
 
-/** When a screen closes at the same address, someone logged out, or another person logged in. */
-export const leftPage = (address: string) => location.pathname !== address
-
-/** Nothing stays for the next person, also if their screen has already got hold of a draft. */
-export function dropDrafts() {
+// Nothing stays for the next person, also if their screen has already got hold of a draft.
+whenPersonLeaves(() => {
   for (const draft of drafts.values()) draft.clear()
   drafts.clear()
-}
+})
 
 export const hasUnsaved = (id: string) => !!drafts.get(id)?.unsaved.length
 
+export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.unsaved.length)
+
 addEventListener('beforeunload', (e) => {
-  if ([...drafts.values()].some((d) => d.unsaved.length)) e.preventDefault()
+  if (hasUnsavedVisits()) e.preventDefault()
 })

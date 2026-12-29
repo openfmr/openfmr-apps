@@ -15,7 +15,7 @@ export function PartialDate({ label, value, error, onChange }: { label: string; 
     <fieldset className="field choice" aria-describedby={`${id}-hint`}>
       <legend>{label}</legend>
       <p id={`${id}-hint`} className="hint">{t('patients.dateHint')}</p>
-      <div className="actions">
+      <div className="row">
         <Field label={t('patients.year')} inputMode="numeric" autoComplete="off" size={4} maxLength={4} value={year} onChange={(e) => set(digits(e.target.value), month, day)} {...about} />
         <div className="field">
           <label htmlFor={`${id}-month`}>{t('patients.month')}</label>

@@ -291,7 +291,7 @@ func TestList(t *testing.T) {
 	}))
 	defer s.Close()
 	client, _ := fhir.New(s.URL)
-	r := httptest.NewRequestWithContext(t.Context(), "GET", "/?cursor=c1", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(`{"cursor":"c1"}`))
 	r.SetPathValue("id", "p1")
 	answer, err := (&visits{client, time.Now}).list(r, server.Session{})
 	if err != nil {

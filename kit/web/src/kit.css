@@ -50,7 +50,7 @@ main { grid-area: main; min-width: 0; }
 .table th { color: var(--muted); font-size: .875rem; font-weight: 600; }
 .table tbody tr:last-child > * { border-block-end: 0; }
 .table tbody tr:hover { background: var(--selected); }
-.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); gap: .5rem var(--gap); }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); gap: .5rem var(--gap); }
 .facts dt { color: var(--muted); font-size: .875rem; }
 .status { font-size: .875rem; font-weight: 600; color: var(--muted); }
 .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }

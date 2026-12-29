@@ -1,9 +1,9 @@
-import { call, Frame, Link, mayLeave, Page, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
+import { call, Frame, Link, mayLeave, Page, personLeft, ProblemNotice, usePath, useText, whenLoginNeeded } from '@openfmr/kit'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
-import { visitScreen } from './visits'
+import { hasUnsavedVisits, visitScreen } from './visits'
 
 type Session = { loggedIn: boolean; login: string; userName?: string }
 
@@ -22,7 +22,10 @@ export function App() {
       setSession(next)
       if (!next.loggedIn) return
       // What someone typed waits for them, but never for anybody else.
-      if (user.current !== undefined && user.current !== (next.userName ?? '')) setPerson((n) => n + 1)
+      if (user.current !== undefined && user.current !== (next.userName ?? '')) {
+        personLeft()
+        setPerson((n) => n + 1)
+      }
       user.current = next.userName ?? ''
       setEnded(false)
       document.getElementById('content')?.focus()
@@ -40,9 +43,10 @@ export function App() {
   }, [load])
 
   async function logout() {
-    if (!mayLeave()) return
+    if (!mayLeave() || (hasUnsavedVisits() && !confirm(t('logoutUnsaved')))) return
     try {
       await call('DELETE', '/api/session')
+      personLeft()
       user.current = undefined // nothing waits after a logout, even if an old answer comes late
       setEnded(false)
       setSession((s) => s && { ...s, loggedIn: false })

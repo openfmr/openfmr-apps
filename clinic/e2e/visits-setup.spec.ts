@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // A clinic's own setup, without a browser: what is asked for, what is required and what is refused.
-Object.assign(globalThis, { addEventListener: () => {}, location: { pathname: '/' } })
+Object.assign(globalThis, { addEventListener: () => {}, location: { pathname: '/' }, history: { state: null, replaceState: () => {} } })
 // The types stay out, because clinic/e2e/tsconfig.json can't read the kit's .tsx files yet.
 type Row = { id: string; kind: string; vital?: string; saved?: object; typed: { unit: string } }
 type Draft = { rows: Row[]; missing: string[]; visit?: { finished: boolean }; load(): Promise<void>; finish(): Promise<void>; stateOf(row: Row): string; type(row: Row, change: object): void }
