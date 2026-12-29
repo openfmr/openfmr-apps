@@ -26,6 +26,9 @@ type Part struct {
 	Value      string `json:"value,omitempty"`
 	LowerValue string `json:"lowerValue,omitempty"`
 	Unit       string `json:"unit,omitempty"`
+	// Step is the one that a note or diagnosis was written in. It never changes. An empty one means
+	// that nobody recorded it: see place.
+	Step string `json:"step,omitempty"`
 
 	// Only in answers. Shown is a value as another program recorded it, with its unit, if the
 	// screens have no such unit or can't express it. Then the value itself is left out, so that
@@ -93,13 +96,9 @@ func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
 	if !isOpen(encounter) {
 		return nil, changed // someone finished the visit
 	}
-	if isNew && len(extensions(encounter, workflowPart)) > 0 {
-		visit, err := v.load(r.Context(), s.Token, id)
-		if err != nil {
+	if isNew {
+		if err := v.begin(r.Context(), s.Token, encounter, &form); err != nil {
 			return nil, err
-		}
-		if visit.waits(form.Kind) {
-			return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "step", Code: "invalid"}}}
 		}
 	}
 
@@ -133,7 +132,7 @@ func absent(err error) bool {
 }
 
 func (p Part) same(other Part) bool {
-	p.ID, p.Version, p.Recorded = other.ID, other.Version, other.Recorded
+	p.ID, p.Version, p.Recorded, p.Step = other.ID, other.Version, other.Recorded, other.Step
 	return p == other
 }
 
@@ -162,7 +161,7 @@ func (p *Part) check() error {
 		}
 	case "vital":
 		sign, known := vitals.All[p.Vital]
-		if !known || p.Text != "" {
+		if !known || p.Text+p.Step != "" {
 			return badRequest
 		}
 		unit, known := sign.Units[p.Unit]
@@ -200,6 +199,9 @@ func (p Part) create(encounter fhir.Record, now string) fhir.Record {
 		"resourceType": types[p.Kind],
 		"subject":      map[string]any{"reference": reference(encounter, "subject")},
 		"encounter":    map[string]any{"reference": "Encounter/" + text(encounter, "id")},
+	}
+	if p.Step != "" {
+		record["extension"] = []any{value(stepPart, "valueCode", p.Step)}
 	}
 	switch p.Kind {
 	case "vital":
@@ -298,6 +300,9 @@ func partOf(encounter, record fhir.Record) (Part, bool) {
 		if p.Recorded == "" {
 			p.Recorded = at
 		}
+	}
+	if text(record, "resourceType") != "Observation" {
+		p.Step = inside(record, stepPart, "valueCode")
 	}
 	switch text(record, "resourceType") {
 	case "ClinicalImpression":

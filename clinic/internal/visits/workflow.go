@@ -1,10 +1,8 @@
 package visits
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,93 +14,101 @@ import (
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
 
-// Both are extensions of the Encounter. So what was skipped is saved with the version of the
-// visit, and finishing can neither miss nor lose it.
+// The first two are extensions of the Encounter. So what was skipped is saved with the version of the
+// visit, and finishing can neither miss nor lose it. The visit has a copy of its kind of visit, so
+// that waiting and finishing need neither the right to read the setup nor its older versions.
 const (
-	workflowPart = "https://openfmr.com/fhir/clinic-visit-workflow" // the kind of visit, and the version of the setup it started with
+	workflowPart = "https://openfmr.com/fhir/clinic-visit-workflow"
 	skippedPart  = "https://openfmr.com/fhir/clinic-skipped-step"
+	stepPart     = "https://openfmr.com/fhir/clinic-visit-step" // on a note or diagnosis: the step it was written in
 )
 
 // Skipped is a step that was left out, and why.
 type Skipped struct {
-	Step   string   `json:"step"`
-	Name   string   `json:"name,omitempty"` // the clinic's own words for it then
-	Parts  []string `json:"parts"`
-	Reason string   `json:"reason"`
-	By     string   `json:"by,omitempty"`   // empty if the login has no name
-	Role   string   `json:"role,omitempty"` // of that person
-	At     string   `json:"at"`
+	Step   string            `json:"step"`
+	Names  map[string]string `json:"names,omitempty"` // the clinic's own words for it then, by language
+	Parts  []string          `json:"parts"`
+	Reason string            `json:"reason"`
+	By     string            `json:"by,omitempty"`   // empty if the login has no name
+	Role   string            `json:"role,omitempty"` // of that person
+	At     string            `json:"at"`
 }
 
 var kindOf = map[string]string{"vitals": "vital", "notes": "note", "diagnoses": "diagnosis"}
 
-// choose finds the kind of visit to start, in the setup that is in use now. It returns nil if the
-// usual workflow counts. The screens know the usual one, and it requires nothing.
-func (v *visits) choose(ctx context.Context, token, id string) (*setup.VisitType, string, error) {
+// chosen is what a new visit starts with. Without a kind the usual workflow counts, and problem
+// says why if the clinic has its own, which could not be read.
+type chosen struct {
+	kind             *setup.VisitType
+	version, problem string
+}
+
+// choose finds the kind of visit to start, in the setup that is in use now. The screens know the
+// usual one, and it requires nothing.
+func (v *visits) choose(ctx context.Context, token, id string) (chosen, error) {
 	used, err := setup.InUse(ctx, v.engine, token, "workflow")
 	if err != nil {
-		return nil, "", err
+		return chosen{}, err
 	}
 	if used.Setup == nil {
 		if id != "" {
-			return nil, "", changed
+			return chosen{}, changed
 		}
-		return nil, "", nil
+		return chosen{version: used.Version, problem: used.Problem}, nil
 	}
 	var w setup.Workflow
 	if err := json.Unmarshal(used.Setup, &w); err != nil {
-		return nil, "", err
+		return chosen{}, err
 	}
 	offered := slices.DeleteFunc(w.Types, func(t setup.VisitType) bool { return t.Hidden || id != "" && t.ID != id })
 	switch {
 	case len(offered) == 1:
-		return &offered[0], used.Version, nil
+		return chosen{kind: &offered[0], version: used.Version}, nil
 	case id == "" && len(offered) > 1:
-		return nil, "", &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "type", Code: "invalid"}}}
+		return chosen{}, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "type", Code: "invalid"}}}
 	}
-	return nil, "", changed // someone took it out of the setup
+	return chosen{}, changed // someone took it out of the setup
 }
 
-func keepWorkflow(encounter fhir.Record, t *setup.VisitType, version string) {
-	encounter["extension"] = []any{extension(workflowPart, "type", t.ID, "version", version)}
-	if name := t.Name(); name != "" {
-		encounter["type"] = []any{map[string]any{"text": name}}
+// keep writes into a new visit what it starts with.
+func (c chosen) keep(encounter fhir.Record, language string) error {
+	parts := []any{}
+	if fhir.ValidID(c.version) {
+		parts = append(parts, value("workflow", "valueReference", map[string]any{"reference": "PlanDefinition/clinic-workflow/_history/" + c.version}))
 	}
+	switch {
+	case c.kind != nil:
+		copied, err := json.Marshal(c.kind)
+		if err != nil {
+			return err
+		}
+		parts = append(parts, value("type", "valueCode", c.kind.ID), value("copy", "valueString", string(copied)))
+		if len(c.kind.Names) > 0 {
+			encounter["type"] = []any{map[string]any{"text": setup.Word(c.kind.Names, language), "_text": map[string]any{"extension": setup.Translations(c.kind.Names)}}}
+		}
+	case c.problem != "":
+		parts = append(parts, value("problem", "valueCode", c.problem))
+	default:
+		return nil
+	}
+	encounter["extension"] = []any{map[string]any{"url": workflowPart, "extension": parts}}
+	return nil
 }
 
 // workflowOf returns the workflow that the visit started with, or nil if the usual one counts.
-// Then problem says why, if the visit has one that can't be used.
-func (v *visits) workflowOf(ctx context.Context, token string, encounter fhir.Record) (t *setup.VisitType, problem string, err error) {
+// Then problem says why, if the clinic had one that could not be used.
+func workflowOf(encounter fhir.Record) (kind *setup.VisitType, problem string) {
 	kept := extensions(encounter, workflowPart)
 	if len(kept) == 0 {
-		return nil, "", nil
+		return nil, ""
 	}
-	version := inside(kept[0], "version")
-	if !fhir.ValidID(version) {
-		return nil, "broken", nil
+	if inside(kept[0], "problem", "valueCode") == "not_allowed" {
+		return nil, "not_allowed"
 	}
-	used, err := setup.At(ctx, v.engine, token, "workflow", version)
-	var refused *fhir.Refused
-	if errors.As(err, &refused) {
-		switch refused.Status {
-		case http.StatusForbidden:
-			return nil, "not_allowed", nil
-		case http.StatusNotFound, http.StatusGone:
-			return nil, "broken", nil
-		}
+	if kind, ok := setup.ReadVisitType(inside(kept[0], "copy", "valueString")); ok {
+		return kind, ""
 	}
-	if err != nil {
-		return nil, "", err // it may be there again in a moment
-	}
-	var w setup.Workflow
-	if used.Setup != nil && json.Unmarshal(used.Setup, &w) == nil {
-		for _, t := range w.Types {
-			if t.ID == inside(kept[0], "type") {
-				return &t, "", nil
-			}
-		}
-	}
-	return nil, cmp.Or(used.Problem, "broken"), nil
+	return nil, "broken"
 }
 
 func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
@@ -142,15 +148,21 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if !isOpen(encounter) || fhir.Version(encounter) != form.Version {
 		return nil, changed
 	}
-	parts := []string{"step", step.ID, "reason", form.Reason, "at", v.moment(), "by", s.UserName, "role", s.Role}
+	parts := []any{value("step", "valueCode", step.ID), value("reason", "valueString", form.Reason), value("at", "valueDateTime", v.moment())}
+	if s.UserName != "" {
+		parts = append(parts, value("by", "valueString", s.UserName))
+	}
+	if s.Role != "" {
+		parts = append(parts, value("role", "valueCode", s.Role))
+	}
 	if len(step.Names) > 0 {
-		parts = append(parts, "name", step.Name())
+		parts = append(parts, map[string]any{"url": "name", "extension": setup.Translations(step.Names)})
 	}
 	for _, p := range step.Parts {
-		parts = append(parts, "part", p)
+		parts = append(parts, value("part", "valueCode", p))
 	}
 	all, _ := encounter["extension"].([]any)
-	encounter["extension"] = append(all, extension(skippedPart, parts...))
+	encounter["extension"] = append(all, map[string]any{"url": skippedPart, "extension": parts})
 	if _, err := v.engine.Update(r.Context(), s.Token, encounter); err != nil {
 		return nil, err
 	}
@@ -160,10 +172,15 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 func skippedIn(encounter fhir.Record) []Skipped {
 	list := []Skipped{}
 	for _, e := range extensions(encounter, skippedPart) {
-		s := Skipped{Step: inside(e, "step"), Name: inside(e, "name"), Parts: []string{}, Reason: inside(e, "reason"),
-			By: inside(e, "by"), Role: inside(e, "role"), At: inside(e, "at")}
+		s := Skipped{Step: inside(e, "step", "valueCode"), Names: map[string]string{}, Parts: []string{}, Reason: inside(e, "reason", "valueString"),
+			By: inside(e, "by", "valueString"), Role: inside(e, "role", "valueCode"), At: inside(e, "at", "valueDateTime")}
 		for _, p := range extensions(e, "part") {
-			s.Parts = append(s.Parts, text(p, "valueString"))
+			s.Parts = append(s.Parts, text(p, "valueCode"))
+		}
+		for _, name := range extensions(e, "name") {
+			for _, n := range extensions(name, setup.Translation) {
+				s.Names[inside(n, "lang", "valueCode")] = inside(n, "content", "valueString")
+			}
 		}
 		list = append(list, s)
 	}
@@ -173,18 +190,43 @@ func skippedIn(encounter fhir.Record) []Skipped {
 // The steps of the usual workflow in clinic/web/src/visits/setup.ts. None is required.
 var usualSteps = []setup.Step{{ID: "vitals", Parts: []string{"vitals"}}, {ID: "notes", Parts: []string{"notes"}}, {ID: "diagnoses", Parts: []string{"diagnoses"}}}
 
-// step returns a step of the visit's workflow that people see, or nil.
-func (visit *Visit) step(which func(setup.Step) bool) *setup.Step {
-	steps := usualSteps
+func (visit *Visit) steps() []setup.Step {
 	if visit.Workflow != nil {
-		steps = visit.Workflow.Steps
+		return visit.Workflow.Steps
 	}
-	for _, s := range steps {
+	return usualSteps
+}
+
+// step returns a step that people see, or nil.
+func (visit *Visit) step(which func(setup.Step) bool) *setup.Step {
+	for _, s := range visit.steps() {
 		if !s.Hidden && which(s) {
 			return &s
 		}
 	}
 	return nil
+}
+
+// place finds the step that something belongs to: the one it was written in. If nobody recorded
+// that, or the visit has no such step, it is the first one that people see with this kind of
+// record. So it counts somewhere, and never for two steps. Draft.place on the screen does the same.
+func (visit *Visit) place(p Part) string {
+	holds := func(s setup.Step) bool {
+		return slices.ContainsFunc(s.Parts, func(part string) bool { return kindOf[part] == p.Kind })
+	}
+	first := ""
+	for _, s := range visit.steps() {
+		if holds(s) && s.ID == p.Step {
+			return s.ID
+		}
+		if first == "" && holds(s) {
+			first = s.ID
+		}
+	}
+	if shown := visit.step(holds); shown != nil {
+		return shown.ID
+	}
+	return first
 }
 
 // done says whether something is recorded in every part of a step, or the step was skipped.
@@ -193,16 +235,42 @@ func (visit *Visit) done(s setup.Step) bool {
 		return true
 	}
 	return !slices.ContainsFunc(s.Parts, func(part string) bool {
-		return !slices.ContainsFunc(visit.Parts, func(p Part) bool { return p.Kind == kindOf[part] })
+		return !slices.ContainsFunc(visit.Parts, func(p Part) bool { return p.Kind == kindOf[part] && visit.place(p) == s.ID })
 	})
 }
 
-// waits says whether another step must be done before something new is recorded in this part.
-func (visit *Visit) waits(kind string) bool {
-	step := visit.step(func(s setup.Step) bool {
-		return slices.ContainsFunc(s.Parts, func(p string) bool { return kindOf[p] == kind })
-	})
-	return step != nil && visit.step(func(s setup.Step) bool { return slices.Contains(step.After, s.ID) && !visit.done(s) }) != nil
+// begin checks the step of something new, and fills it in if only one is possible.
+func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record, form *Part) error {
+	refused := &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "step", Code: "invalid"}}}
+	visit := &Visit{}
+	visit.Workflow, _ = workflowOf(encounter)
+	var possible []setup.Step
+	for _, s := range visit.steps() {
+		if !s.Hidden && (form.Step == "" || form.Step == s.ID) && slices.ContainsFunc(s.Parts, func(p string) bool { return kindOf[p] == form.Kind }) {
+			possible = append(possible, s)
+		}
+	}
+	if len(possible) == 0 && form.Step == "" {
+		return nil // no step asks for it, but nobody is kept from recording something
+	}
+	if len(possible) != 1 {
+		return refused // no such step, or nobody said which one
+	}
+	step := possible[0]
+	if form.Kind != "vital" {
+		form.Step = step.ID
+	}
+	if len(step.After) == 0 {
+		return nil
+	}
+	visit, err := v.load(ctx, token, text(encounter, "id"))
+	if err != nil {
+		return err
+	}
+	if visit.step(func(s setup.Step) bool { return slices.Contains(step.After, s.ID) && !visit.done(s) }) != nil {
+		return refused // it must wait
+	}
+	return nil
 }
 
 // complete refuses to finish a visit while a required step is neither done nor skipped with a
@@ -221,15 +289,9 @@ func (v *visits) complete(ctx context.Context, token string, encounter fhir.Reco
 	return nil
 }
 
-// extension holds texts by name. Empty ones are left out.
-func extension(url string, namesAndTexts ...string) map[string]any {
-	parts := []any{}
-	for i := 0; i < len(namesAndTexts); i += 2 {
-		if namesAndTexts[i+1] != "" {
-			parts = append(parts, map[string]any{"url": namesAndTexts[i], "valueString": namesAndTexts[i+1]})
-		}
-	}
-	return map[string]any{"url": url, "extension": parts}
+// value is a part of an extension. Kind is the FHIR name for the type of what is in it.
+func value(url, kind string, content any) map[string]any {
+	return map[string]any{"url": url, kind: content}
 }
 
 func extensions(of map[string]any, url string) []map[string]any {
@@ -243,9 +305,9 @@ func extensions(of map[string]any, url string) []map[string]any {
 	return found
 }
 
-func inside(extension map[string]any, name string) string {
-	for _, e := range extensions(extension, name) {
-		return text(e, "valueString")
+func inside(extension map[string]any, url, kind string) string {
+	for _, e := range extensions(extension, url) {
+		return text(e, kind)
 	}
 	return ""
 }

@@ -10,7 +10,7 @@ export type Step = {
   id: string
   /** Without one it is called like its parts. */
   names?: Names
-  /** What is recorded in it. It is done when there is something in each. */
+  /** What is recorded in it. It is done when there is something in each. Several steps may have notes or diagnoses, but only one the vital signs. */
   parts: PartName[]
   /** Who normally does it. It gives and takes no right. */
   role?: Role
@@ -20,6 +20,8 @@ export type Step = {
   required?: boolean
   /** Steps that must be done or skipped first. */
   after?: string[]
+  /** Not the clinic's: for what is recorded although no step has a place for it. */
+  rest?: true
 }
 export type VisitType = { id: string; names?: Names; /** Can't be started any more. */ hidden?: boolean; steps: Step[] }
 /** What a clinic sets up. A visit keeps the one that it started with. */
@@ -37,5 +39,5 @@ export const wordsIn = (names: Names | undefined, language: string) => names?.[l
 /** Every step in its order. Parts that no step has come last, and only show what is recorded. */
 export const stepsOf = (steps: Step[]): Step[] => [
   ...steps,
-  ...partNames.filter((p) => !steps.some((s) => s.parts.includes(p))).map((p) => ({ id: `other-${p}`, parts: [p], hidden: true })),
+  ...partNames.filter((p) => !steps.some((s) => s.parts.includes(p))).map((p) => ({ id: `other-${p}`, parts: [p], hidden: true, rest: true as const })),
 ]

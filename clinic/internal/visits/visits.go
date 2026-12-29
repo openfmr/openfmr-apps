@@ -146,9 +146,7 @@ func (v *visits) load(ctx context.Context, token, id string) (*Visit, error) {
 	if visit.Patient.ID == "" {
 		return nil, notFound // recording something without knowing about whom is not safe
 	}
-	if visit.Workflow, visit.WorkflowProblem, err = v.workflowOf(ctx, token, encounter); err != nil {
-		return nil, err
-	}
+	visit.Workflow, visit.WorkflowProblem = workflowOf(encounter)
 	return visit, nil
 }
 
@@ -159,6 +157,7 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	var form struct {
 		PatientID string `json:"patientId"`
 		Type      string `json:"type"`
+		Language  string `json:"language"` // of the screen, for the words in Encounter.type
 	}
 	if err := server.Read(r, &form); err != nil {
 		return nil, err
@@ -180,12 +179,12 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 			"subject": map[string]any{"reference": "Patient/" + form.PatientID},
 			"period":  map[string]any{"start": v.moment()},
 		}
-		workflow, version, err := v.choose(r.Context(), s.Token, form.Type)
+		start, err := v.choose(r.Context(), s.Token, form.Type)
 		if err != nil {
 			return nil, err
 		}
-		if workflow != nil {
-			keepWorkflow(record, workflow, version)
+		if err := start.keep(record, form.Language); err != nil {
+			return nil, err
 		}
 		if encounter, err = v.engine.CreateAs(r.Context(), s.Token, id, record); err != nil {
 			return nil, err
@@ -200,7 +199,7 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if kept := extensions(encounter, workflowPart); form.Type != "" && (len(kept) == 0 || inside(kept[0], "type") != form.Type) {
+	if kept := extensions(encounter, workflowPart); form.Type != "" && (len(kept) == 0 || inside(kept[0], "type", "valueCode") != form.Type) {
 		return nil, changed // it started as another kind, and the answer to that was lost
 	}
 	return visit, nil

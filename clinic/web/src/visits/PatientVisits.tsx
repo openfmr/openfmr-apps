@@ -57,7 +57,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
     setStarting(true)
     setStartError(undefined)
     try {
-      const visit = await call<VisitRecord>('PUT', `/api/visits/${newId.current}`, { patientId, type: types.length > 1 ? type : undefined })
+      const visit = await call<VisitRecord>('PUT', `/api/visits/${newId.current}`, { patientId, type: types.length > 1 ? type : undefined, language })
       if (open.current) go(`/visits/${visit.id}`) // not if the user has moved on to another patient
     } catch (e) {
       setStartError(e)

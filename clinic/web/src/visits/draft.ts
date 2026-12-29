@@ -5,7 +5,7 @@
 // screen shows it again only after the server has let the current login open the visit.
 import { call, Problem, whenPersonLeaves } from '@openfmr/kit'
 import type { Role } from '../roles'
-import { defaultSetup, type PartName, type Setup, type Step, type VisitType } from './setup'
+import { defaultSetup, stepsOf, type Names, type PartName, type Setup, type Step, type VisitType } from './setup'
 import { vitalIn } from './vitals'
 import { checkVital } from './values'
 
@@ -15,6 +15,8 @@ export type Part = { id: string; version?: string; kind: Kind; text?: string; vi
   /** A value that another program recorded in a way that this screen can't edit, ready to be shown. */
   shown?: string
   unitMissing?: boolean
+  /** Where a note or diagnosis was written, if that was recorded. */
+  step?: string
 }
 export type VisitRecord = { id: string; version: string; patient: Person; started: string; ended?: string; finished: boolean; unclear?: boolean; parts: Part[]
   /** The kind of visit that it started as. Without one, the usual steps count. */
@@ -23,14 +25,16 @@ export type VisitRecord = { id: string; version: string; patient: Person; starte
   workflowProblem?: string
   skipped?: Skipped[]
 }
-/** A step that was left out, and why. The name and the parts are there in case its workflow can't be read any more. */
-export type Skipped = { step: string; name?: string; parts: PartName[]; reason: string; by?: string; role?: Role | string; at: string }
+/** A step that was left out, and why. The names and the parts are there in case the visit's own steps can't be read. */
+export type Skipped = { step: string; names?: Names; parts: PartName[]; reason: string; by?: string; role?: Role | string; at: string }
 export type Typed = { text: string; value: string; lowerValue: string; unit: string }
 
 export type Row = {
   id: string
   kind: Kind
   vital?: string
+  /** The step on the screen that it belongs to, and never leaves. */
+  step: string
   typed: Typed
   /** What the server has, as far as we know. */
   saved?: Part
@@ -60,6 +64,7 @@ const typedFrom = (p: Part): Typed => ({ text: p.text ?? '', value: p.value ?? '
 const same = (a: Part, b: Part) => a.text === b.text && a.value === b.value && a.lowerValue === b.lowerValue && a.unit === b.unit && a.shown === b.shown
 /** Prepares a text the way the server does, so that it comes back exactly as it was sent. */
 const tidy = (text: string) => text.replace(/\p{Surrogate}/gu, '\ufffd').replace(/\r\n/g, '\n').replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')
+const tidyReason = (reason: string) => tidy(reason).replace(/\s+/g, ' ')
 const blank = (row: Row) => !tidy(row.typed.text + row.typed.value + row.typed.lowerValue)
 
 /** Nothing can be recorded any more. */
@@ -77,7 +82,7 @@ export type Content = { part: Part; unusual?: string } | { mistake: string }
 export function contentOf(row: Row, setup: Setup): Content {
   const base = { id: row.id, kind: row.kind, version: row.saved?.version }
   if (blank(row)) return { mistake: 'visits.cannotRemove' }
-  if (row.kind !== 'vital') return { part: { ...base, text: tidy(row.typed.text) } }
+  if (row.kind !== 'vital') return { part: { ...base, text: tidy(row.typed.text), step: row.step } }
   const checked = checkVital(vitalIn(setup.vitals, row.vital!), row.typed)
   if ('mistake' in checked) return checked
   const { value, lowerValue } = checked
@@ -108,6 +113,9 @@ export class Draft {
   news: Row[] = []
   /** Steps that colleagues skipped since then. */
   newSkips: Skipped[] = []
+  /** Why a step is being skipped, by its id, while that is typed. */
+  reasons = new Map<string, string>()
+  private sentReasons: { step: string; reason: string }[] = []
   private listeners = new Set<() => void>()
   private count = 0
   private saves = 0
@@ -117,19 +125,34 @@ export class Draft {
 
   stateOf = (row: Row) => stateOf(row, this.setup)
 
-  /** The steps that the visit started with. */
+  /** The steps that the visit started with, and a place for what is recorded outside of them. */
   get steps() {
-    return this.visit?.workflow?.steps ?? this.setup.steps
+    return stepsOf(this.visit?.workflow?.steps ?? this.setup.steps)
   }
+
+  rowsOf = (step: Step, part: PartName) => this.rows.filter((r) => r.kind === kindOf[part] && r.step === step.id)
+
+  /**
+   * The step that something recorded belongs to: the one it was written in. If nobody recorded that,
+   * or the visit has no such step, it is the first one that people see with this kind of record.
+   * The server does the same, in `place`.
+   */
+  private place(part: Part) {
+    const possible = this.steps.filter((s) => s.parts.some((p) => kindOf[p] === part.kind))
+    return (possible.find((s) => s.id === part.step) ?? possible.find((s) => !s.hidden) ?? possible[0]!).id
+  }
+
+  /** Whether another step that people see has this too, so that its name alone doesn't say which one is meant. */
+  shared = (part: PartName) => this.steps.filter((s) => !s.hidden && s.parts.includes(part)).length > 1
 
   skipsOf = (step: Step) => this.visit?.skipped?.filter((s) => s.step === step.id) ?? []
 
   /** The parts of a step in which nothing is saved yet, and the keys of the vital signs that the clinic requires in it. */
   private lacking(step: Step) {
-    const nothing = (f: (r: Row) => boolean) => !this.rows.some((r) => f(r) && r.saved)
+    const saved = (p: PartName) => this.rowsOf(step, p).filter((r) => r.saved)
     return {
-      parts: step.parts.filter((p) => nothing((r) => r.kind === kindOf[p])),
-      vitals: step.parts.includes('vitals') ? this.setup.vitals.filter((v) => v.required && !v.hidden && nothing((r) => r.vital === v.id)).map((v) => v.label) : [],
+      parts: step.parts.filter((p) => !saved(p).length),
+      vitals: step.parts.includes('vitals') ? this.setup.vitals.filter((v) => v.required && !v.hidden && !saved('vitals').some((r) => r.vital === v.id)).map((v) => v.label) : [],
     }
   }
 
@@ -144,12 +167,12 @@ export class Draft {
   /** Whether something depends on this step: the end of the visit, or another step. */
   matters = (step: Step) => !step.hidden && (!!step.required || this.lacking(step).vitals.length > 0 || this.steps.some((s) => !s.hidden && s.after?.includes(step.id)))
 
-  /** What this clinic requires and is neither saved nor skipped: whole steps, or the keys of the texts of what a step lacks. */
-  get missing(): (Step | string)[] {
+  /** What this clinic requires and is neither saved nor skipped: whole steps, parts of a step, or the keys of the texts of vital signs. */
+  get missing(): ({ step: Step; part?: PartName } | string)[] {
     return this.steps.filter((s) => !s.hidden && !this.skipsOf(s).length).flatMap((step) => {
       const { parts, vitals } = this.lacking(step)
       const whole = parts.length === step.parts.length
-      return [...(!step.required ? [] : whole ? [step] : parts.map((p) => `visits.${p}`)), ...vitals]
+      return [...(!step.required ? [] : whole ? [{ step }] : parts.map((part) => ({ step, part }))), ...vitals]
     })
   }
 
@@ -167,13 +190,29 @@ export class Draft {
     return this.rows.filter((r) => ['unsaved', 'saving'].includes(this.stateOf(r)))
   }
 
-  private newRow(kind: Kind, vital?: string): Row {
-    const unit = vital ? vitalIn(this.setup.vitals, vital).defaultUnit : ''
-    return { id: crypto.randomUUID(), kind, vital, typed: { text: '', value: '', lowerValue: '', unit }, saving: false, left: false }
+  /** Reasons that are typed, but not saved. */
+  get unsavedReasons() {
+    return [...this.reasons].filter(([, reason]) => tidyReason(reason)).map(([step, reason]) => ({ step, reason }))
   }
 
-  add(kind: Kind) {
-    this.rows.push({ ...this.newRow(kind), added: true })
+  get anythingUnsaved() {
+    return this.unsaved.length > 0 || this.unsavedReasons.length > 0
+  }
+
+  /** Without a reason, the step is not being skipped any more. */
+  setReason(step: string, reason?: string) {
+    if (reason === undefined) this.reasons.delete(step)
+    else this.reasons.set(step, reason)
+    this.tell()
+  }
+
+  private newRow(step: string, kind: Kind, vital?: string): Row {
+    const unit = vital ? vitalIn(this.setup.vitals, vital).defaultUnit : ''
+    return { id: crypto.randomUUID(), step, kind, vital, typed: { text: '', value: '', lowerValue: '', unit }, saving: false, left: false }
+  }
+
+  add(step: Step, part: PartName) {
+    this.rows.push({ ...this.newRow(step.id, kindOf[part]), added: true })
     this.tell()
   }
 
@@ -181,6 +220,8 @@ export class Draft {
     this.rows = []
     this.news = []
     this.newSkips = []
+    this.reasons.clear()
+    this.sentReasons = []
     this.visit = undefined
     this.returned = false
     this.tell()
@@ -241,6 +282,7 @@ export class Draft {
     if (!body) {
       if ('mistake' in content || content.unusual) return this.tell()
       body = content.part
+      if (this.steps.some((s) => s.rest && s.id === row.step)) body = { ...body, step: undefined }
     }
     const sent = row.typed
     row.saving = true
@@ -281,7 +323,7 @@ export class Draft {
 
   /** Repeating this is harmless: the server answers the same when the visit is finished already. */
   async finish() {
-    if (!this.visit || closed(this.visit) || this.unsaved.length || this.missing.length) return
+    if (!this.visit || closed(this.visit) || this.anythingUnsaved || this.missing.length) return
     try {
       this.merge(await send<VisitRecord>('POST', `/api/visits/${this.id}/finish`, { version: this.visit.version }))
     } catch (e) {
@@ -291,18 +333,27 @@ export class Draft {
     }
   }
 
-  /** Leaves a step out. The server keeps the reason, and who gave it when. */
-  async skip(step: Step, reason: string) {
+  /** Leaves a step out, for the reason that is typed. The server keeps it, and who gave it when. */
+  async skip(step: Step) {
+    const reason = tidyReason(this.reasons.get(step.id) ?? '')
+    if (!reason) return
     await this.load() // a colleague may have done it meanwhile, or the last answer got lost
-    if (!this.visit || closed(this.visit) || this.isDone(step)) return
-    const answer = await send<VisitRecord>('POST', `/api/visits/${this.id}/skip`, { step: step.id, reason, version: this.visit.version })
-    this.visit.skipped = answer.skipped // these are no news
-    this.merge(answer)
+    if (!this.visit || closed(this.visit)) return // the reason stays, to be read
+    if (!this.isDone(step)) {
+      this.sentReasons.push({ step: step.id, reason })
+      this.merge(await send<VisitRecord>('POST', `/api/visits/${this.id}/skip`, { step: step.id, reason, version: this.visit.version }))
+    }
+    this.setReason(step.id)
   }
 
   private merge(visit: VisitRecord, asked = this.saves) {
     const first = !this.visit
-    if (!first) this.newSkips.push(...(visit.skipped ?? []).filter((s) => !this.visit!.skipped?.some((o) => o.step === s.step && o.at === s.at)))
+    for (const skip of visit.skipped ?? []) {
+      // One's own is no news, also if its answer got lost.
+      if (this.sentReasons.some((o) => o.step === skip.step && o.reason === skip.reason)) {
+        if (tidyReason(this.reasons.get(skip.step) ?? '') === skip.reason) this.reasons.delete(skip.step)
+      } else if (!first && !this.visit!.skipped?.some((o) => o.step === skip.step && o.at === skip.at)) this.newSkips.push(skip)
+    }
     this.visit = visit
     const newer = (row: Row) => row.saving || (row.savedAt ?? 0) > asked // what we know is newer, or about to be
     const news = (row: Row) => {
@@ -311,7 +362,7 @@ export class Draft {
     for (const part of visit.parts) {
       const row = this.rows.find((r) => r.id === part.id)
       if (!row) {
-        const added = { ...this.newRow(part.kind, part.vital), id: part.id, typed: typedFrom(part), saved: part }
+        const added = { ...this.newRow(this.place(part), part.kind, part.vital), id: part.id, typed: typedFrom(part), saved: part }
         this.rows.push(added)
         news(added)
       } else if (newer(row)) {
@@ -339,16 +390,16 @@ export class Draft {
   /** Offers a place for each thing that the setup asks for, but no empty one next to a filled one. */
   private fill() {
     const empty = (r: Row) => this.stateOf(r) === 'empty'
-    const alike = (kind: Kind, vital?: string) => (r: Row) => r.kind === kind && r.vital === vital && !r.saved?.shown
-    this.rows = this.rows.filter((r) => !empty(r) || r.added || !this.rows.some((o) => !empty(o) && alike(r.kind, r.vital)(o)))
-    const offer = (kind: Kind, vital?: string) => {
-      if (!this.rows.some(alike(kind, vital))) this.rows.push(this.newRow(kind, vital))
+    const alike = (step: string, kind: Kind, vital?: string) => (r: Row) => r.step === step && r.kind === kind && r.vital === vital && !r.saved?.shown
+    this.rows = this.rows.filter((r) => !empty(r) || r.added || !this.rows.some((o) => !empty(o) && alike(r.step, r.kind, r.vital)(o)))
+    const offer = (step: string, kind: Kind, vital?: string) => {
+      if (!this.rows.some(alike(step, kind, vital))) this.rows.push(this.newRow(step, kind, vital))
     }
     for (const step of this.steps) {
       if (step.hidden || this.waitsFor(step).length) continue
       for (const part of step.parts) {
-        if (part !== 'vitals') offer(kindOf[part])
-        else for (const v of this.setup.vitals) if (!v.hidden) offer('vital', v.id)
+        if (part !== 'vitals') offer(step.id, kindOf[part])
+        else for (const v of this.setup.vitals) if (!v.hidden) offer(step.id, 'vital', v.id)
       }
     }
     const order = this.setup.vitals.map((v) => v.id)
@@ -371,7 +422,7 @@ const drafts = new Map<string, Draft>()
 export function openDraft(id: string, setup: Setup = defaultSetup) {
   const draft = drafts.get(id) ?? new Draft(id, setup)
   draft.setup = setup
-  draft.returned = draft.unsaved.length > 0
+  draft.returned = draft.anythingUnsaved
   return draft
 }
 
@@ -379,7 +430,7 @@ export function openDraft(id: string, setup: Setup = defaultSetup) {
 export function keepDraft(draft: Draft) {
   drafts.set(draft.id, draft)
   return () => {
-    if (!draft.unsaved.length) drafts.delete(draft.id)
+    if (!draft.anythingUnsaved) drafts.delete(draft.id)
   }
 }
 
@@ -389,9 +440,9 @@ whenPersonLeaves(() => {
   drafts.clear()
 })
 
-export const hasUnsaved = (id: string) => !!drafts.get(id)?.unsaved.length
+export const hasUnsaved = (id: string) => !!drafts.get(id)?.anythingUnsaved
 
-export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.unsaved.length)
+export const hasUnsavedVisits = () => [...drafts.values()].some((d) => d.anythingUnsaved)
 
 addEventListener('beforeunload', (e) => {
   if (hasUnsavedVisits()) e.preventDefault()

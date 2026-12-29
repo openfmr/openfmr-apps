@@ -2,7 +2,7 @@ import { Button, formatDate, formatDateTime, Link, Page, Panel, ProblemNotice, u
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { closed, keepDraft, openDraft, type Draft, type Row, type VisitRecord } from './draft'
 import { Amount, focusTitle, useVitalName, VisitState } from './rows'
-import { stepsOf, wordsIn, type Setup } from './setup'
+import { wordsIn, type PartName, type Setup, type Step } from './setup'
 import { OtherSkips, StepPanel, useNames } from './steps'
 import './visits.css'
 
@@ -37,7 +37,7 @@ export function Visit({ id, setup }: { id: string; setup: Setup }) {
   }
   return (
     <VisitPage draft={draft} visit={visit} back={back!}>
-      {returned && draft.unsaved.length > 0 && !closed(visit) && (
+      {returned && draft.anythingUnsaved && !closed(visit) && (
         <div className="notice" role="alert">
           <p>{t('visits.returned')}</p>
           <Button kind="other" onClick={() => { focusTitle(); setReturned(false); void draft.saveAll() }}>{t('visits.saveNow')}</Button>
@@ -55,7 +55,13 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const [error, setError] = useState<unknown>()
   const vitalName = useVitalName(draft)
   const { stepName, list } = useNames()
-  const nameOf = (row: Row) => (row.vital ? vitalName(row).name : t(`visits.${row.kind}`))
+  const { steps } = draft
+  // Two steps may have notes, so the step says whose is meant.
+  const inStep = (name: string, part: PartName, step?: Step) => (step && draft.shared(part) ? t('visits.inStep', { name, step: stepName(step) }) : name)
+  const nameOf = (row: Row) => {
+    if (row.vital) return vitalName(row).name
+    return inStep(t(`visits.${row.kind}`), row.kind === 'note' ? 'notes' : 'diagnoses', steps.find((s) => s.id === row.step))
+  }
   const over = closed(visit)
 
   // The buttons in the toolbar change places, so the focus must be led to the right one.
@@ -78,8 +84,8 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       await draft.saveAll()
       draft.news = []
       draft.newSkips = []
-      if (!draft.unsaved.length) await draft.load()
-      const ready = !draft.unsaved.length && !draft.missing.length && !(draft.visit && closed(draft.visit))
+      if (!draft.anythingUnsaved) await draft.load()
+      const ready = !draft.anythingUnsaved && !draft.missing.length && !(draft.visit && closed(draft.visit))
       const finishing = sure && ready && !draft.news.length && !draft.newSkips.length
       if (finishing) await draft.finish()
       setAsking(ready && !finishing)
@@ -92,9 +98,10 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   }
 
   const unsaved = draft.unsaved
+  const reasons = draft.unsavedReasons.map(({ step, reason }) => ({ step, reason, name: t('visits.reasonFor', { step: steps.filter((s) => s.id === step).map(stepName).join() }) }))
   const blocked = !busy && tried && !over && (
-    unsaved.length ? t('visits.finishUnsaved', { names: list(unsaved.map(nameOf)) })
-    : draft.missing.length ? t('visits.finishMissing', { names: list(draft.missing.map((m) => (typeof m === 'string' ? t(m) : stepName(m)))) })
+    draft.anythingUnsaved ? t('visits.finishUnsaved', { names: list([...unsaved.map(nameOf), ...reasons.map((r) => r.name)]) })
+    : draft.missing.length ? t('visits.finishMissing', { names: list(draft.missing.map((m) => (typeof m === 'string' ? t(m) : m.part ? inStep(t(`visits.${m.part}`), m.part, m.step) : stepName(m.step)))) })
     : '')
   const actions = over ? undefined : asking ? (
     <>
@@ -105,7 +112,6 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   ) : <Button id="visit-finish" busy={busy} onClick={() => finish(false)}>{t('visits.finish')}</Button>
 
   const { patient, workflow } = visit
-  const steps = stepsOf(draft.steps)
   const news = [...draft.news.map(nameOf), ...draft.newSkips.map((k) => stepName(steps.find((s) => s.id === k.step) ?? k))]
   return (
     <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions}>
@@ -123,7 +129,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
         {visit.ended && <div><dt>{t('visits.ended')}</dt><dd>{formatDateTime(visit.ended, language)}</dd></div>}
         <div><dt>{t('visits.state')}</dt><dd><span role="status"><VisitState visit={visit} /></span></dd></div>
       </dl>
-      {over && unsaved.length > 0 && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} />}
+      {over && draft.anythingUnsaved && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} reasons={reasons} />}
       {steps.map((step) => <StepPanel key={step.id} draft={draft} step={step} over={over} />)}
       <OtherSkips skips={visit.skipped?.filter((k) => !steps.some((s) => s.id === k.step && !s.hidden))} />
     </Page>
@@ -131,7 +137,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
 }
 
 /** Someone finished the visit while things were typed. They can't be saved any more, but stay readable. */
-function Leftover({ draft, rows, nameOf }: { draft: Draft; rows: Row[]; nameOf: (row: Row) => string }) {
+function Leftover({ draft, rows, nameOf, reasons }: { draft: Draft; rows: Row[]; nameOf: (row: Row) => string; reasons: { step: string; reason: string; name: string }[] }) {
   const { t } = useText()
   return (
     <Panel title={t('visits.leftover')}>
@@ -143,6 +149,12 @@ function Leftover({ draft, rows, nameOf }: { draft: Draft; rows: Row[]; nameOf: 
             {r.vital ? <p><Amount setup={draft.setup} of={{ ...r.typed, vital: r.vital }} /></p> : <p className="visit-text" dir="auto">{r.typed.text}</p>}
           </div>
           <Button kind="other" onClick={() => { focusTitle(); draft.discard(r) }}>{t('visits.discard')}</Button>
+        </div>
+      ))}
+      {reasons.map((r) => (
+        <div key={r.step} className="visit-line">
+          <div><h3>{r.name}</h3><p className="visit-text" dir="auto">{r.reason}</p></div>
+          <Button kind="other" onClick={() => { focusTitle(); draft.setReason(r.step) }}>{t('visits.discard')}</Button>
         </div>
       ))}
     </Panel>

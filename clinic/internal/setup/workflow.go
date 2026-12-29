@@ -1,8 +1,8 @@
 package setup
 
 import (
-	"cmp"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -43,13 +43,14 @@ type Step struct {
 
 const (
 	maxTypes = 20
+	maxSteps = 20 // in one kind of visit
 	maxName  = 100
 )
 
 var (
 	visitParts = []string{"vitals", "notes", "diagnoses"}
 	roles      = []string{"staff", "nurse", "doctor", "administrator"} // like clinic/web/src/roles.ts
-	stepID     = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
+	stepID     = regexp.MustCompile(`^[a-z0-9-]{1,30}$`)               // two of them and a dot are an id in FHIR
 	language   = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$`)
 )
 
@@ -90,8 +91,11 @@ func checkWorkflow(raw json.RawMessage) (any, []server.Field) {
 }
 
 func (t *VisitType) check(wrong map[string]bool) {
-	usable := false
-	parts, earlier := map[string]bool{}, map[string]bool{} // by step: whether it is shown
+	usable, vitals := false, false
+	earlier := map[string]bool{} // by step: whether it is shown
+	if len(t.Steps) > maxSteps {
+		wrong["setup"] = true
+	}
 	for i := range t.Steps {
 		s := &t.Steps[i]
 		_, twice := earlier[s.ID]
@@ -101,11 +105,13 @@ func (t *VisitType) check(wrong map[string]bool) {
 		if len(s.Parts) == 0 {
 			wrong["parts"] = true // nothing could ever be done in it
 		}
+		once := map[string]bool{}
 		for _, p := range s.Parts {
-			if !slices.Contains(visitParts, p) || parts[p] {
-				wrong["setup"] = true // in two steps, nobody would know which one is done
+			if !slices.Contains(visitParts, p) || once[p] || p == "vitals" && vitals {
+				wrong["setup"] = true // a visit has one value of each vital sign, so they are in one step
 			}
-			parts[p] = true
+			once[p] = true
+			vitals = vitals || p == "vitals"
 		}
 		if s.Hidden && s.Required {
 			wrong["hiddenRequired"] = true
@@ -124,6 +130,35 @@ func (t *VisitType) check(wrong map[string]bool) {
 	if !usable {
 		wrong["steps"] = true // nothing could be recorded
 	}
+	if t.confusing() {
+		wrong["stepNames"] = true
+	}
+}
+
+// confusing says whether two steps that people see look alike in some language. Then nobody would
+// know whose note they read.
+func (t *VisitType) confusing() bool {
+	languages := map[string]bool{"": true}
+	for _, s := range t.Steps {
+		for code := range s.Names {
+			languages[code] = true
+		}
+	}
+	for code := range languages {
+		seen := map[string]bool{}
+		for _, s := range t.Steps {
+			called := "name " + strings.ToLower(Word(s.Names, code))
+			if len(s.Names) == 0 {
+				parts := slices.Sorted(slices.Values(s.Parts))
+				called = "parts " + strings.Join(parts, " ")
+			}
+			if !s.Hidden && seen[called] {
+				return true
+			}
+			seen[called] = seen[called] || !s.Hidden
+		}
+	}
+	return false
 }
 
 // tidyNames removes the empty ones. It says no if one can't be shown.
@@ -158,7 +193,8 @@ func describeWorkflow(record fhir.Record, setup json.RawMessage) {
 			if s.Hidden {
 				continue
 			}
-			step := map[string]any{"id": t.ID + "." + s.ID, "title": s.Name(), "requiredBehavior": "could"}
+			step := titled(s.Names, strings.Join(s.Parts, ", "))
+			step["id"], step["requiredBehavior"] = t.ID+"."+s.ID, "could"
 			if s.Required {
 				step["requiredBehavior"] = "must-unless-documented"
 			}
@@ -171,25 +207,48 @@ func describeWorkflow(record fhir.Record, setup json.RawMessage) {
 			}
 			steps = append(steps, step)
 		}
-		types = append(types, map[string]any{"id": t.ID, "title": cmp.Or(t.Name(), t.ID), "action": steps})
+		kind := titled(t.Names, t.ID)
+		kind["id"], kind["action"] = t.ID, steps
+		types = append(types, kind)
 	}
 	record["title"] = "Visits"
 	record["action"] = types
 }
 
-// Name is for records, which have one language. The screens choose by the language of whoever looks.
-func (s Step) Name() string { return oneName(s.Names, strings.Join(s.Parts, ", ")) }
-
-// Name is empty if the clinic gave none.
-func (t VisitType) Name() string { return oneName(t.Names, "") }
-
-func oneName(names map[string]string, otherwise string) string {
-	codes := []string{}
-	for code := range names {
-		codes = append(codes, code)
+func titled(names map[string]string, otherwise string) map[string]any {
+	if len(names) == 0 {
+		return map[string]any{"title": otherwise}
 	}
-	if len(codes) == 0 {
-		return otherwise
+	return map[string]any{"title": Word(names, ""), "_title": map[string]any{"extension": Translations(names)}}
+}
+
+// Word is the name in this language, or else in another one that is there.
+func Word(names map[string]string, language string) string {
+	if name := names[language]; name != "" || len(names) == 0 {
+		return name
 	}
-	return names[slices.Min(codes)]
+	return names[slices.Min(slices.Collect(maps.Keys(names)))]
+}
+
+// Translation is FHIR's own extension for words in a language, inside "lang" and "content".
+const Translation = "http://hl7.org/fhir/StructureDefinition/translation"
+
+// Translations are names with their languages, as FHIR extensions.
+func Translations(names map[string]string) []any {
+	list := []any{}
+	for _, code := range slices.Sorted(maps.Keys(names)) {
+		list = append(list, map[string]any{"url": Translation, "extension": []any{
+			map[string]any{"url": "lang", "valueCode": code}, map[string]any{"url": "content", "valueString": names[code]}}})
+	}
+	return list
+}
+
+// ReadVisitType reads the copy of a kind of visit that a visit keeps, as strictly as a setup.
+func ReadVisitType(raw string) (*VisitType, bool) {
+	understood, wrong := checkWorkflow(json.RawMessage(`{"types":[` + raw + `]}`))
+	w, _ := understood.(Workflow)
+	if len(wrong) > 0 || len(w.Types) != 1 {
+		return nil, false
+	}
+	return &w.Types[0], true
 }
