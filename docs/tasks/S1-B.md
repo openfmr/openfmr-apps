@@ -32,7 +32,7 @@
   - "Required" is only checked on the screen, not by the server.
   - The Arabic needs a native speaker. Not tried with a screen reader or on a real phone.
 - **Last commit:** see `git log task/S1-B`.
-- **Commands run, and results (2026-12-29, after merging `task/S1-join`):** `OPENFMR_TEST_PORT=8112 scripts/test.sh`: everything passes, with 44 browser tests, 19 of them for visits. `visits-safety.spec.ts` has the errors that the review found. The script is 87.0 KB of the 100 KB allowed. Looked at in English at 1100 px and in Arabic at 360 px, but not at the new messages, nor at the read-only values.
+- **Commands run, and results (2026-12-29, after merging `task/S1-join`):** `OPENFMR_TEST_PORT=8112 scripts/test.sh`: everything passes, with 44 browser tests, 20 of them for visits. `visits-safety.spec.ts` has the errors that the review found. The script is 87.0 KB of the 100 KB allowed. Looked at in English at 1100 px and in Arabic at 360 px, but not at the new messages, nor at the read-only values.
 - **Decisions, and why:**
   - **The note is a ClinicalImpression** (its `summary`): it is what a clinician thinks during a visit, as plain text that can still change. A DocumentReference is for finished files and would hide the text in base64. A signed or printed summary can become one in S4.
   - Every visit gets the class "ambulatory", because the app has no wards.
