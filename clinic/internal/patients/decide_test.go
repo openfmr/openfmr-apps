@@ -409,6 +409,8 @@ func TestNeverLosesWhatAColleagueDid(t *testing.T) {
 		"clear lost, another one typed, other corrected": {[]string{""}, "122", "201", "", "ask >122 then 201 122"},
 		"clear lost, nothing else happened":              {[]string{""}, "", "200", "", "200"},
 
+		"clear lost, the other phone typed, one added": {[]string{""}, "200", "200 300", "", "ask 300>300 then 200 300"},
+
 		// 200 was there all the time, so finding it says nothing about 100.
 		"typed the other phone, 100 corrected":           {nil, "200", "111 200", "", "ask 111>200 then 200 200"},
 		"typed the other phone, 100 corrected, now last": {nil, "200", "200 111", "", "ask 111>200 then 200 200"},
@@ -418,11 +420,12 @@ func TestNeverLosesWhatAColleagueDid(t *testing.T) {
 		"typed the other phone and lost, then corrected": {[]string{"200"}, "200", "111 200", "", "ask 111>200 then 200 200"},
 
 		// Without the lists nobody knows what else was there, so nothing recorded is replaced.
-		"no lists, 100 removed":            {[]string{"122"}, "122", "", noLists, "ask >122 then 122"},
-		"no lists, 100 removed, 200 stays": {nil, "122", "200", noLists, "ask >122 then 200 122"},
-		"no lists, clear lost":             {[]string{""}, "", "200", noLists, "ask > then 200"},
-		"no lists, 100 still there":        {[]string{"122"}, "122", "100 200", noLists, "ask 100>122 then 122 200"},
-		"no lists, mine arrived":           {[]string{"122"}, "122", "122 200", noLists, "ask 122>122 then 122 200"},
+		"no lists, 100 removed":                {[]string{"122"}, "122", "", noLists, "ask >122 then 122"},
+		"no lists, 100 removed, 200 stays":     {nil, "122", "200", noLists, "ask >122 then 200 122"},
+		"no lists, clear lost":                 {[]string{""}, "", "200", noLists, "ask > then 200"},
+		"no lists, 100 still there":            {[]string{"122"}, "122", "100 200", noLists, "ask 100>122 then 122 200"},
+		"no lists, mine arrived, then another": {[]string{"122"}, "133", "122 200", noLists, "ask 122>133 then 133 200"},
+		"no lists, mine arrived":               {[]string{"122"}, "122", "122 200", noLists, "ask 122>122 then 122 200"},
 	} {
 		clinic := newClinic(t, `{"resourceType":"Patient","id":"p1","name":[{"family":"Rai"}],"telecom":[{"system":"phone","value":"100"},{"system":"phone","value":"200"}]}`)
 		r := reading(clinic.stored)
@@ -450,6 +453,9 @@ func TestNeverLosesWhatAColleagueDid(t *testing.T) {
 				t.Errorf("%s: asked, but changed it to %s", what, now)
 			}
 			answer := compare(clinic.stored, f)
+			if what == "clear lost, another one typed, other corrected" && len(answer.Gone) != 0 {
+				t.Errorf("%s: says that somebody else removed it", what)
+			}
 			got = "ask " + answer.Read.Phone + ">" + answer.Typed.Phone + " then "
 			if err := clinic.send(Form{Version: answer.Version, Fields: all(answer.Typed), Read: &answer.Read}); err != nil {
 				t.Errorf("%s: asked twice", what)
