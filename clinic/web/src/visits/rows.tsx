@@ -1,7 +1,8 @@
 import { Button, formatDateTime, Problem, Status, useText } from '@openfmr/kit'
 import { useEffect, useId, useRef, type FocusEvent, type KeyboardEvent } from 'react'
 import { contentOf, type Draft, type Part, type Row } from './draft'
-import { unitsOf, vitalIn, type Setup } from './setup'
+import type { Setup } from './setup'
+import { unitsOf, vitalIn } from './vitals'
 import { hasLower } from './values'
 
 /** Whether a visit is finished. Another program may have left that open. */
@@ -24,7 +25,7 @@ function useAmount(setup: Setup) {
   const unitName = useUnitName()
   return (of: Measured) => {
     if (of.shown) return { value: of.shown, unit: of.unitMissing ? t('visits.unitMissing') : '' }
-    const unit = unitsOf(vitalIn(setup, of.vital!), of.unit!).find((u) => u.code === of.unit)?.label ?? of.unit!
+    const unit = unitsOf(vitalIn(setup.vitals, of.vital!), of.unit!).find((u) => u.code === of.unit)?.label ?? of.unit!
     return { value: [of.value, of.lowerValue].filter(Boolean).join(' / '), unit: unitName(of.unit!, unit) }
   }
 }
@@ -39,7 +40,7 @@ export function Amount({ setup, of }: { setup: Setup; of: Measured }) {
 export function useVitalName(draft: Draft) {
   const { t, language } = useText()
   return (row: Row) => {
-    const name = t(vitalIn(draft.setup, row.vital!).label)
+    const name = t(vitalIn(draft.setup.vitals, row.vital!).label)
     const twice = draft.rows.filter((r) => r.vital === row.vital && r.saved).length > 1
     return { name, time: twice && row.saved?.recorded ? formatDateTime(row.saved.recorded, language) : undefined }
   }
@@ -53,7 +54,7 @@ export function VitalRow({ draft, row }: { draft: Draft; row: Row }) {
   const { t } = useText()
   const id = useId()
   const box = useRef<HTMLInputElement>(null)
-  const vital = vitalIn(draft.setup, row.vital!)
+  const vital = vitalIn(draft.setup.vitals, row.vital!)
   const { name: label, time } = useVitalName(draft)(row)
   const name = [label, time].filter(Boolean).join(' ')
   const units = unitsOf(vital, row.typed.unit)
