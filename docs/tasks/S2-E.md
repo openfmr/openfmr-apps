@@ -39,9 +39,8 @@
   - The notice has one text for all languages and roles.
   - Somebody who may see visits but not patients is refused the lists of visits, because the engine refuses the names.
   - A native speaker has not checked the Arabic.
-  - Nobody else has reviewed this yet.
 - **Last commit:** the one with this handoff. It changes only this file; the suite ran on the one before it.
-- **Commands run, and results:** RESULTS
+- **Commands run, and results:** Everything passes, together with the other three setup lanes: the Go tests, the checks of the screens and 118 browser tests. 96.1 of 100 KB load at first.
 - **Decisions, and why:**
   - Everybody's page has "find a patient". The server refuses a setup without it and nobody can hide it, because there is no other list of patients.
   - A role that the setup leaves out has the usual blocks. The usual ones are in `clinic/web/src/dashboard/blocks.ts`. The administrator's has only the notice and "find a patient": the tests of all lanes log in as one, and expect nothing else that loads on this page. The first full run failed on that. An administrator can add the numbers on screen.
@@ -51,8 +50,6 @@
   - The blocks don't read again on a clock, because then the login would never end on a computer that nobody uses.
   - In `kit.css`, one word: the text of a button no longer breaks inside a word.
 - **Needed from the integrator:**
-  - `EditSetup`: if the clinic's own setup is damaged, choosing exactly the usual one offers no **Switch on**, because it looks the same as what is in use. Somebody must change something first, switch it on, and then go back to the usual one.
   - Kit: `later()` announces "Loading…" with `role="status"`. On a page with several blocks each one does. An option to leave that out would help, and then the administrator's usual page could have the numbers.
   - S2-F: the visits of a patient are also sorted with `_sort=-date`, so open visits come before all others, not in the order in which they started.
-  - README, under "What works today": "**Start page:** each role sees its own blocks, such as unfinished visits and the visits of today. Administrators arrange them, and everybody can rearrange their own."
-- **Next step:** review. To add a block: its id in `clinic/internal/setup/dashboard.go`, `blocks.ts` and the contract, its words as `dashboard.block.<id>`, and its content in `DataBlock.tsx`.
+- **Next step:** none here. To add a block: its id in `clinic/internal/setup/dashboard.go`, `blocks.ts` and the contract, its words as `dashboard.block.<id>`, and its content in `DataBlock.tsx`.

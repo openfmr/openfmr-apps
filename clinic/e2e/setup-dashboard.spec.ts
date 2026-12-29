@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { accessible, engine, login } from './help'
+import { accessible, engine, login, save } from './help'
 
 // These change the start page for everybody, so they run after the other files, one by one.
 test.describe.configure({ mode: 'serial' })
@@ -28,6 +28,7 @@ test.beforeAll(async () => {
 })
 
 test('an administrator arranges the page of the nurses, and only theirs changes', async ({ page, browser }) => {
+  await save([{ name: [{ text: 'Dashboard Setup Sample' }] }]) // somebody who changed recently
   await login(page)
   await open(page)
   await page.getByRole('radio', { name: 'Nurse' }).check()
