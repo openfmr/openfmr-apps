@@ -237,6 +237,7 @@ test('after a restart the login screen has the look, without asking the engine o
     await page.goto(`http://${listen}/`)
     await button(page, 'Start practising').click()
     await open(page)
+    await button(page, 'Usual look').click()
     await name(page).fill('Kept Example')
     await switchOn(page)
     await stop()

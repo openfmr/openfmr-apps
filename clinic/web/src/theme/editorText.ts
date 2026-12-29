@@ -90,7 +90,7 @@ const ar: typeof en = {
   corner: 'استدارة الزوايا',
   cornerHint: 'من 0 إلى 24. المعتاد {usual}.',
   font: 'الخط',
-  fontHint: 'أسماء خطوط بينها فواصل إنجليزية (,). يستخدم كل جهاز أول خط متوفر لديه. إذا تُرك فارغًا: {usual}.',
+  fontHint: 'أسماء خطوط بينها فواصل إنجليزية (,). يستخدم كل جهاز أول خط متوفر لديه. إذا تُرك فارغًا: \u2066{usual}\u2069.',
   fontWrong: 'اكتب الأسماء فقط وبينها فواصل إنجليزية (,)، من دون علامات اقتباس.',
   colours: 'الألوان',
   palette: 'الألوان المراد تغييرها',
@@ -105,7 +105,8 @@ const ar: typeof en = {
   hard: 'تصعب قراءته',
   hardOn: '{mode}: تصعب رؤية «{over}» على «{under}». التباين {contrast} ويجب ألا يقل عن {least}.',
   more: 'و{count} غيرها.',
-  use: 'استخدام {value} للون «{colour}» ({mode})',
+  // The signs around a value keep its # in front in a text from right to left.
+  use: 'استخدام \u2066{value}\u2069 للون «{colour}» ({mode})',
   useAll: 'استخدامها كلها',
   preview: 'معاينة',
   previewHint: 'لا يراها أحد غيرك قبل أن تفعّلها. تحتفظ هذه الشاشة بخطها المعتاد كي تتمكن دائمًا من قراءتها.',

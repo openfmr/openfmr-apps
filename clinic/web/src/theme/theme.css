@@ -8,8 +8,9 @@
   .look-chosen { background: var(--selected); }
   .brand canvas { max-height: var(--logo); max-width: calc(var(--logo) * 6); }
   .look-problems { padding-inline-start: var(--pad); }
-  .look-value { display: flex; gap: .375rem; }
-  .look-value.look-value input { flex: 1 1 5.5rem; min-width: 0; max-width: 8rem; }
+  .look-colours tbody > tr > * { vertical-align: middle; }
+  .look-value { display: flex; flex-wrap: wrap; gap: .375rem; }
+  .look-value.look-value input { flex: none; width: 6rem; }
   .look-value.look-value input[type=color] { flex: none; width: var(--control); padding: .125rem; }
   @media (min-width: 70rem) {
     .look { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }

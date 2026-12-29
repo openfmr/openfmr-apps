@@ -142,7 +142,7 @@ export default function ThemeEditor({ setup, onChange }: { setup: ThemeSetup; on
             </>
           )}
           <Choice<Palette> label={w('palette')} value={palette} options={options(['light', 'dark'], (v) => t(`mode.${v}`))} onChange={setPalette} />
-          <table className="table">
+          <table className="table look-colours">
             <thead><tr><th scope="col">{w('colour')}</th><th scope="col">{w('value')}</th></tr></thead>
             <tbody>
               {colours.map((name) => {
@@ -157,10 +157,10 @@ export default function ThemeEditor({ setup, onChange }: { setup: ThemeSetup; on
                       <div className="field look-value">
                         <input type="color" aria-label={w(name)} value={isColour(value) ? value.toLowerCase() : usual[palette][name]} onChange={(e) => setColours(palette, { [name]: e.target.value })} />
                         <input dir="ltr" aria-label={w('valueOf', { colour: w(name) })} aria-invalid={mistake || undefined} maxLength={7} spellCheck={false} value={value} onChange={(e) => setColours(palette, { [name]: e.target.value.trim().toLowerCase() })} />
-                        <Button kind="other" disabled={own === undefined} aria-label={w('backOf', { colour: w(name) })} onClick={(e) => {
-                          (e.currentTarget.previousElementSibling as HTMLElement).focus() // the button switches off
+                        {own !== undefined && <Button kind="other" aria-label={w('backOf', { colour: w(name) })} onClick={(e) => {
+                          (e.currentTarget.previousElementSibling as HTMLElement).focus() // the button goes away
                           setColours(palette, { [name]: '' })
-                        }}>{w('back')}</Button>
+                        }}>{w('back')}</Button>}
                       </div>
                       {mistake && <p className="mistake">{w('valueWrong')}</p>}
                     </td>
