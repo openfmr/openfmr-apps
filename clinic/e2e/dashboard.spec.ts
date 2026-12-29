@@ -26,21 +26,22 @@ const at = (days: number, ...time: [number, number, number]) => {
 }
 
 test('a receptionist and a nurse see different pages, each with the visits of today', async ({ page, browser }) => {
-  const [today, yesterday] = await save([{ name: [{ text: 'Dashboard Today' }], birthDate: '1990-04' }, { name: [{ text: 'Dashboard Yesterday' }] }])
+  const name = `Dashboard Today${Date.now()}` // so that it can run again on the same engine
+  const [today, yesterday] = await save([{ name: [{ text: name }], birthDate: '1990-04' }, { name: [{ text: 'Dashboard Yesterday' }] }])
   const id = await visit(today!, at(0, 23, 59, 58))
   await visit(yesterday!, at(-1, 23, 59, 59)) // still open, but it did not start today
 
   await login(page, 'staff')
-  await expect(block(page, 'Visits today').getByRole('row', { name: /Dashboard Today/ })).toContainText(/April 1990.*Not finished/)
+  await expect(block(page, 'Visits today').getByRole('row', { name })).toContainText(/April 1990.*Not finished/)
   expect(await blocks(page)).toEqual(['Visits today'])
   await expect(block(page, 'Visits today')).not.toContainText('Dashboard Yesterday')
   await accessible(page)
 
   const nurse = await browser.newPage()
   await login(nurse, 'nurse')
-  await expect(block(nurse, 'Unfinished visits').getByRole('row', { name: /Dashboard Today/ })).toBeVisible()
+  await expect(block(nurse, 'Unfinished visits').getByRole('row', { name })).toBeVisible()
   expect(await blocks(nurse)).toEqual(['Unfinished visits', 'Visits today'])
-  await block(nurse, 'Unfinished visits').getByRole('link', { name: 'Dashboard Today' }).click()
+  await block(nurse, 'Unfinished visits').getByRole('link', { name }).click()
   await expect(nurse).toHaveURL(new RegExp(`/visits/${id}$`))
 })
 
@@ -74,10 +75,10 @@ test('a list that is cut off says so', async ({ page }) => {
   let total: number | undefined = 37
   await page.route('**/api/dashboard/unfinished', (route) => route.fulfill({ json: { lines, more: true, total } }))
   await login(page, 'nurse')
-  await expect(block(page, 'Unfinished visits')).toContainText('The newest 10 of 37')
+  await expect(block(page, 'Unfinished visits')).toContainText('10 of 37 are shown')
   total = undefined
   await page.reload()
-  await expect(block(page, 'Unfinished visits')).toContainText('These are only the newest 10. There are more.')
+  await expect(block(page, 'Unfinished visits')).toContainText('Only 10 are shown. There are more.')
 })
 
 test('the day is the one where the browser is, and counts come from the engine', async ({ browser }) => {

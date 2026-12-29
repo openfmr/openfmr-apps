@@ -61,13 +61,13 @@ func TestVisitsWithTheirPatients(t *testing.T) {
 			"entry": []any{
 				object{"resource": object{"resourceType": "Encounter", "id": "v1", "status": "in-progress",
 					"subject": object{"reference": "Patient/p1"}, "period": object{"start": "2026-03-02T08:00:00Z"}}},
-				object{"resource": object{"resourceType": "Encounter", "id": "v2", "status": "unknown", "meta": object{"lastUpdated": "2026-03-02T09:00:00Z"}}},
+				object{"resource": object{"resourceType": "Encounter", "id": "v2", "status": "unknown", "meta": object{"lastUpdated": "2026-03-02T07:00:00Z"}}},
 				object{"resource": object{"resourceType": "Patient", "id": "p1", "name": []any{object{"text": "Asha Example"}}}, "search": object{"mode": "include"}},
 			}}
 	})
 	got, err := ask(t, b.today, today)
 	want := `{"lines":[{"id":"v1","patient":{"id":"p1","name":"Asha Example"},"started":"2026-03-02T08:00:00Z","finished":false},` +
-		`{"id":"v2","patient":{"id":"","name":""},"started":"2026-03-02T09:00:00Z","finished":false,"unclear":true}],"more":true,"total":37}`
+		`{"id":"v2","patient":{"id":"","name":""},"started":"2026-03-02T07:00:00Z","finished":false,"unclear":true}],"more":true,"total":37}`
 	if err != nil || got != want {
 		t.Errorf("got %s %v\nwant %s", got, err, want)
 	}
@@ -77,6 +77,32 @@ func TestVisitsWithTheirPatients(t *testing.T) {
 	}
 	if _, err := ask(t, b.unfinished, `{}`); err != nil || e.asked[1].Get("status") != unended {
 		t.Errorf("unfinished visits: %v %v", err, e.asked[1])
+	}
+}
+
+func TestTheNewestVisitsComeFirst(t *testing.T) {
+	b, _ := start(t, func(string, url.Values) (int, any) {
+		entries := []any{}
+		for _, began := range []string{"2026-03-02T08:00:00Z", "2026-03-02T09:00:00+05:00", "2026-03-02T07:00:00.5Z", "2026-03-01", "2026-03-02T07:00:00Z",
+			"2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z", "2026-01-04T00:00:00Z", "2026-01-05T00:00:00Z", "2025-12-31T00:00:00Z"} {
+			entries = append(entries, object{"resource": object{"resourceType": "Encounter", "id": "v", "status": "in-progress", "period": object{"start": began}}})
+		}
+		return 200, object{"resourceType": "Bundle", "total": 11, "entry": entries}
+	})
+	answer, err := b.unfinished(httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(`{}`)), server.Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := answer.(list[visit])
+	var order []string
+	for _, l := range got.Lines {
+		order = append(order, l.Started)
+	}
+	if text := strings.Join(order[:5], " "); text != "2026-03-02T08:00:00Z 2026-03-02T07:00:00.5Z 2026-03-02T07:00:00Z 2026-03-02T09:00:00+05:00 2026-03-01" {
+		t.Errorf("order: %s", text)
+	}
+	if len(order) != most || !got.More || order[most-1] != "2026-01-01T00:00:00Z" {
+		t.Errorf("cut off: %d %v, last %s", len(order), got.More, order[len(order)-1])
 	}
 }
 

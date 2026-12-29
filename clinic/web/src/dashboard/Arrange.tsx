@@ -13,6 +13,8 @@ export default function Arrange({ blocks, requiring, onChange }: { blocks: Place
     focusNext.current = ''
   }, [blocks])
 
+  // A block that the clinic doesn't show has no place in its setup.
+  const last = (requiring ? blocks.filter((b) => !b.hidden).length : blocks.length) - 1
   const set = (id: string, change: Partial<Placed>, part: string) => {
     focusNext.current = `${id}-${part}` // the row may move
     onChange(blocks.map((b) => (b.id === id ? { ...b, ...change } : b)))
@@ -22,7 +24,7 @@ export default function Arrange({ blocks, requiring, onChange }: { blocks: Place
     next.splice(to, 0, ...next.splice(from, 1))
     setMoved(t('setup.moved', { field: t(`dashboard.block.${blocks[from]!.id}`), place: to + 1 }))
     // At an end only the other button still works.
-    const way = to === 0 ? 'down' : to === blocks.length - 1 ? 'up' : to < from ? 'up' : 'down'
+    const way = to === 0 ? 'down' : to === last ? 'up' : to < from ? 'up' : 'down'
     focusNext.current = `${blocks[from]!.id}-${way}`
     onChange(next)
   }
@@ -41,8 +43,8 @@ export default function Arrange({ blocks, requiring, onChange }: { blocks: Place
                 {requiring && <td><input type="checkbox" data-part={`${b.id}-always`} aria-label={t('dashboard.alwaysBlock', { field })} checked={fixed(b)} disabled={find || b.hidden} onChange={(e) => set(b.id, { required: e.target.checked }, 'always')} /></td>}
                 <td>
                   <div className="actions">
-                    <Button kind="other" data-part={`${b.id}-up`} disabled={i === 0} aria-label={t('setup.upField', { field })} onClick={() => move(i, i - 1)}>{t('setup.up')}</Button>
-                    <Button kind="other" data-part={`${b.id}-down`} disabled={i === blocks.length - 1} aria-label={t('setup.downField', { field })} onClick={() => move(i, i + 1)}>{t('setup.down')}</Button>
+                    <Button kind="other" data-part={`${b.id}-up`} disabled={i === 0 || i > last} aria-label={t('setup.upField', { field })} onClick={() => move(i, i - 1)}>{t('setup.up')}</Button>
+                    <Button kind="other" data-part={`${b.id}-down`} disabled={i >= last} aria-label={t('setup.downField', { field })} onClick={() => move(i, i + 1)}>{t('setup.down')}</Button>
                   </div>
                 </td>
               </tr>

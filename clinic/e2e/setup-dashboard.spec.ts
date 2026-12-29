@@ -22,12 +22,10 @@ async function switchOn(page: Page) {
   await expect(page.getByText('Screens that are open now change when they are opened again.')).toBeVisible()
 }
 
-// Only in the engine of the tests: as if the clinic never had a setup, before and after.
-async function forget() {
+// Only in the engine of the tests: as if the clinic never had a setup, also when these run again.
+test.beforeAll(async () => {
   for (const address of [record, `${record}-draft`]) await fetch(address, { method: 'DELETE', headers: await headers() })
-}
-test.beforeAll(forget)
-test.afterAll(forget)
+})
 
 test('an administrator arranges the page of the nurses, and only theirs changes', async ({ page, browser }) => {
   await login(page)
@@ -105,7 +103,7 @@ test('refuses a page on which nobody could be found', async ({ page }) => {
   expect([answer.status(), await answer.json()]).toEqual([422, { code: 'invalid', fields: [{ name: 'find', code: 'invalid' }] }])
 })
 
-test('a damaged setup, or one that can’t be read, still lets people find patients', async ({ page }) => {
+test('a damaged setup, or one that can’t be read, still lets people find patients', async ({ page, context }) => {
   const now = await (await fetch(record, { headers: await headers() })).json()
   const damaged = { ...now, extension: [{ url: 'https://openfmr.com/fhir/clinic-setup', valueString: '{"roles":{"nurse":[]}}' }] }
   expect((await fetch(record, { method: 'PUT', headers: await headers(), body: JSON.stringify(damaged) })).status).toBe(200)
@@ -119,11 +117,14 @@ test('a damaged setup, or one that can’t be read, still lets people find patie
   await expect(page.getByRole('table', { name: 'Patients found' })).toBeVisible()
   await page.unroute('**/api/setup')
 
+  await context.clearCookies()
   await login(page)
   await open(page)
-  await button(page, 'Usual start page').click()
+  await page.getByRole('checkbox', { name: 'Show Shortcuts' }).check()
   await switchOn(page)
   await expect(page.getByText('own start page is damaged')).toHaveCount(0)
+  await button(page, 'Usual start page').click() // for whatever runs after this file
+  await switchOn(page)
 })
 
 test('the setup on a phone, from right to left', async ({ page }) => {

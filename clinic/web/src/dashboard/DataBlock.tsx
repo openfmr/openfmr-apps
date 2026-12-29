@@ -88,6 +88,17 @@ function Extent({ of: { lines, more, total } }: { of: List<unknown> }) {
   return <p>{total === undefined ? t('dashboard.first', { count: lines.length }) : t('dashboard.firstOf', { count: lines.length, total })}</p>
 }
 
+/** The birth date stands below the name, because these tables are narrow. */
+function Name({ of, href }: { of: Person; href: string }) {
+  const { t, language } = useText()
+  return (
+    <>
+      <Link href={href}><bdi>{of.name || t('patients.noName')}</bdi></Link>
+      {of.birthDate && <div className="hint"><span className="hidden">{t('patients.birthDate')}: </span>{formatDate(of.birthDate, language)}</div>}
+    </>
+  )
+}
+
 function Visits({ id, day }: { id: string; day?: boolean }) {
   const { t, language } = useText()
   return (
@@ -97,12 +108,11 @@ function Visits({ id, day }: { id: string; day?: boolean }) {
           <Extent of={list} />
           {list.lines.length > 0 && (
             <table className="table" aria-label={t(`dashboard.block.${id}`)}>
-              <thead><tr><th scope="col">{t('patients.name')}</th><th scope="col">{t('patients.birthDate')}</th><th scope="col">{t('visits.started')}</th>{day && <th scope="col">{t('visits.state')}</th>}</tr></thead>
+              <thead><tr><th scope="col">{t('patients.name')}</th><th scope="col">{t('visits.started')}</th>{day && <th scope="col">{t('visits.state')}</th>}</tr></thead>
               <tbody>
                 {list.lines.map((v) => (
                   <tr key={v.id}>
-                    <td><Link href={`/visits/${v.id}`}><bdi>{v.patient.name || t('patients.noName')}</bdi></Link></td>
-                    <td>{v.patient.birthDate && formatDate(v.patient.birthDate, language)}</td>
+                    <td><Name of={v.patient} href={`/visits/${v.id}`} /></td>
                     <td>{formatDateTime(v.started, language)}</td>
                     {day && <td><VisitState visit={v} /></td>}
                   </tr>
@@ -125,12 +135,11 @@ function Recent() {
           <Extent of={list} />
           {list.lines.length > 0 && (
             <table className="table" aria-label={t('dashboard.block.recent')}>
-              <thead><tr><th scope="col">{t('patients.name')}</th><th scope="col">{t('patients.birthDate')}</th><th scope="col">{t('dashboard.changed')}</th></tr></thead>
+              <thead><tr><th scope="col">{t('patients.name')}</th><th scope="col">{t('dashboard.changed')}</th></tr></thead>
               <tbody>
                 {list.lines.map((p) => (
                   <tr key={p.id}>
-                    <td><Link href={`/patients/${p.id}`}><bdi>{p.name || t('patients.noName')}</bdi></Link></td>
-                    <td>{p.birthDate && formatDate(p.birthDate, language)}</td>
+                    <td><Name of={p} href={`/patients/${p.id}`} /></td>
                     <td>{formatDateTime(p.changed, language)}</td>
                   </tr>
                 ))}

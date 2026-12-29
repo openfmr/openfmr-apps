@@ -4,5 +4,6 @@
   .dashboard-blocks { display: grid; gap: var(--gap); min-width: 0; }
   .dashboard-blocks:empty { display: none; }
   .dashboard-blocks > .table { border: 1px solid var(--line); }
+  .dashboard-blocks td + td { overflow-wrap: normal; } /* dates stay whole; only names may break */
   .dashboard-notice { white-space: pre-line; }
 }

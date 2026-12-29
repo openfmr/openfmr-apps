@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ import (
 
 const (
 	most      = 10              // lines in a list
+	looked    = "100"           // visits among which the newest are chosen
 	timeLimit = 8 * time.Second // for one block
 	unended   = "in-progress,arrived,triaged,onleave"
 	// Planned and cancelled visits, and those entered by mistake, are not shown.
@@ -90,9 +92,11 @@ func (b *blocks) today(r *http.Request, who server.Session) (any, error) {
 	return b.visits(r.Context(), who, day.visits())
 }
 
+// visits returns the ones that started last. The engine sorts by the end of a visit, and those that
+// are not finished have none, so the order is made here, among those that were saved last.
 func (b *blocks) visits(ctx context.Context, who server.Session, conditions url.Values) (any, error) {
-	conditions.Set("_sort", "-date")
-	conditions.Set("_count", strconv.Itoa(most))
+	conditions.Set("_sort", "-_lastUpdated")
+	conditions.Set("_count", looked)
 	conditions.Set("_total", "accurate")
 	conditions.Set("_include", "Encounter:subject:Patient")
 	page, err := b.engine.Search(ctx, who.Token, "Encounter", conditions, "")
@@ -115,6 +119,10 @@ func (b *blocks) visits(ctx context.Context, who server.Session, conditions url.
 			line.Started = changed(record)
 		}
 		answer.Lines = append(answer.Lines, line)
+	}
+	slices.SortStableFunc(answer.Lines, func(a, b visit) int { return moment(b.Started).Compare(moment(a.Started)) })
+	if len(answer.Lines) > most {
+		answer.Lines, answer.More = answer.Lines[:most], true
 	}
 	return answer, nil
 }
@@ -217,6 +225,15 @@ func (d day) visits() url.Values {
 
 func about(record fhir.Record) person {
 	return person{text(record, "id"), patients.Name(record), text(record, "birthDate")}
+}
+
+// moment also reads a date without a time, which the engine allows.
+func moment(s string) time.Time {
+	at, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		at, _ = time.Parse(time.DateOnly, s)
+	}
+	return at
 }
 
 func changed(record fhir.Record) string {
