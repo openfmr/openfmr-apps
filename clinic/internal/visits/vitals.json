@@ -2,40 +2,40 @@
   "temperature": {
     "code": "8310-5", "text": "Body temperature",
     "units": {
-      "Cel": { "text": "°C", "possible": [10, 50], "usual": [35, 40.5] },
-      "[degF]": { "text": "°F", "possible": [50, 122], "usual": [95, 105] }
+      "Cel": { "text": "°C", "possible": [10, 50] },
+      "[degF]": { "text": "°F", "possible": [50, 122] }
     }
   },
   "pulse": {
     "code": "8867-4", "text": "Heart rate",
-    "units": { "/min": { "text": "/min", "possible": [0, 400], "usual": [40, 200] } }
+    "units": { "/min": { "text": "/min", "possible": [0, 400] } }
   },
   "breathing": {
     "code": "9279-1", "text": "Respiratory rate",
-    "units": { "/min": { "text": "/min", "possible": [0, 200], "usual": [8, 60] } }
+    "units": { "/min": { "text": "/min", "possible": [0, 200] } }
   },
   "oxygen": {
     "code": "2708-6", "text": "Oxygen saturation",
-    "units": { "%": { "text": "%", "possible": [1, 100], "usual": [90, 100] } }
+    "units": { "%": { "text": "%", "possible": [1, 100] } }
   },
   "bloodPressure": {
     "code": "85354-9", "text": "Blood pressure",
     "upper": { "code": "8480-6", "text": "Systolic blood pressure" },
     "lower": { "code": "8462-4", "text": "Diastolic blood pressure" },
-    "units": { "mm[Hg]": { "text": "mmHg", "possible": [10, 400], "usual": [80, 200], "lowerPossible": [0, 300], "lowerUsual": [40, 120] } }
+    "units": { "mm[Hg]": { "text": "mmHg", "possible": [10, 400], "lowerPossible": [0, 300] } }
   },
   "weight": {
     "code": "29463-7", "text": "Body weight",
     "units": {
-      "kg": { "text": "kg", "possible": [0.2, 700], "usual": [2, 250] },
-      "[lb_av]": { "text": "lb", "possible": [0.4, 1550], "usual": [4, 550] }
+      "kg": { "text": "kg", "possible": [0.2, 700] },
+      "[lb_av]": { "text": "lb", "possible": [0.4, 1550] }
     }
   },
   "height": {
     "code": "8302-2", "text": "Body height",
     "units": {
-      "cm": { "text": "cm", "possible": [10, 300], "usual": [40, 210] },
-      "[in_i]": { "text": "in", "possible": [4, 120], "usual": [16, 83] }
+      "cm": { "text": "cm", "possible": [10, 300] },
+      "[in_i]": { "text": "in", "possible": [4, 120] }
     }
   }
 }

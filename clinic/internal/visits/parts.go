@@ -28,8 +28,8 @@ type Part struct {
 	Unit       string `json:"unit,omitempty"`
 }
 
-// vitals.json holds the codes, units and limits of every vital sign. The screens read the
-// same file, so that both sides agree on what is possible.
+// vitals.json holds the codes, units and possible values of every vital sign. The screens
+// start from a copy that is built into them. Whatever a clinic changes there, this one decides.
 //
 //go:embed vitals.json
 var vitalsFile []byte
