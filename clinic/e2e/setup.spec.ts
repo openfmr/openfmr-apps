@@ -81,7 +81,7 @@ test('goes back to an earlier form', async ({ page }) => {
 })
 
 test('two administrators at once: the second sees it, and nothing is lost', async ({ page, browser }) => {
-  const other = await browser.newPage()
+  const other = await (await browser.newContext()).newPage()
   for (const p of [page, other]) {
     await login(p)
     await open(p)
