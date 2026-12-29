@@ -1,35 +1,28 @@
 import { Button, call, formatDateTime, Page, Panel, Problem, ProblemNotice, Status, useText, useUnsaved } from '@openfmr/kit'
 import { useCallback, useEffect, useState } from 'react'
-import { PatientFormEditor } from './PatientFormSetup'
 import { useSetups } from './InUse'
-import { usualPatientForm, type PatientFormSetup, type Saved } from './setups'
+import type { Kind, Saved } from './setups'
 
-type Both = { current: Saved<PatientFormSetup>; draft: Saved<PatientFormSetup> }
-type Older = { versions: Saved<PatientFormSetup>[]; cursor: string }
+type Both<S> = { current: Saved<S>; draft: Saved<S> }
+type Older<S> = { versions: Saved<S>[]; cursor: string }
 
-const address = '/api/setup/patient-form'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-// Setups to start from. They fit no country in particular.
-const starts: { id: string; setup: PatientFormSetup }[] = [
-  { id: 'usual', setup: usualPatientForm },
-  { id: 'short', setup: { fields: [{ id: 'givenName' }, { id: 'familyName' }, { id: 'phone' }, { id: 'birthDate', hidden: true }, { id: 'gender', hidden: true }, { id: 'address', hidden: true }] } },
-]
-
 /** Where an administrator changes a setup: as a draft first, which nobody works with until it is switched on. */
-export function EditSetup() {
+export function EditSetup<S>({ kind }: { kind: Kind<S> }) {
+  const address = `/api/setup/${kind.name}`
   const { t, language } = useText()
   const { reload } = useSetups()
-  const [both, setBoth] = useState<Both>()
-  const [mine, setMine] = useState<PatientFormSetup>()
-  const [older, setOlder] = useState<Older>()
+  const [both, setBoth] = useState<Both<S>>()
+  const [mine, setMine] = useState<S>()
+  const [older, setOlder] = useState<Older<S>>()
   const [error, setError] = useState<unknown>()
   const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [done, setDone] = useState('')
 
-  const inUse = both?.current.setup ?? usualPatientForm
+  const inUse = both?.current.setup ?? kind.usual
   const kept = both?.draft.setup ?? inUse // what this screen would show if it was opened now
   const shown = mine ?? kept
   const edited = mine !== undefined && !same(mine, kept)
@@ -37,11 +30,11 @@ export function EditSetup() {
   useUnsaved(edited && t('setup.leave'))
 
   const read = useCallback(async () => {
-    const [now, past] = await Promise.all([call<Both>('GET', address), call<Older>('POST', `${address}/versions`, {})])
+    const [now, past] = await Promise.all([call<Both<S>>('GET', address), call<Older<S>>('POST', `${address}/versions`, {})])
     setBoth(now)
     setOlder(past)
     return now
-  }, [])
+  }, [address])
   const open = useCallback(async () => {
     setError(undefined)
     try {
@@ -70,8 +63,8 @@ export function EditSetup() {
       setBusy(false)
     }
   }
-  const saveDraft = async (setup: PatientFormSetup | null) => {
-    const draft = await call<Saved<PatientFormSetup>>('PUT', `${address}/draft`, { setup, version: both?.draft.version ?? '' })
+  const saveDraft = async (setup: S | null) => {
+    const draft = await call<Saved<S>>('PUT', `${address}/draft`, { setup, version: both?.draft.version ?? '' })
     setBoth((b) => b && { ...b, draft })
     setMine(undefined)
     return draft
@@ -90,7 +83,7 @@ export function EditSetup() {
     await Promise.all([read(), reload()])
     return t('setup.switchedOn')
   })
-  const change = (setup: PatientFormSetup) => {
+  const change = (setup: S) => {
     setMine(setup)
     setDone('')
     setAsking(false)
@@ -98,7 +91,7 @@ export function EditSetup() {
 
   async function showOlder() {
     try {
-      const more = await call<Older>('POST', `${address}/versions`, { cursor: older?.cursor })
+      const more = await call<Older<S>>('POST', `${address}/versions`, { cursor: older?.cursor })
       setOlder((o) => o && { versions: [...o.versions, ...more.versions], cursor: more.cursor })
     } catch (e) {
       setError(e)
@@ -119,7 +112,7 @@ export function EditSetup() {
     </>
   ))
   return (
-    <Page title={t('setup.patientForm')} tab={t('setup.patientForm')} actions={actions}>
+    <Page title={t(kind.title)} tab={t(kind.title)} actions={actions}>
       {error !== undefined && <ProblemNotice error={error} retry={both ? undefined : open} />}
       {conflict && (
         <div className="notice" role="alert">
@@ -136,24 +129,24 @@ export function EditSetup() {
           <p role="status">
             <Status kind={isDraft ? 'warn' : 'ok'}>{t(edited ? 'setup.state.edited' : isDraft ? 'setup.state.draft' : 'setup.state.inUse')}</Status> {done}
           </p>
-          <PatientFormEditor setup={shown} onChange={change} />
+          <kind.Editor setup={shown} onChange={change} />
           <Panel title={t('setup.start')}>
             <p className="hint">{t('setup.startHint')}</p>
             <div className="actions">
-              {starts.map((s) => <Button key={s.id} kind="other" onClick={() => change(s.setup)}>{t(`setup.start.${s.id}`)}</Button>)}
+              {kind.starts.map((s) => <Button key={s.label} kind="other" onClick={() => change(s.setup)}>{t(s.label)}</Button>)}
             </div>
           </Panel>
           {older && older.versions.length > 0 && (
             <Panel title={t('setup.versions')}>
               <table className="table">
-                <thead><tr><th scope="col">{t('setup.since')}</th><th scope="col">{t('setup.fields')}</th><th scope="col"><span className="hidden">{t('setup.open')}</span></th></tr></thead>
+                <thead><tr><th scope="col">{t('setup.since')}</th><th scope="col">{t('setup.content')}</th><th scope="col"><span className="hidden">{t('setup.open')}</span></th></tr></thead>
                 <tbody>
                   {older.versions.map((v) => {
                     const when = v.saved ? formatDateTime(v.saved, language) : ''
                     return (
                       <tr key={v.version}>
                         <th scope="row">{when}</th>
-                        <td>{v.setup ? v.setup.fields.filter((f) => !f.hidden).length : t('setup.unreadable')}</td>
+                        <td>{v.setup ? kind.summary(v.setup, t) : t('setup.unreadable')}</td>
                         <td>{v.version === both.current.version ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} onClick={() => change(v.setup!)}>{t('setup.open')}</Button>}</td>
                       </tr>
                     )

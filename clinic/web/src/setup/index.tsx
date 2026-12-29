@@ -1,6 +1,7 @@
 import { EditSetup } from './EditSetup'
+import { patientForm } from './PatientFormSetup'
 
-export const setupScreen = (path: string) => (path === '/setup/patient-form' ? <EditSetup /> : null)
+export const setupScreen = (path: string) => (path === '/setup/patient-form' ? <EditSetup kind={patientForm} /> : null)
 
 export { Setups, useScreenSetup } from './InUse'
 

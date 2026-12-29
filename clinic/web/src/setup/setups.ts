@@ -1,4 +1,5 @@
 import { call } from '@openfmr/kit'
+import type { ComponentType } from 'react'
 import { fields as usualFields, type FieldSetup } from '../patients/fields'
 
 // What a clinic set up, as the server keeps it. It says only what differs from the usual, so
@@ -8,6 +9,23 @@ export type PatientFormSetup = { fields: { id: string; hidden?: boolean; require
 
 /** Without `setup`, the usual one counts. */
 export type Saved<S> = { setup?: S; version?: string; saved?: string; problem?: 'broken' | 'not_allowed' }
+
+/** One thing that a clinic can set up. EditSetup does the rest: drafts, switching on, two people at once, earlier versions. */
+export type Kind<S> = {
+  /** Its name for the server, in clinic/internal/setup/kinds.go. */
+  name: keyof InUse
+  /** Keys of texts. */
+  title: string
+  /** What counts while the clinic has none of its own. */
+  usual: S
+  /** To start from. They must fit any country. */
+  starts: { label: string; setup: S }[]
+  /** Changes the setup on the screen, and shows what will come of it. */
+  Editor: ComponentType<{ setup: S; onChange: (setup: S) => void }>
+  /** A few words that tell earlier versions apart. */
+  summary: (setup: S, t: (key: string, values?: Record<string, string | number>) => string) => string
+}
+
 export type InUse = { 'patient-form': Saved<PatientFormSetup> }
 
 export const usualPatientForm: PatientFormSetup = { fields: usualFields.map((f) => ({ id: f.id, ...(f.required && { required: true }) })) }

@@ -27,7 +27,7 @@ async function record(change: (record: any) => object) {
 async function switchOn(page: Page) {
   await button(page, 'Switch on').click()
   await button(page, 'Switch on now').click()
-  await expect(page.getByText('Forms that are open now change when they are opened again.')).toBeVisible()
+  await expect(page.getByText('Screens that are open now change when they are opened again.')).toBeVisible()
 }
 async function usual(page: Page) {
   await button(page, 'Usual form').click()
@@ -74,7 +74,7 @@ test('goes back to an earlier form', async ({ page }) => {
   await open(page)
   await usual(page)
   await expect(page.getByRole('checkbox', { name: 'Show Gender' })).toBeChecked()
-  await page.getByRole('button', { name: /^Open the form of/ }).first().click()
+  await page.getByRole('button', { name: /^Open the version of/ }).first().click()
   await expect(page.getByRole('checkbox', { name: 'Show Gender' })).not.toBeChecked()
   await button(page, 'Undo changes').click()
   await expect(page.getByRole('checkbox', { name: 'Show Gender' })).toBeChecked()
@@ -92,7 +92,7 @@ test('two administrators at once: the second sees it, and nothing is lost', asyn
   await other.getByRole('checkbox', { name: 'Require Address' }).check()
   await button(other, 'Switch on').click()
   await button(other, 'Switch on now').click()
-  await expect(other.getByRole('alert')).toContainText('Someone else changed this form')
+  await expect(other.getByRole('alert')).toContainText('Someone else changed this meanwhile')
   await button(other, 'Go on with mine').click()
   await expect(other.getByRole('checkbox', { name: 'Require Address' })).toBeChecked()
   await button(other, 'Undo changes').click()
