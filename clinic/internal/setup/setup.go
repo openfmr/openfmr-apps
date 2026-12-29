@@ -201,6 +201,11 @@ func (s *store) write(ctx context.Context, who server.Session, name string, k ki
 	fill(record, name, k, draft, setup)
 	if first {
 		record, err = s.engine.CreateAs(ctx, who.Token, id, record)
+		if deleted(err) { // with another program; the clinic must still be able to save its setup
+			again := fhir.Record{"resourceType": k.recordType}
+			fill(again, name, k, draft, setup)
+			record, err = s.engine.Restore(ctx, who.Token, id, again)
+		}
 		if err == nil && !same(content(record), setup) {
 			err = fhir.ErrChanged // two people saved the first one together
 		}
@@ -253,7 +258,12 @@ func (s *store) read(ctx context.Context, who server.Session, k kind, id string)
 
 func missing(err error) bool {
 	var refused *fhir.Refused
-	return errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusGone)
+	return deleted(err) || errors.As(err, &refused) && refused.Status == http.StatusNotFound
+}
+
+func deleted(err error) bool {
+	var refused *fhir.Refused
+	return errors.As(err, &refused) && refused.Status == http.StatusGone
 }
 
 // content is the setup in a record, or nil.

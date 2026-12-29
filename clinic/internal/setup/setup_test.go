@@ -18,6 +18,7 @@ type engine struct {
 	records map[string][]fhir.Record
 	status  int // answers everything with this, if set
 	saves   int
+	deleted bool // as if another program had deleted everything
 }
 
 func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +39,10 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		record["meta"] = map[string]any{"versionId": strconv.Itoa(len(versions) + 1), "lastUpdated": "2026-01-02T03:04:05Z"}
 		e.records[key] = append(versions, record)
 		e.saves++
+		e.deleted = false
 		json.NewEncoder(w).Encode(record)
+	case e.deleted:
+		w.WriteHeader(http.StatusGone)
 	case len(versions) == 0:
 		w.WriteHeader(http.StatusNotFound)
 	case history:
@@ -177,4 +181,14 @@ func TestOtherPartsOfTheRecordStay(t *testing.T) {
 	if extensions, _ := r["extension"].([]any); r["title"] != "Ours" || len(extensions) != 2 {
 		t.Errorf("got %v", r)
 	}
+}
+
+func TestAfterADeletion(t *testing.T) {
+	s := start(t)
+	s.must(s.store.saveDraft, `{"setup":`+short+`,"version":""}`)
+	s.deleted = true
+	if got := s.must(s.store.inUse, ""); got != `{"patient-form":{}}` {
+		t.Errorf("got %s", got)
+	}
+	s.must(s.store.saveDraft, `{"setup":`+longer+`,"version":""}`)
 }

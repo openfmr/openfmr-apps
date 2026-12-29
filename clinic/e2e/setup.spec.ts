@@ -10,6 +10,13 @@ const open = async (page: Page) => {
   await expect(page.getByRole('table', { name: 'Fields' }).or(page.getByRole('checkbox', { name: 'Show Phone' }))).toBeVisible()
 }
 const labels = (page: Page) => page.locator('.form .field > label, .form .field legend').allTextContents()
+// Only in the engine of the tests: as if the clinic never had a setup, also when these run again.
+test.beforeAll(async () => {
+  const { access_token } = await (await fetch(`${engine}/dev/token`, { method: 'POST' })).json()
+  for (const id of ['clinic-patient-form', 'clinic-patient-form-draft']) {
+    await fetch(`${engine}/demo/fhir/Questionnaire/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${access_token}` } })
+  }
+})
 async function record(change: (record: any) => object) {
   const { access_token } = await (await fetch(`${engine}/dev/token`, { method: 'POST' })).json()
   const address = `${engine}/demo/fhir/Questionnaire/clinic-patient-form`
@@ -17,11 +24,14 @@ async function record(change: (record: any) => object) {
   const now = await (await fetch(address, { headers })).json()
   expect((await fetch(address, { method: 'PUT', headers, body: JSON.stringify(change(now)) })).status).toBe(200)
 }
-async function usual(page: Page) {
-  await button(page, 'Usual form').click()
+async function switchOn(page: Page) {
   await button(page, 'Switch on').click()
   await button(page, 'Switch on now').click()
-  await expect(page.getByText('In use', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Forms that are open now change when they are opened again.')).toBeVisible()
+}
+async function usual(page: Page) {
+  await button(page, 'Usual form').click()
+  await switchOn(page)
 }
 
 test('an administrator changes the patient form, tries it, and a receptionist then works with it', async ({ page, browser }) => {
@@ -44,10 +54,7 @@ test('an administrator changes the patient form, tries it, and a receptionist th
   await desk.getByRole('link', { name: 'New patient' }).click()
   expect(await labels(desk)).toContain('Gender')
 
-  await button(page, 'Switch on').click()
-  await button(page, 'Switch on now').click()
-  await expect(page.getByText('In use', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('row')).not.toHaveCount(0)
+  await switchOn(page)
 
   await desk.reload()
   await expect(desk.getByRole('textbox', { name: /Phone/ })).toBeVisible()
@@ -110,8 +117,7 @@ test('a broken setup never stops the clinic, and an administrator can repair it'
   await expect(page.getByRole('textbox', { name: 'Given name' })).toBeVisible()
   await open(page)
   await page.getByRole('checkbox', { name: 'Require Phone' }).check()
-  await button(page, 'Switch on').click()
-  await button(page, 'Switch on now').click()
+  await switchOn(page)
   await expect(page.getByText('own patient form is damaged')).toHaveCount(0)
   await usual(page)
 })

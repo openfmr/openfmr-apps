@@ -1,5 +1,5 @@
 import { Button, Panel, useText } from '@openfmr/kit'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { nameFields } from '../patients/fields'
 import { OneField } from '../patients/OneField'
 import { patientFields, type PatientFormSetup } from './setups'
@@ -12,6 +12,12 @@ export function PatientFormEditor({ setup, onChange }: { setup: PatientFormSetup
   const [moved, setMoved] = useState('')
   const table = useRef<HTMLTableElement>(null)
 
+  const focusNext = useRef('')
+  useEffect(() => {
+    if (focusNext.current) table.current?.querySelector<HTMLElement>(`[data-move="${focusNext.current}"]`)?.focus()
+    focusNext.current = ''
+  }, [setup])
+
   const save = (next: typeof fields) => onChange({ fields: next.map(({ id, hidden, required }) => ({ id, ...(hidden && { hidden }), ...(required && { required }) })) })
   const set = (id: string, change: { hidden?: boolean; required?: boolean }) => save(fields.map((f) => (f.id === id ? { ...f, ...change } : f)))
   function move(from: number, to: number) {
@@ -19,9 +25,9 @@ export function PatientFormEditor({ setup, onChange }: { setup: PatientFormSetup
     next.splice(to, 0, ...next.splice(from, 1))
     save(next)
     setMoved(t('setup.moved', { field: t(fields[from]!.label), place: to + 1 }))
-    // At an end, the button that was used no longer works, so the focus goes to the other one.
-    const last = to === 0 ? 'down' : to === fields.length - 1 ? 'up' : ''
-    if (last) requestAnimationFrame(() => table.current?.querySelector<HTMLElement>(`[data-move="${fields[from]!.id}-${last}"]`)?.focus())
+    // The focus stays with the field. At an end only the other button still works.
+    const way = to === 0 ? 'down' : to === fields.length - 1 ? 'up' : to < from ? 'up' : 'down'
+    focusNext.current = `${fields[from]!.id}-${way}`
   }
 
   const lastName = (id: string) => nameFields.includes(id) && !fields.some((f) => f.id !== id && nameFields.includes(f.id) && !f.hidden)

@@ -148,13 +148,13 @@ export function EditSetup() {
               <table className="table">
                 <thead><tr><th scope="col">{t('setup.since')}</th><th scope="col">{t('setup.fields')}</th><th scope="col"><span className="hidden">{t('setup.open')}</span></th></tr></thead>
                 <tbody>
-                  {older.versions.map((v, i) => {
+                  {older.versions.map((v) => {
                     const when = v.saved ? formatDateTime(v.saved, language) : ''
                     return (
                       <tr key={v.version}>
                         <th scope="row">{when}</th>
                         <td>{v.setup ? v.setup.fields.filter((f) => !f.hidden).length : t('setup.unreadable')}</td>
-                        <td>{i === 0 ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} onClick={() => change(v.setup!)}>{t('setup.open')}</Button>}</td>
+                        <td>{v.version === both.current.version ? t('setup.state.inUse') : v.setup && <Button kind="other" aria-label={t('setup.openVersion', { when })} onClick={() => change(v.setup!)}>{t('setup.open')}</Button>}</td>
                       </tr>
                     )
                   })}

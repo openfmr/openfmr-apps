@@ -212,6 +212,17 @@ func (c *Client) CreateAs(ctx context.Context, token, id string, record Record) 
 	return c.save(ctx, token, http.MethodPut, kind+"/"+id, record, "")
 }
 
+// Restore saves a record under the id of one that was deleted. CreateAs refuses that, because
+// a repeated save must not bring back what someone removed on purpose.
+func (c *Client) Restore(ctx context.Context, token, id string, record Record) (Record, error) {
+	kind, _ := record["resourceType"].(string)
+	if !validType(kind) || !ValidID(id) {
+		return nil, ErrBadAddress
+	}
+	record["id"] = id
+	return c.save(ctx, token, http.MethodPut, kind+"/"+id, record, "")
+}
+
 // Update saves a changed record. The record must be one that was read, with its version,
 // and the engine refuses it with ErrChanged if that is no longer the newest.
 func (c *Client) Update(ctx context.Context, token string, record Record) (Record, error) {
