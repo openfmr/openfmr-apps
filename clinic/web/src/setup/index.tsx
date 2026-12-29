@@ -1,4 +1,4 @@
-import { later, Link, Page, useText } from '@openfmr/kit'
+import { later, Link, Page, UsualFont, useText } from '@openfmr/kit'
 import { useSetups } from './InUse'
 import { kinds } from './kinds'
 import type { Kind } from './setups'
@@ -7,9 +7,11 @@ import type { Kind } from './setups'
 const EditSetup = later<{ kind: Kind<any> }>(() => import('./EditSetup'))
 
 export function setupScreen(path: string) {
-  if (path === '/setup') return <Overview />
+  if (path === '/setup') return <UsualFont><Overview /></UsualFont>
   const kind = kinds.find((k) => path === `/setup/${k.name}`)
-  return kind ? <EditSetup kind={kind} /> : null
+  if (!kind) return null
+  const edit = <EditSetup kind={kind} />
+  return kind.name === 'theme' ? <UsualFont>{edit}</UsualFont> : edit
 }
 
 function Overview() {
@@ -32,9 +34,7 @@ function Overview() {
   )
 }
 
-export { Setups, useSetup } from './InUse'
-export { patientFields } from './setups'
-export { patientForm } from './patientForm'
+export { Setups } from './InUse'
 
 /**
  * Whether to offer the setup at all. The engine decides who may change it; this only leaves out

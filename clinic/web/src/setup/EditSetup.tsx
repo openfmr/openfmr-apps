@@ -27,7 +27,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   const kept = both?.draft.setup ?? inUse // what this screen would show if it was opened now
   const shown = conflict?.looking ? conflict.theirs : mine ?? kept
   const edited = mine !== undefined && !same(mine, kept)
-  const isDraft = !same(shown, inUse)
+  const isDraft = !!both?.current.problem || !same(shown, inUse) // over a damaged one, the usual one can be switched on too
   useUnsaved(edited && t('setup.leave'))
 
   const read = useCallback(async () => {
@@ -67,7 +67,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
   }
   async function ask() {
     setMine((m) => m ?? shown)
-    const now = await read()
+    const [now] = await Promise.all([read(), reload()]) // the app works with theirs from now on
     // Theirs is their draft if there is a new one, or else what they switched on. The draft can
     // also be the one that this screen has just saved.
     const drafted = now.draft.version !== both?.draft.version && now.draft.version !== myDraft.current ? now.draft.setup : undefined

@@ -2,7 +2,7 @@ import { Boundary, Button, later, Link, Page, Panel, recall, remember, useText }
 import { useState } from 'react'
 import { PatientList } from '../patients/Patients'
 import type { Role } from '../roles'
-import { useSetup } from '../setup'
+import { useSetup } from '../setup/InUse'
 import { arranged, blocksOf, written, type Block, type DashboardSetup, type Placed } from './blocks'
 import './dashboard.css'
 

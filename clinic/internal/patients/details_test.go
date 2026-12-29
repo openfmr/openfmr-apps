@@ -23,7 +23,7 @@ func record(t *testing.T, text string) fhir.Record {
 
 // all holds every field, as the usual form does.
 func all(d Details) Fields {
-	return Fields{&d.GivenName, &d.FamilyName, &d.BirthDate, &d.Gender, &d.Phone, &d.Address}
+	return Fields{&d.GivenName, &d.FamilyName, &d.BirthDate, &d.Gender, &d.Phone, &d.Address, nil}
 }
 
 // form is what the usual form sends after somebody changed what was read.

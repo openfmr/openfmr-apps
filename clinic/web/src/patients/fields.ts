@@ -1,20 +1,4 @@
-/** One field of the patient form. The form, its checks, the patient's facts and the comparison after a conflict all follow it. */
-export type FieldSetup = {
-  /** Also its name in what is sent to the server. */
-  id: string
-  kind: 'text' | 'longText' | 'date' | 'choice' | 'number' | 'yesNo'
-  /** The key of a text. */
-  label: string
-  required?: boolean
-  /** Not in the form. What is recorded stays as it is, and the patient's screen goes on showing it. */
-  hidden?: boolean
-  /** For a choice. */
-  options?: { value: string; label: string }[]
-  /** For a text: which keys a phone should offer. */
-  keys?: 'tel' | 'email'
-  /** For a date: it can't be in the future. */
-  past?: boolean
-}
+import type { FieldSetup } from '../forms/fields'
 
 /** The usual setup, in the order of the form. A clinic's own can take its place. */
 export const fields: FieldSetup[] = [

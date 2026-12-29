@@ -154,7 +154,7 @@ function useMessage(draft: Draft, row: Row): Shown | undefined {
   if (!row.left || draft.stateOf(row) !== 'unsaved') return
   if (row.error !== undefined) {
     const code = row.error instanceof Problem ? row.error.code : 'internal'
-    if (code === 'invalid') return { kind: 'mistake', text: t('visits.refused') }
+    if (code === 'invalid') return (row.error as Problem).fields.some((f) => f.name === 'step') ? { kind: 'failed', text: t('visits.stepWaits') } : { kind: 'mistake', text: t('visits.refused') }
     return { kind: 'failed', text: t(has(`problem.${code}`) ? `problem.${code}` : 'problem.internal') }
   }
   const content = contentOf(row, draft.setup)

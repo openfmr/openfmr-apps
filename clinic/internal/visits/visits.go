@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
+	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
@@ -42,6 +43,12 @@ type Visit struct {
 	Finished bool   `json:"finished"`
 	Unclear  bool   `json:"unclear,omitempty"` // like in Line; nothing can be recorded then
 	Parts    []Part `json:"parts"`
+
+	// The workflow that the visit started with. Without one, the usual one counts, and
+	// WorkflowProblem says why if there should have been one: "broken" or "not_allowed".
+	Workflow        *setup.VisitType `json:"workflow,omitempty"`
+	WorkflowProblem string           `json:"workflowProblem,omitempty"`
+	Skipped         []Skipped        `json:"skipped"`
 }
 
 // Visits that are only planned, were cancelled or were entered by mistake are not shown.
@@ -68,6 +75,7 @@ func Register(app *server.App, engine *fhir.Client) {
 	app.Handle("GET /api/visits/{id}", v.show)
 	app.Handle("PUT /api/visits/{id}", v.start)
 	app.Handle("PUT /api/visits/{id}/parts/{part}", v.savePart)
+	app.Handle("POST /api/visits/{id}/skip", v.skip)
 	app.Handle("POST /api/visits/{id}/finish", v.finish)
 }
 
@@ -126,7 +134,7 @@ func (v *visits) load(ctx context.Context, token, id string) (*Visit, error) {
 	}
 	encounter := page.Matches[0]
 	visit := &Visit{ID: id, Version: fhir.Version(encounter), Started: started(encounter),
-		Finished: isFinished(encounter), Unclear: isUnclear(encounter), Parts: partsOf(encounter, page.Included)}
+		Finished: isFinished(encounter), Unclear: isUnclear(encounter), Parts: partsOf(encounter, page.Included), Skipped: skippedIn(encounter)}
 	if visit.Finished {
 		visit.Ended = text(object(encounter["period"]), "end")
 	}
@@ -138,6 +146,7 @@ func (v *visits) load(ctx context.Context, token, id string) (*Visit, error) {
 	if visit.Patient.ID == "" {
 		return nil, notFound // recording something without knowing about whom is not safe
 	}
+	visit.Workflow, visit.WorkflowProblem = workflowOf(encounter)
 	return visit, nil
 }
 
@@ -147,6 +156,8 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	id := r.PathValue("id")
 	var form struct {
 		PatientID string `json:"patientId"`
+		Type      string `json:"type"`
+		Language  string `json:"language"` // of the screen, for the words in Encounter.type
 	}
 	if err := server.Read(r, &form); err != nil {
 		return nil, err
@@ -158,21 +169,40 @@ func (v *visits) start(r *http.Request, s server.Session) (any, error) {
 	if _, err := v.engine.Read(r.Context(), s.Token, "Patient", form.PatientID); err != nil {
 		return nil, err
 	}
-	encounter, err := v.engine.CreateAs(r.Context(), s.Token, id, fhir.Record{
-		"resourceType": "Encounter",
-		"status":       "in-progress",
-		"class": map[string]any{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
-			"code": "AMB", "display": "ambulatory"},
-		"subject": map[string]any{"reference": "Patient/" + form.PatientID},
-		"period":  map[string]any{"start": v.moment()},
-	})
-	if err != nil {
+	encounter, err := v.engine.Read(r.Context(), s.Token, "Encounter", id)
+	if absent(err) {
+		record := fhir.Record{
+			"resourceType": "Encounter",
+			"status":       "in-progress",
+			"class": map[string]any{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+				"code": "AMB", "display": "ambulatory"},
+			"subject": map[string]any{"reference": "Patient/" + form.PatientID},
+			"period":  map[string]any{"start": v.moment()},
+		}
+		start, err := v.choose(r.Context(), s.Token, form.Type)
+		if err != nil {
+			return nil, err
+		}
+		if err := start.keep(record, form.Language); err != nil {
+			return nil, err
+		}
+		if encounter, err = v.engine.CreateAs(r.Context(), s.Token, id, record); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
 		return nil, err
 	}
 	if reference(encounter, "subject") != "Patient/"+form.PatientID {
 		return nil, notFound // the id belongs to a visit of another patient
 	}
-	return v.load(r.Context(), s.Token, id)
+	visit, err := v.load(r.Context(), s.Token, id)
+	if err != nil {
+		return nil, err
+	}
+	if kept := extensions(encounter, workflowPart); form.Type != "" && (len(kept) == 0 || inside(kept[0], "type", "valueCode") != form.Type) {
+		return nil, changed // it started as another kind, and the answer to that was lost
+	}
+	return visit, nil
 }
 
 func (v *visits) finish(r *http.Request, s server.Session) (any, error) {
@@ -197,6 +227,9 @@ func (v *visits) finish(r *http.Request, s server.Session) (any, error) {
 	if isOpen(encounter) {
 		if fhir.Version(encounter) != form.Version {
 			return nil, changed
+		}
+		if err := v.complete(r.Context(), s.Token, encounter); err != nil {
+			return nil, err
 		}
 		encounter["status"] = "finished"
 		period := object(encounter["period"])

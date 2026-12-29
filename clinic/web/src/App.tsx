@@ -5,8 +5,8 @@ import { Login } from './Login'
 import { Settings } from './Settings'
 import { patientScreen } from './patients'
 import { roleOf, type Role } from './roles'
-import { maySetUp, patientFields, patientForm, Setups, setupScreen, useSetup } from './setup'
-import type { PatientFormSetup } from './setup/setups'
+import { maySetUp, Setups, setupScreen } from './setup'
+import { ThemeInUse } from './theme/ThemeInUse'
 import { hasUnsavedVisits, visitScreen } from './visits'
 
 type Session = { loggedIn: boolean; login: string; userName?: string; rights?: string; role?: string }
@@ -82,12 +82,11 @@ export function App() {
 // every address start afresh, so that nothing typed for one patient shows up for another.
 function Screen({ role, rights }: { role: Role; rights?: string }) {
   const path = usePath()
-  return <Setups path={path}><Boundary key={path}>{path === '/settings' ? <Settings /> : path === '/' ? <Dashboard role={role} rights={rights} /> : <Area path={path} role={role} />}</Boundary></Setups>
+  return <Setups path={path}><ThemeInUse /><Boundary key={path}>{path === '/settings' ? <Settings /> : path === '/' ? <Dashboard role={role} rights={rights} /> : <Area path={path} role={role} />}</Boundary></Setups>
 }
 
 function Area({ path }: { path: string; role: Role }) {
-  const { setup, unreachable } = useSetup<PatientFormSetup>(patientForm)
-  return patientScreen(path, unreachable ? undefined : patientFields(setup), unreachable) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
+  return patientScreen(path) ?? visitScreen(path) ?? setupScreen(path) ?? <NotFound />
 }
 
 function NotFound() {

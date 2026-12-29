@@ -1,17 +1,17 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { call } from './api'
 import { recall, remember } from './remember'
 
 /** What the clinic chose. The colours and sizes come as /theme.css, before anything is shown. */
-export type Look = { name: string; logo: string; navigation: 'side' | 'top'; mode: Mode; density: Density }
+export type Look = { name: string; logo: string; navigation: 'side' | 'top'; mode: Mode; density: Density; /** Changes with /theme.css. */ styles: string }
 export type Mode = 'light' | 'dark' | 'system'
 export type Density = 'compact' | 'normal' | 'roomy'
 
 /** What one person chose for this browser. Empty means: as the clinic has it. */
 type Own = { mode: Mode | ''; density: Density | '' }
 
-const Context = createContext<{ look: Look; own: Own; setOwn: (change: Partial<Own>) => void } | null>(null)
-const plain: Look = { name: '', logo: '', navigation: 'side', mode: 'light', density: 'normal' }
+const Context = createContext<{ look: Look; own: Own; setOwn: (change: Partial<Own>) => void; refresh: () => Promise<void> } | null>(null)
+const plain: Look = { name: '', logo: '', navigation: 'side', mode: 'light', density: 'normal', styles: '' }
 const allowed = { mode: ['light', 'dark', 'system'], density: ['compact', 'normal', 'roomy'] }
 
 function remembered<K extends keyof Own>(name: K): Own[K] {
@@ -26,6 +26,18 @@ function apply(own: Own) {
   }
 }
 
+/** Loads the new styles next to the old ones, which go only when the new ones are there. */
+function restyle(id: string) {
+  const all = document.querySelectorAll<HTMLLinkElement>('link[href^="/theme.css"]')
+  const last = all[all.length - 1]
+  if (!last) return
+  const next = last.cloneNode() as HTMLLinkElement
+  next.href = `/theme.css?${id}`
+  next.onload = () => all.forEach((old) => old.remove())
+  next.onerror = () => next.remove()
+  last.after(next)
+}
+
 export function LookProvider({ children }: { children: ReactNode }) {
   const [look, setLook] = useState(plain)
   const [own, setAll] = useState<Own>(() => {
@@ -33,8 +45,19 @@ export function LookProvider({ children }: { children: ReactNode }) {
     apply(own)
     return own
   })
-  // Without an answer the app still works, with its plain name.
-  useEffect(() => void call<Look>('GET', '/api/look').then(setLook, () => {}), [])
+  const styles = useRef('')
+  /** Asks for the clinic's look again, because it can change while the app is open. */
+  const refresh = useCallback(async () => {
+    try {
+      const next = await call<Look>('GET', '/api/look')
+      if (styles.current && next.styles !== styles.current) restyle(next.styles)
+      styles.current = next.styles
+      setLook(next)
+    } catch {
+      // The app still works with the look that it has, or with its plain name.
+    }
+  }, [])
+  useEffect(() => void refresh(), [refresh])
   function setOwn(change: Partial<Own>) {
     const next = { ...own, ...change }
     remember('mode', next.mode)
@@ -42,7 +65,16 @@ export function LookProvider({ children }: { children: ReactNode }) {
     apply(next)
     setAll(next)
   }
-  return <Context value={{ look, own, setOwn }}>{children}</Context>
+  return <Context value={{ look, own, setOwn, refresh }}>{children}</Context>
+}
+
+/** A font can have only signs instead of letters. A screen inside this uses the usual one, not the clinic's. */
+export function UsualFont({ children }: { children: ReactNode }) {
+  useLayoutEffect(() => {
+    document.documentElement.dataset.usualFont = ''
+    return () => void delete document.documentElement.dataset.usualFont
+  }, [])
+  return children
 }
 
 export function useLook() {
