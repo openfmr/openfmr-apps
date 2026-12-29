@@ -21,6 +21,7 @@ Ctrl+C stops the app. `docker compose down` stops the engine and keeps its data;
 ## What works today
 
 - **Clinic app:** a practice login, and finding patients by name in any script. In English and Arabic; the Arabic has not been checked by a native speaker yet.
+- **Your own look:** `CLINIC_THEME=themes/example scripts/dev.sh` starts the app with another name, logo, font, colours and menu. Copy that folder to make your own.
 
 Registering patients and recording visits come next. Everything else, such as real login, schedules, the patient portal, admin console, automation and device connections, is only [planned](docs/plan.md).
 

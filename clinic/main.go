@@ -17,6 +17,7 @@ import (
 	"github.com/openfmr/openfmr-apps/clinic/web"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/theme"
 )
 
 func main() {
@@ -44,11 +45,18 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	look := theme.Default()
+	if folder := os.Getenv("CLINIC_THEME"); folder != "" {
+		if look, err = theme.Load(os.DirFS(folder)); err != nil {
+			return err
+		}
+	}
 	app, err := server.New(server.Config{
 		Public:   public,
 		Screens:  web.Screens(),
 		Login:    login,
 		Sessions: server.NewMemory(time.Hour),
+		Look:     look,
 		Log:      slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 	})
 	if err != nil {

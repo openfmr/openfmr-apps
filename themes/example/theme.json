@@ -1,0 +1,12 @@
+{
+  "name": "Example Clinic",
+  "logo": "logo.svg",
+  "mode": "light",
+  "density": "compact",
+  "navigation": "top",
+  "font": "Georgia, serif",
+  "textSize": 100,
+  "corner": 0,
+  "light": { "accent": "#7a1f3d", "bar": "#4a1226", "selected": "#f6e6eb" },
+  "dark": { "accent": "#f0a3ba" }
+}

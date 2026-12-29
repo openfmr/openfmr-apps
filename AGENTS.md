@@ -11,8 +11,10 @@ OpenFMR applications are ready-to-use apps on top of the [OpenFMR engine](https:
 5. **Tokens stay on the server.** No patient data or tokens in logs, web addresses, browser storage or error messages. Search with POST.
 6. **Change a record only with the version that was read,** and keep the parts you don't know. `kit/fhir` does both.
 7. **All text goes through `t()`**, in plain words, in every language of the app. Style with `inline` and `block`, never `left` and `right`.
-8. **Apps use the kit, never each other.** A new dependency needs a reason in the commit.
-9. **Ask the maintainer** before you create a repo on GitHub, push, publish or deploy.
+8. **It must look like software for work, not like a generated design.** Tables, toolbars, panels and compact forms from the kit. No decorative cards, big headings, gradients, pills, emoji, coloured side stripes or slogans.
+9. **Clinics can change everything they see.** No colours, fonts or sizes outside the theme. Forms, visit steps and dashboards are built from lists of definitions, never written out by hand. A clinic's setup can hide, reorder, rename, add or require; it can't switch off a safety check or hide something already recorded.
+10. **Apps use the kit, never each other.** A new dependency needs a reason in the commit.
+11. **Ask the maintainer** before you create a repo on GitHub, push, publish or deploy.
 
 ## Commands
 
@@ -43,7 +45,7 @@ Each area has its own `text.ts` for its words and `index.tsx` for its addresses,
 1. Take a task from [docs/tasks](docs/tasks/README.md) whose dependencies are done.
 2. Claim it: `git worktree add -b task/S1-A ../openfmr-apps-S1-A`. **If the branch exists, someone has it.**
 3. Build against `clinic/api/openapi.json`. If it is wrong, ask the integrator; don't differ from it.
-4. Give your worktree its own test ports, so that sessions can test at the same time: `OPENFMR_TEST_PORT=8102 scripts/test.sh` uses 8102 and 8103. S1-A has 8102, S1-B 8112, S1-C 8122, reviews 8132 and the integrator 8092. Only the integrator runs `scripts/dev.sh`.
+4. Give your worktree its own test ports, so that sessions can test at the same time: `OPENFMR_TEST_PORT=8102 scripts/test.sh` uses 8102 and 8103. S1-A has 8102, S1-B 8112, S1-C 8122, S1-D and setup 8142, reviews 8132 and the integrator 8092. Only the integrator runs `scripts/dev.sh`.
 5. Before you stop, fill in **Handoff** in the task file and commit. The next session must be able to go on from that file alone.
 6. The integrator reviews and merges, one branch at a time, and runs `scripts/test.sh` after each.
 

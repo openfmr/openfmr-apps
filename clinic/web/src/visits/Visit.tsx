@@ -1,6 +1,6 @@
-import { Title, useText } from '@openfmr/kit'
+import { Page, useText } from '@openfmr/kit'
 
 export function Visit(_: { id: string }) {
   const { t } = useText()
-  return <><Title>{t('visits.one')}</Title><p>{t('soon')}</p></>
+  return <Page title={t('visits.one')}><p>{t('soon')}</p></Page>
 }

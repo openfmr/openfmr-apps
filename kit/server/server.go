@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/openfmr/openfmr-apps/kit/fhir"
+	"github.com/openfmr/openfmr-apps/kit/theme"
 )
 
 // Config says how to run an app.
@@ -25,6 +26,7 @@ type Config struct {
 	Login    Login
 	Sessions Store
 	Log      *slog.Logger
+	Look     *theme.Look // the default look if nil
 }
 
 // App is an application. Add its own addresses with Handle, then serve it.
@@ -47,6 +49,9 @@ func New(c Config) (*App, error) {
 	if err != nil {
 		return nil, errors.New("the screens are not built yet")
 	}
+	if c.Look == nil {
+		c.Look = theme.Default()
+	}
 	a := &App{Config: c, mux: http.NewServeMux(), cookie: "openfmr_session"}
 	if a.secure() {
 		a.cookie = "__Host-openfmr_session" // browsers then refuse it from other subdomains
@@ -54,6 +59,9 @@ func New(c Config) (*App, error) {
 	a.mux.HandleFunc("GET /api/session", a.showSession)
 	a.mux.HandleFunc("DELETE /api/session", a.endSession)
 	a.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { Fail(w, http.StatusNotFound, "not_found") })
+	a.mux.HandleFunc("GET /api/look", a.showLook)
+	a.mux.HandleFunc("GET /theme.css", a.showStyles)
+	a.mux.HandleFunc("GET /theme/{file}", a.showThemeFile)
 	a.mux.Handle("/", screens(c.Screens, index))
 	c.Login.Register(a.mux, a.start)
 	a.handler = a.logged(a.guarded(http.NewCrossOriginProtection().Handler(a.mux)))
@@ -214,6 +222,28 @@ func (a *App) showSession(w http.ResponseWriter, r *http.Request) {
 func (a *App) endSession(w http.ResponseWriter, r *http.Request) {
 	a.forget(w, r)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// showLook answers before a login too, because the login screen has the clinic's name and logo.
+func (a *App) showLook(w http.ResponseWriter, _ *http.Request) {
+	Send(w, http.StatusOK, map[string]any{"name": a.Look.Name, "logo": a.Look.Logo, "navigation": a.Look.Navigation, "mode": a.Look.Mode, "density": a.Look.Density})
+}
+
+func (a *App) showStyles(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(a.Look.CSS)
+}
+
+func (a *App) showThemeFile(w http.ResponseWriter, r *http.Request) {
+	file, found := a.Look.File(r.PathValue("file"))
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", file.Type)
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(file.Content)
 }
 
 // guarded refuses other host names, so that a web page can't point its own domain at this
