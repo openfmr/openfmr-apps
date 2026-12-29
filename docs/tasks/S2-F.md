@@ -45,7 +45,7 @@
   - The list of a patient's visits doesn't show the kind. It is in the engine as `Encounter.type`, in one language.
   - The Arabic needs a native speaker. Not tried with a screen reader or on a real phone.
 - **Last commit:** see `git log task/S2-F`.
-- **Commands run, and results:** SUITE
+- **Commands run, and results:** `OPENFMR_TEST_PORT=8122 scripts/test.sh` on commit 34dcbda (2026-12-29): go, engine and screens ok, 82 of 82 browser tests, 7 of them in `setup-workflow.spec.ts`. After it only this file changed. 94.8 KB of the 100 KB allowed load at first. Looked at in English at 1100 px and in Arabic at 360 px; the setup page also used with the keyboard, in a test.
 - **Decisions, and why:**
   - What a visit started with, and what was skipped, are extensions of the Encounter. They are saved with its version, so finishing can neither miss nor lose a skip.
   - The server chooses the version when a visit starts, not the screen, which can be a minute behind.
