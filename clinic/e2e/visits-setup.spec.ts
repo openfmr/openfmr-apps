@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test'
 // A clinic's own setup, without a browser: what is asked for, what is required and what is refused.
 Object.assign(globalThis, { addEventListener: () => {}, location: { pathname: '/' }, history: { state: null, replaceState: () => {} } })
 // The types stay out, because clinic/e2e/tsconfig.json can't read the kit's .tsx files yet.
-type Row = { id: string; kind: string; vital?: string; saved?: object; typed: { unit: string } }
-type Draft = { rows: Row[]; missing: (string | { id: string })[]; visit?: { finished: boolean }; load(): Promise<void>; finish(): Promise<void>; stateOf(row: Row): string; type(row: Row, change: object): void }
+type Row = { id: string; kind: string; step: string; vital?: string; saved?: object; typed: { unit: string } }
+type Draft = { rows: Row[]; missing: (string | { step: object; part?: string })[]; visit?: { finished: boolean }; load(): Promise<void>; finish(): Promise<void>; stateOf(row: Row): string; type(row: Row, change: object): void }
 const draftFile = '../web/src/visits/draft'
 const { Draft, contentOf } = (await import(draftFile)) as { Draft: new (id: string, setup: object) => Draft; contentOf(row: Row, setup: object): object }
 const { defaultSetup, stepsOf } = await import('../web/src/visits/setup')
@@ -32,7 +32,7 @@ test('a setup chooses the steps, their order and what is required', async () => 
   const draft = visit([])
   await draft.load()
   expect(draft.rows.map((r) => [r.kind, r.vital, r.typed.unit])).toEqual([['vital', 'weight', '[lb_av]'], ['diagnosis', undefined, '']])
-  expect(draft.missing).toEqual([setup.steps[0], 'Body mass'])
+  expect(draft.missing).toEqual([{ step: setup.steps[0] }, 'Body mass'])
   await draft.finish()
   expect(draft.visit!.finished).toBe(false)
 })
@@ -60,11 +60,27 @@ test('a step begins after the one before it, and something recorded never disapp
   await draft.load()
   // The vital signs wait for nobody. In the doctor's step is only what is there already.
   expect(draft.rows.map((r) => [r.kind, !!r.saved])).toEqual([['vital', false], ['note', true]])
-  expect(draft.missing).toEqual([steps[0], 'Body mass', 'visits.diagnoses'])
+  expect(draft.missing).toEqual([{ step: steps[0] }, 'Body mass', { step: steps[1], part: 'diagnoses' }])
 
   // Skipped, with its vital signs that the clinic requires: then the next step begins, and nothing of it is missing.
   const skipped = visit([], { workflow: { id: 'visit', steps }, skipped: [{ step: 'nurse', parts: ['vitals'], reason: 'No time', at: '2026-03-02T05:00:00Z' }] })
   await skipped.load()
   expect(skipped.rows.map((r) => r.kind)).toEqual(['vital', 'note', 'diagnosis'])
-  expect(skipped.missing).toEqual([steps[1]])
+  expect(skipped.missing).toEqual([{ step: steps[1] }])
+})
+
+test('each step with notes has its own, and one without a known step belongs to the first that people see', async () => {
+  const steps = [
+    { id: 'old', parts: ['notes'], hidden: true },
+    { id: 'nurse', names: { en: 'Nurse' }, parts: ['notes'], required: true },
+    { id: 'doctor', names: { en: 'Doctor' }, parts: ['notes'], required: true },
+  ]
+  const note = (id: string, step?: string) => ({ id, version: '1', kind: 'note', text: id, step })
+  const draft = visit([note('a', 'doctor'), note('b'), note('c', 'gone')], { workflow: { id: 'visit', steps } })
+  await draft.load()
+  expect(draft.rows.filter((r) => r.kind === 'note').map((r) => [r.id, r.step])).toEqual([['a', 'doctor'], ['b', 'nurse'], ['c', 'nurse']])
+  expect(draft.missing).toEqual([])
+  const half = visit([note('a', 'doctor')], { workflow: { id: 'visit', steps } })
+  await half.load()
+  expect(half.missing).toEqual([{ step: steps[1] }])
 })

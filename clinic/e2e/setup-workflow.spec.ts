@@ -45,6 +45,11 @@ async function type(page: Page, name: string, value: string) {
   await field(page, name).fill(value)
   await field(page, name).blur()
 }
+async function typeIn(page: Page, of: string, name: string, value: string) {
+  const box = step(page, of).getByRole('textbox', { name, exact: true })
+  await box.fill(value)
+  await box.blur()
+}
 async function begin(page: Page) {
   const [patient] = await save([{ name: [{ text: 'Workflow Sample' }] }])
   await page.goto(`/patients/${patient}`)
@@ -76,14 +81,15 @@ test('an administrator sets up "nurse, then doctor" on screen, and a nurse and a
   await page.keyboard.type('Decision')
   await page.keyboard.press('Tab')
   await page.keyboard.type('القرار')
-  await expect(page.getByText('Choose what is recorded in: \u2068Decision\u2069.')).toBeVisible()
   const parts = page.getByRole('group', { name: 'What is recorded in it' })
+  await expect(parts.getByRole('checkbox', { name: 'Notes' })).toBeDisabled() // the last one stays
+  await expect(parts.getByRole('checkbox', { name: 'Vital signs' })).toBeDisabled() // another step has them
   await parts.getByRole('checkbox', { name: 'Diagnoses' }).press('Space')
-  await expect(page.getByText('Choose what is recorded in')).toBeHidden()
+  await parts.getByRole('checkbox', { name: 'Notes' }).press('Space')
   await page.getByLabel('Who normally does it').selectOption('Doctor')
-  await page.getByRole('group', { name: 'What must be done first' }).getByRole('checkbox', { name: 'Notes' }).press('Space')
+  await page.getByRole('group', { name: 'What must be done first' }).getByRole('checkbox', { name: 'Examination' }).press('Space')
   await page.getByRole('checkbox', { name: 'Require Decision' }).press('Space')
-  await expect(page.getByRole('row', { name: '3. Decision' })).toContainText('It begins when this is done or skipped with a reason: \u2068Notes\u2069.')
+  await expect(page.getByRole('row', { name: '4. Decision' })).toContainText('It begins when this is done or skipped with a reason: \u2068Examination\u2069.')
   await accessible(page)
   await button(page, 'Switch on').click()
   await button(page, 'Switch on now').click()
@@ -93,26 +99,62 @@ test('an administrator sets up "nurse, then doctor" on screen, and a nurse and a
   const { visit } = await begin(nurse)
   await expect(step(nurse, 'Vital signs')).toContainText('Who: Nurse')
   await expect(step(nurse, 'Vital signs')).toContainText('Needed')
-  await expect(step(nurse, 'Notes')).toContainText('This comes after: Vital signs.')
-  await expect(field(nurse, 'Note')).toHaveCount(0)
+  await expect(step(nurse, 'Examination')).toContainText('This comes after: Vital signs.')
+  await expect(field(nurse, 'Note')).toHaveCount(1) // only the nurse's own
   await accessible(nurse)
+  await typeIn(nurse, 'Nurse’s note', 'Note', 'Looks tired')
   await type(nurse, 'Temperature', '37.0')
   await expect(step(nurse, 'Vital signs')).toContainText('Done')
-  await expect(field(nurse, 'Note')).toBeVisible()
+  await expect(field(nurse, 'Note')).toHaveCount(2)
 
   const doctor = await person(browser, 'doctor')
   await doctor.goto(`/visits/${visit}`)
-  await expect(step(doctor, 'Decision')).toContainText('This comes after: Notes.')
-  await type(doctor, 'Note', 'Cough')
-  await expect(field(doctor, 'Diagnosis')).toBeVisible()
+  await expect(step(doctor, 'Nurse’s note').getByRole('textbox', { name: 'Note' })).toHaveValue('Looks tired')
+  await expect(step(doctor, 'Examination').getByRole('textbox', { name: 'Note' })).toHaveValue('')
+  await expect(step(doctor, 'Decision')).toContainText('This comes after: Examination.')
+  await typeIn(doctor, 'Examination', 'Note', 'Cough')
+  await typeIn(doctor, 'Examination', 'Diagnosis', 'Maybe a cold')
+  await expect(step(doctor, 'Decision').getByRole('textbox', { name: 'Diagnosis' })).toBeVisible()
   await button(doctor, 'Finish visit').click()
   await expect(doctor.getByText('Still needed: Decision.')).toBeVisible()
-  await type(doctor, 'Diagnosis', 'Common cold')
-  await expect(step(doctor, 'Decision')).toContainText('Done')
+  await typeIn(doctor, 'Decision', 'Diagnosis', 'Common cold')
+  // A correction stays in the step of what it corrects.
+  await typeIn(doctor, 'Nurse’s note', 'Note', 'Looks very tired')
   await finish(doctor)
-  await expect(step(doctor, 'Decision')).toContainText('Common cold')
+  await doctor.reload()
+  for (const [name, own, others] of [['Nurse’s note', 'Looks very tired', 'Cough'], ['Examination', 'Maybe a cold', 'Common cold'], ['Decision', 'Common cold', 'Maybe a cold']] as const) {
+    await expect(step(doctor, name)).toContainText(own)
+    await expect(step(doctor, name)).not.toContainText(others)
+  }
   await accessible(doctor)
-  expect((await fhir('GET', 'PlanDefinition/clinic-workflow')).action[0].action.map((a: any) => a.title)).toHaveLength(3)
+  expect((await fhir('GET', 'PlanDefinition/clinic-workflow')).action[0].action.map((a: any) => a.title)).toEqual(['vitals', 'Nurse’s note', 'Examination', 'Decision'])
+})
+
+test('the editor forgets nothing when a step is hidden or moved and comes back, and says when nobody could tell two steps apart', async ({ page }) => {
+  await login(page)
+  await page.goto('/setup/workflow')
+  await button(page, 'Nurse, then doctor').click()
+  const last = page.getByRole('row', { name: '3. Examination' })
+  const waits = 'It begins when this is done or skipped with a reason: \u2068Vital signs\u2069.'
+  await expect(last).toContainText(waits)
+  const shown = page.getByRole('checkbox', { name: 'Show Vital signs' })
+  await shown.uncheck()
+  await expect(page.getByText('Can’t be recorded in this kind of visit: Vital signs.')).toBeVisible()
+  await expect(page.getByRole('row', { name: '2. Examination' })).not.toContainText('It begins when')
+  await shown.check()
+  await expect(page.getByRole('checkbox', { name: 'Require Vital signs' })).toBeChecked()
+  await expect(last).toContainText(waits)
+  for (const way of ['up', 'up', 'down', 'down']) await button(page, `Move Examination ${way}`).click()
+  await expect(last).toContainText(waits)
+
+  await button(page, 'Add a step').click()
+  await field(page, 'Name (English)').fill('examination')
+  await expect(page.getByText('Give the steps different names in every language')).toBeVisible()
+  await accessible(page)
+  await button(page, 'Save draft').click()
+  await expect(page.getByRole('alert')).toContainText('Something needs to be corrected')
+  await field(page, 'Name (English)').fill('Farewell')
+  await expect(page.getByText('Give the steps different names in every language')).toBeHidden()
 })
 
 test('one step for everything, and a visit that is running keeps the steps it started with', async ({ page, browser }) => {
@@ -165,6 +207,14 @@ test('a required step can be skipped only with a reason, which stays', async ({ 
   await button(page, 'Go back').click()
   await expect(button(page, 'Skip Vital signs')).toBeFocused()
 
+  // A reason that is typed and not saved is not lost by finishing.
+  await button(page, 'Skip Vital signs').click()
+  await field(page, 'Why is this step skipped?').fill('Not yet decided')
+  await button(page, 'Finish visit').click()
+  await expect(page.getByRole('alert').filter({ hasText: 'reason for skipping Vital signs' })).toBeVisible()
+  await expect(field(page, 'Why is this step skipped?')).toHaveValue('Not yet decided')
+  await button(page, 'Go back').click()
+
   // The answer gets lost, and trying again records it once.
   await page.route('**/skip', async (route) => { await route.fetch(); await route.abort() })
   await skip(page, 'Vital signs', 'The patient did not want it')
@@ -173,6 +223,7 @@ test('a required step can be skipped only with a reason, which stays', async ({ 
   await button(page, 'Skip this step').click()
   await expect(step(page, 'Vital signs')).toContainText('Skipped because: The patient did not want it')
   await expect(step(page, 'Vital signs')).toContainText('Doctor')
+  await expect(page.getByText('Someone else added, changed or removed')).toHaveCount(0) // it was no colleague
   await type(page, 'Note', 'Talked only')
   await expect(step(page, 'Examination').getByText('Saved', { exact: true })).toBeVisible()
   await finish(page)
@@ -182,7 +233,7 @@ test('a required step can be skipped only with a reason, which stays', async ({ 
   const record = await fhir('GET', `Encounter/${visit}`)
   const skipped = record.extension.filter((e: any) => e.url.endsWith('clinic-skipped-step'))
   expect(skipped).toHaveLength(1)
-  expect(Object.fromEntries(skipped[0].extension.map((e: any) => [e.url, e.valueString]))).toMatchObject({ step: 'nurse', reason: 'The patient did not want it', role: 'doctor', part: 'vitals' })
+  expect(Object.fromEntries(skipped[0].extension.map((e: any) => [e.url, e.valueString ?? e.valueCode]))).toMatchObject({ step: 'nurse', reason: 'The patient did not want it', role: 'doctor', part: 'vitals' })
   expect(record.status).toBe('finished')
 })
 
@@ -246,7 +297,7 @@ test('a visit whose own steps can’t be read says so, shows everything recorded
   await type(page, 'Note', 'Still here')
   await expect(step(page, 'Examination').getByText('Saved', { exact: true })).toBeVisible()
   const record = await fhir('GET', `Encounter/${visit}`)
-  record.extension.find((e: any) => e.url.endsWith('clinic-visit-workflow')).extension.find((e: any) => e.url === 'version').valueString = '99999'
+  record.extension.find((e: any) => e.url.endsWith('clinic-visit-workflow')).extension.find((e: any) => e.url === 'copy').valueString = '{}'
   await fhir('PUT', `Encounter/${visit}`, record)
   await page.reload()
   await expect(page.getByText('can’t be read, so the usual ones are shown')).toBeVisible()
