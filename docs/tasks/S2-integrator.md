@@ -1,6 +1,6 @@
 # S2: handoff of the integrator
 
-Written on 2026-12-29. The four setup lanes (S2-D forms, S2-E start page, S2-F steps, S2-G look) are merged into the local `main`. **Nothing is pushed.** `origin/main` is still 5781ee3. Ask the maintainer before every push.
+Written on 2026-12-29. The four setup lanes (S2-D forms, S2-E start page, S2-F steps, S2-G look) are merged into `main` and pushed: `origin/main` is 8a1e44e. What came after it is only in the local `main`. That yes was for one push; ask the maintainer before every other one.
 
 ## What the maintainer decided
 
@@ -18,7 +18,7 @@ Written on 2026-12-29. The four setup lanes (S2-D forms, S2-E start page, S2-F s
 
 ## Open
 
-- **S2 isn't over.** From [the plan](../plan.md): the summary of a patient (A), and the check of the sprint, by a newcomer who completes a visit unaided and someone who can't program who adds a field, a block and a step.
+- **S2 isn't over.** From [the plan](../plan.md): the [summary of a patient](S2-A.md) (A), and the check of the sprint, by a newcomer who completes a visit unaided and someone who can't program who adds a field, a block and a step.
 - Not checked by anyone: the Arabic by a native speaker, a screen reader, a real phone, several copies of the server at once.
 - The visits of a patient show open ones before all others, because the engine sorts them by their end. The start page sorts for itself; that list could do the same.
 - `later()` in the kit announces "Loading…" for each part. With several blocks on a page that is too much.
