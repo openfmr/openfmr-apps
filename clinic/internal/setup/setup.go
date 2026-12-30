@@ -318,6 +318,17 @@ func Install(ctx context.Context, engine *fhir.Client, who server.Session, name 
 	if setup, err = checked(k, setup); err != nil {
 		return err
 	}
+	// What was switched on by hand is still there as a draft. It would look like a change that waits,
+	// and switching it on would undo this. A draft that says something else belongs to somebody.
+	draft, err := s.read(ctx, who, k, recordID(name, true))
+	if err != nil {
+		return err
+	}
+	if left := understand(k, draft).Setup; now.Setup != nil && left != nil && same(left, now.Setup) {
+		if _, err := s.write(ctx, who, name, k, true, nil, fhir.Version(draft)); err != nil {
+			return err
+		}
+	}
 	_, err = s.write(ctx, who, name, k, false, setup, now.Version)
 	return err
 }

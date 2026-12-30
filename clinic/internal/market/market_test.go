@@ -98,6 +98,15 @@ func TestInstallingSwitchesOnAndKeepsWhatBelongsToTheClinic(t *testing.T) {
 	if got := inUse(engine); got != `{"name":"City Clinic","mode":"dark"}` || fhir.Version(engine.Records["Basic/clinic-theme-draft"]) != draft {
 		t.Error(got)
 	}
+	// What was switched on by hand is also there as a draft. That one goes, or it would undo the installation.
+	engine.Put(fhir.Record{"resourceType": "Basic", "id": "clinic-theme-draft", "extension": []any{map[string]any{"url": "https://openfmr.com/fhir/clinic-setup", "valueString": `{"mode":"dark","name":"City Clinic"}`}}})
+	s.answer = `{"kind":"theme","number":4,"label":"1.3","setup":{"mode":"light"}}`
+	if _, code := ask(t, m.install, "theme", item, all); code != "" {
+		t.Fatal(code)
+	}
+	if left := engine.Records["Basic/clinic-theme-draft"]["extension"]; left != nil || inUse(engine) != `{"name":"City Clinic","mode":"light"}` {
+		t.Error(left, inUse(engine))
+	}
 	// One key, made once, that nobody could guess.
 	if first := s.keys[0]; len(first) != len("Clinic ")+26 || slices.ContainsFunc(s.keys, func(k string) bool { return k != first }) {
 		t.Error(s.keys)

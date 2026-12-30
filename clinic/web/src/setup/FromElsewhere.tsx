@@ -9,7 +9,7 @@ type Item = {
 }
 type Market = { address: string; openfmr: string; currency: string; selling: boolean; items: Item[] }
 
-type Props<S> = { kind: Kind<S>; shown: S; /** Whether something on the screen is not saved. */ edited: boolean; /** Whether a draft is saved. */ draft: boolean; onChange: (setup: S) => void; onInstalled: () => Promise<void> }
+type Props<S> = { kind: Kind<S>; shown: S; /** Whether something on the screen is not saved. */ edited: boolean; /** Whether a saved draft waits. */ draft: boolean; onChange: (setup: S) => void; onInstalled: () => Promise<void> }
 
 /** Apps from the marketplace, which install and switch on by themselves, and files, which only fill the draft. */
 export function FromElsewhere<S>({ kind, shown, edited, draft, onChange, onInstalled }: Props<S>) {
