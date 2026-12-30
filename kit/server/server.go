@@ -100,6 +100,30 @@ func (a *App) Handle(pattern string, f func(*http.Request, Session) (any, error)
 	})
 }
 
+// HandleOpen adds an address that needs no login. The function gets the session if there is one.
+func (a *App) HandleOpen(pattern string, f func(*http.Request, Session) (any, error)) {
+	a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		var s Session
+		if c, err := r.Cookie(a.cookie); err == nil {
+			s, _, _ = a.current(r.Context(), c.Value) // otherwise like somebody who is not logged in
+		}
+		answer, err := f(r, s)
+		if err != nil {
+			a.failed(w, r, err)
+			return
+		}
+		Send(w, http.StatusOK, answer)
+	})
+}
+
+// HandlePage adds an address that a browser opens, such as the way back from a payment. It returns
+// where the browser goes next, which is a path of this app.
+func (a *App) HandlePage(pattern string, f func(*http.Request) string) {
+	a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, f(r), http.StatusSeeOther)
+	})
+}
+
 // Problem is an error that the screens can explain. They choose the words by Code.
 type Problem struct {
 	Status int     `json:"-"`

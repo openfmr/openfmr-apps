@@ -30,9 +30,13 @@ type Practice struct {
 
 // NewPractice needs the public address of the app, the address it listens on, and the one that gives tokens.
 // Logins says who one can be, by name, with their Rights and Roles. The one named "" is for everybody who
-// presses the button. The others are for trying out what someone with fewer rights sees.
+// presses the button. The others are for trying out what someone with fewer rights sees. An app without
+// an engine has no address for tokens, "", and its sessions no token.
 func NewPractice(public *url.URL, listen, tokenURL string, logins map[string]Session) (*Practice, error) {
 	token, err := url.Parse(tokenURL)
+	if tokenURL == "" {
+		token = public
+	}
 	host, _, listenErr := net.SplitHostPort(listen)
 	// The listen address counts most: who calls from the network can claim any host name.
 	if err != nil || listenErr != nil || !local(host) || !local(public.Hostname()) || !local(token.Hostname()) {
@@ -65,6 +69,19 @@ func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, 
 			Fail(w, http.StatusBadRequest, "bad_request")
 			return
 		}
+		s.Person = Person{PracticeIssuer, "everybody"}
+		if who.As != "" {
+			s.Person.Subject = who.As
+		}
+		if p.tokenURL == "" {
+			s.Expires = time.Now().Add(12 * time.Hour)
+			if err := start(w, r, s); err != nil {
+				Fail(w, http.StatusInternalServerError, "internal")
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		form := url.Values{}
 		if s.Rights != "" {
 			form.Set("scope", s.Rights)
@@ -91,10 +108,6 @@ func (p *Practice) Register(mux *http.ServeMux, start func(http.ResponseWriter, 
 			return
 		}
 		s.Token, s.Expires = answer.Token, asked.Add(time.Duration(answer.Seconds)*time.Second)
-		s.Person = Person{PracticeIssuer, "everybody"}
-		if who.As != "" {
-			s.Person.Subject = who.As
-		}
 		if err := start(w, r, s); err != nil {
 			Fail(w, http.StatusInternalServerError, "internal")
 			return
