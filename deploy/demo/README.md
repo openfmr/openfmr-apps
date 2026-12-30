@@ -18,8 +18,10 @@ One pod on a server with k3s, Traefik and cert-manager. **Everybody can log in, 
 You need Docker, Go, Node.js, pnpm and Python 3, a DNS `A` record for the address, and an account on the server that may use `kubectl` and, without a password, `sudo k3s`. The certificate names `letsencrypt-prod` as its issuer.
 
 ```sh
-deploy/demo/deploy.sh SSH-NAME WEB-ADDRESS
+deploy/demo/deploy.sh SSH-NAME WEB-ADDRESS [MARKETPLACE]
 ```
+
+The marketplace, such as `https://market.example.org`, is the [practice one](../market/README.md) on the same server, because the pod reaches nothing else. Without it, *Clinic setup* offers only files. Only the administrator can install something.
 
 It takes what is committed. The login server needs about five minutes to start on a busy server.
 

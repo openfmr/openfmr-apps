@@ -1,9 +1,10 @@
 #!/bin/sh
 # Builds the demo and puts it on a server with k3s, or updates it:
-#   deploy/demo/deploy.sh SSH-NAME WEB-ADDRESS      such as: deploy/demo/deploy.sh my-server demo.example.org
+#   deploy/demo/deploy.sh SSH-NAME WEB-ADDRESS [MARKETPLACE]
+# such as: deploy/demo/deploy.sh my-server demo.example.org https://market.example.org
 # It takes what is committed, so commit first. The first time it also makes the passwords.
 set -eu
-server=$1 host=$2
+server=$1 host=$2 market=${3-}
 cd "$(dirname "$0")/../.."
 [ -z "$(git status --porcelain)" ] || { echo "Commit first, so that everybody can see what is online."; exit 1; }
 tag=$(git rev-parse --short=12 HEAD)
@@ -21,7 +22,7 @@ docker build -q --platform linux/amd64 --provenance=false -t "openfmr-demo-clini
 docker build -q --platform linux/amd64 --provenance=false -t "$engine" "$source"
 docker save --platform linux/amd64 "openfmr-demo-clinic:$tag" "$engine" | gzip | remote 'gunzip | sudo -n k3s ctr images import -'
 
-sed "s/@HOST@/$host/g; s/@TAG@/$tag/g" deploy/demo/demo.yaml >"$out/demo.yaml"
+sed "s/@HOST@/$host/g; s/@TAG@/$tag/g; s|@MARKET@|$market|g" deploy/demo/demo.yaml >"$out/demo.yaml"
 python3 deploy/demo/realm.py login/realm.json >"$out/realm.json"
 remote 'kubectl create namespace openfmr-demo --dry-run=client -o yaml | kubectl apply -f -' >/dev/null
 # The passwords are made on the server, stay there, and are never printed.
