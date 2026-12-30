@@ -45,7 +45,6 @@ func (s *Shop) Register(app *server.App) {
 	app.Handle("POST /api/market/mine/{id}/withdraw", s.withdraw)
 	app.Handle("POST /api/market/mine/{id}/show", s.offer)
 	app.Handle("POST /api/market/mine/{id}/works", s.works)
-	app.Handle("POST /api/market/test", s.tryOut)
 	app.HandlePage("GET /pay/return", s.comeBack)
 	app.Handle("GET /api/market/admin", admin(s.dashboard))
 	app.Handle("GET /api/market/admin/versions/{id}/{number}", admin(s.review))
@@ -154,7 +153,7 @@ func (s *Shop) contributor(db runner, who server.Session) (*contributor, error) 
 
 func (s *Shop) me(r *http.Request, who server.Session) (any, error) {
 	c, err := s.contributor(s.db, who)
-	return map[string]any{"contributor": c, "admin": slices.Contains(who.Roles, Admin), "share": s.Share, "currency": s.Currency, "releases": s.versionsOffered()}, err
+	return map[string]any{"contributor": c, "admin": slices.Contains(who.Roles, Admin), "share": s.Share, "currency": s.Currency, "releases": s.versionsOffered(), "mails": s.Mail != nil}, err
 }
 
 func between(text string, least, most int) bool {
@@ -179,7 +178,7 @@ func (s *Shop) saveMe(r *http.Request, who server.Session) (any, error) {
 	if !between(sent.About, 0, 1000) {
 		wrong = append(wrong, "contributorAbout")
 	}
-	if !between(sent.Contact, 5, 200) {
+	if !between(sent.Contact, 5, 200) || !isAddress(sent.Contact) {
 		wrong = append(wrong, "contact")
 	}
 	if !sent.Agreed {
@@ -224,6 +223,7 @@ type version struct {
 	Sent    string          `json:"sent"`
 	Decided string          `json:"decided,omitempty"`
 	Setup   json.RawMessage `json:"setup,omitempty"`
+	Test    *test           `json:"test,omitempty"` // the newest one
 }
 
 type own struct {
@@ -259,12 +259,18 @@ func (s *Shop) mine(r *http.Request, who server.Session) (any, error) {
 		}, `SELECT number, name, summary, about, notes, price, state, why, sent, decided, label, works_from, works_to FROM versions WHERE item = ? ORDER BY number DESC`, items[i].ID); err != nil {
 			return nil, err
 		}
+		for j := range items[i].Versions {
+			v := &items[i].Versions[j]
+			if v.Test, err = s.lastTest(items[i].ID, v.Number); err != nil {
+				return nil, err
+			}
+		}
 	}
 	account, err := s.account(s.db, c.id)
 	return map[string]any{"items": items, "currency": s.Currency, "account": account}, err
 }
 
-// send sends in something new, or a new version of it. It waits for a review.
+// send sends in something new, or a new version of it. First it is tested, and then it waits for a review.
 func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 	var sent struct {
 		Kind, Name, Summary, About, Notes string
@@ -306,19 +312,14 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 			wrong = append(wrong, "fileOwn")
 		}
 	}
-	if len(bad) == 0 { // whoever says that it works with a version must be right
-		_, ok, err := s.test(r.Context(), sent.Kind, setup, sent.From, sent.To)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			wrong = append(wrong, "works")
-		}
+	if len(s.between(sent.From, sent.To)) == 0 { // whether it works with them, a test finds out
+		wrong = append(wrong, "works")
 	}
 	if len(wrong) > 0 {
 		return nil, problem(http.StatusUnprocessableEntity, "invalid", wrong...)
 	}
 	id := r.PathValue("id")
+	defer s.wake()
 	return map[string]any{}, s.change(r, func(tx *sql.Tx) error {
 		c, err := s.contributor(tx, who)
 		if err != nil {
@@ -326,6 +327,13 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 		}
 		if c == nil {
 			return errNotAllowed
+		}
+		var testing int
+		if err := tx.QueryRow(`SELECT count(*) FROM versions v JOIN items i ON i.id = v.item WHERE i.contributor = ? AND v.state = 'testing' AND v.item != ?`, c.id, id).Scan(&testing); err != nil {
+			return err
+		}
+		if testing >= mostTesting {
+			return problem(http.StatusConflict, "too_many_tests")
 		}
 		if id == "" {
 			var count int
@@ -359,7 +367,7 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 				return problem(http.StatusUnprocessableEntity, "invalid", "build")
 			}
 			// What still waits is replaced by the new one.
-			if _, err := tx.Exec(`UPDATE versions SET state = 'withdrawn', decided = ? WHERE item = ? AND state = 'waiting'`, s.now(), id); err != nil {
+			if _, err := tx.Exec(`UPDATE versions SET state = 'withdrawn', decided = ? WHERE item = ? AND state IN ('testing', 'waiting')`, s.now(), id); err != nil {
 				return err
 			}
 		}
@@ -367,28 +375,15 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 			id, sent.Build, sent.Label, sent.From, sent.To, sent.Name, sent.Summary, sent.About, sent.Notes, sent.Price, string(setup), s.now()); err != nil {
 			return err
 		}
+		if err := s.queue(tx, id, sent.Build, sent.From, sent.To); err != nil {
+			return err
+		}
 		return s.note(tx, who, "sent", id, sent.Name)
 	})
 }
 
-// tryOut shows how a setup does with each version of OpenFMR, before somebody sends it in.
-func (s *Shop) tryOut(r *http.Request, _ server.Session) (any, error) {
-	var sent struct {
-		Kind, From, To string
-		Setup          json.RawMessage
-	}
-	if err := server.Read(r, &sent); err != nil {
-		return nil, err
-	}
-	if len(sent.Setup) > setups.MaxSize || !slices.Contains(setups.Shared, sent.Kind) {
-		return nil, problem(http.StatusUnprocessableEntity, "invalid", "file")
-	}
-	results, ok, err := s.test(r.Context(), sent.Kind, sent.Setup, sent.From, sent.To)
-	return map[string]any{"results": results, "ok": ok}, err
-}
-
 // works changes with which versions of OpenFMR the offered build works, such as when a new one came
-// out. Nobody reviews it, because the test decides.
+// out. It counts as soon as the test passed. Nobody reviews it.
 func (s *Shop) works(r *http.Request, who server.Session) (any, error) {
 	var sent struct{ From, To string }
 	if err := server.Read(r, &sent); err != nil {
@@ -398,22 +393,19 @@ func (s *Shop) works(r *http.Request, who server.Session) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, ok, err := s.test(r.Context(), w.Kind, w.Setup, sent.From, sent.To)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
+	if len(s.between(sent.From, sent.To)) == 0 {
 		return nil, problem(http.StatusUnprocessableEntity, "invalid", "works")
 	}
+	defer s.wake()
 	return s.ownChange(r, who, "works", func(tx *sql.Tx, id string) (bool, error) {
-		return changed(tx.Exec(`UPDATE versions SET works_from = ?, works_to = ? WHERE item = ? AND number = ? AND state = 'approved'`, sent.From, sent.To, id, w.Version))
+		return true, s.queue(tx, id, w.Version, sent.From, sent.To)
 	})
 }
 
 // withdraw takes back a version that waits, or if none does, takes the item out of the marketplace.
 func (s *Shop) withdraw(r *http.Request, who server.Session) (any, error) {
 	return s.ownChange(r, who, "withdrawn", func(tx *sql.Tx, id string) (bool, error) {
-		done, err := changed(tx.Exec(`UPDATE versions SET state = 'withdrawn', decided = ? WHERE item = ? AND state = 'waiting'`, s.now(), id))
+		done, err := changed(tx.Exec(`UPDATE versions SET state = 'withdrawn', decided = ? WHERE item = ? AND state IN ('testing', 'waiting')`, s.now(), id))
 		if done || err != nil {
 			return done, err
 		}

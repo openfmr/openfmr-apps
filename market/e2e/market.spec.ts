@@ -20,6 +20,7 @@ async function accessible(page: Page) {
 }
 const file = (kind: string, setup: object) => ({ name: 'setup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ openfmr: 'setup', kind, setup })) })
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+const tested = { timeout: 30_000 } // a test runs when it is its turn
 async function register(page: Page, name: string, email: string) {
   await page.getByLabel('Your name, or your company’s').fill(name)
   await page.getByLabel('Email address').fill(email)
@@ -48,23 +49,26 @@ test('a theme is tested with the versions it claims, reviewed, and only then liv
   await page.getByLabel('Name', { exact: true }).fill('Night shift')
   await page.getByLabel('In one sentence').fill('A dark look for the night.')
 
-  // The oldest version knows no text size, so the claim is wrong and nothing can be sent in.
+  // The oldest version knows no text size, so the claim is wrong. The test finds out, and nobody reviews it.
   await page.getByLabel('File').setInputFiles(file('theme', { mode: 'dark', textSize: 115 }))
-  await page.route('**/api/market/test', (route) => route.fulfill({ status: 500, json: { code: 'internal' } }), { times: 1 })
   await page.getByLabel('Works from OpenFMR version').selectOption('0.0.8')
-  await expect(page.getByText('It could not be tested just now.')).toBeVisible() // and not "Testing…" for ever
-  await button(page, 'Try again').click()
-  await expect(page.getByText('does not work: textSize')).toBeVisible({ timeout: 15_000 }) // the server waits up to ten
-  await expect(button(page, 'Send in for review')).toBeDisabled()
-  await accessible(page)
-  await page.getByLabel('Works from OpenFMR version').selectOption('0.0.9')
-  await expect(page.getByText('Tested with every version from 0.0.9 to 0.1.0: it works.')).toBeVisible({ timeout: 15_000 })
   await button(page, 'Send in for review').click()
   await expect(page.getByText('Say what is new, with 3 to 1000 characters.')).toBeVisible()
   await page.getByLabel('What is new in this version').fill('The first version.')
+  await accessible(page)
   await button(page, 'Send in for review').click()
-  await expect(page.getByText('It was sent in.')).toBeVisible()
-  await expect(row(page, 'Night shift')).toContainText('Waits for review')
+  await expect(page.getByText('It was sent in. Now it is tested')).toBeVisible()
+  await expect(row(page, 'Night shift')).toContainText('Did not pass the test', tested) // without a press
+  await expect(row(page, 'Night shift')).toContainText('OpenFMR 0.0.8: does not work: textSize')
+  await accessible(page)
+
+  await button(page, 'New version').click()
+  await page.getByLabel('File').setInputFiles(file('theme', { mode: 'dark', textSize: 115 }))
+  await page.getByLabel('Version', { exact: true }).fill('1.0.1')
+  await page.getByLabel('Works from OpenFMR version').selectOption('0.0.9')
+  await page.getByLabel('What is new in this version').fill('The first version, for the right clinics.')
+  await button(page, 'Send in for review').click()
+  await expect(row(page, 'Night shift')).toContainText('Waits for review', tested)
 
   const visitor = await (await browser.newContext()).newPage()
   await visitor.goto('/')
@@ -99,12 +103,11 @@ test('a new version needs a higher build and says what is new', async ({ page, b
   await page.getByLabel('Build number').fill('1')
   await page.getByLabel('What is new in this version').fill('Works in the oldest version too.')
   await page.getByLabel('Works from OpenFMR version').selectOption('0.0.8')
-  await expect(page.getByText('Tested with every version')).toBeVisible({ timeout: 15_000 })
   await button(page, 'Send in for review').click()
   await expect(page.getByText('Write a whole number that is higher than every build before.')).toBeVisible()
   await page.getByLabel('Build number').fill('7')
   await button(page, 'Send in for review').click()
-  await expect(page.getByText('It was sent in.')).toBeVisible()
+  await expect(row(page, 'Night shift')).toContainText('Waits for review', tested)
   const admin = await (await browser.newContext()).newPage()
   await login(admin, 'admin')
   await accept(admin, 'Night shift')
@@ -125,7 +128,7 @@ test('a clinic pays with eSewa, and everybody sees their part of the money', asy
   await page.getByLabel('Price in NPR').fill('500')
   await expect(page.getByText(/You get NPR\s375\.00 of every sale/)).toBeVisible()
   await button(page, 'Send in for review').click()
-  await expect(page.getByText('It was sent in.')).toBeVisible()
+  await expect(row(page, 'One quick step')).toContainText('Waits for review', tested)
   const admin = await (await browser.newContext()).newPage()
   await login(admin, 'admin')
   await accept(admin, 'One quick step')

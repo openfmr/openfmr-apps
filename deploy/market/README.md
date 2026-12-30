@@ -7,6 +7,7 @@ One pod on a server with k3s, Traefik and cert-manager. **Everything in it is ma
 - **Buying** goes to a page under `/practice-payment` that asks for nothing and moves no money.
 - **It forgets everything each night** at 00:25 in Asia/Kathmandu, and whenever it is updated.
 - Besides its own version it tests with two older ones that are made up. 0.0.8 knows no text size.
+- **It sends no emails.** Contributors see on their page how a test went.
 - The pod reaches no other project on the server and not the internet. Of the login server, only the login is public.
 
 ## Put it online, or update it

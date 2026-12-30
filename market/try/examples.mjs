@@ -26,6 +26,8 @@ const things = [
   [sol, 'theme', 'Large and clear', 'Larger text and more space, for tired eyes and small screens.', '', 25000, { density: 'roomy', textSize: 115 }],
 ]
 for (const [who, kind, name, summary, about, price, setup] of things) await who('POST', '/api/market/mine', { kind, name, summary, about, notes: 'The first version.', price, setup, label: '1.0', build: 1, from: setup.textSize ? releases.at(-2) : releases[0], to: releases.at(-1) }) // the oldest knows no text size
+// Each is tested first, one after the other.
+for (let i = 0; (await admin('GET', '/api/market/admin')).sums.testing && i < 300; i++) await new Promise((done) => setTimeout(done, 200))
 for (const { id, number } of (await admin('GET', '/api/market/admin')).waiting) await admin('POST', `/api/market/admin/versions/${id}/${number}`, { approve: true, why: '' })
 await sol('POST', '/api/market/mine', { kind: 'theme', name: 'Waiting for its review', summary: 'Shows how a review looks to the people behind the marketplace.', about: '', notes: 'The first version.', price: 0, setup: { density: 'compact' }, label: '1.0', build: 1, from: releases[0], to: releases.at(-1) })
 console.log('The marketplace holds made-up examples now.')
