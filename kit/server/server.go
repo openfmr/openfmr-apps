@@ -36,6 +36,8 @@ type Config struct {
 	LookCache string
 	// Forms are other places that a form may be sent to, such as "https://pay.example.org".
 	Forms []string
+	// Trial makes the screens say that this is a test version. With the practice login they always do.
+	Trial bool
 }
 
 // App is an application. Add its own addresses with Handle, then serve it.
@@ -265,6 +267,9 @@ func noSession(w http.ResponseWriter, err error) {
 
 func (a *App) showSession(w http.ResponseWriter, r *http.Request) {
 	answer := map[string]any{"login": a.Login.Kind(), "loggedIn": false}
+	if a.Trial {
+		answer["trial"] = true
+	}
 	if c, err := r.Cookie(a.cookie); err == nil {
 		s, found, err := a.current(r.Context(), c.Value)
 		if err != nil {

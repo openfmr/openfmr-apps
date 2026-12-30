@@ -44,7 +44,7 @@ export function App() {
     ...(session && !session.loggedIn ? [{ href: '/login', label: t('login.title') }] : []),
   ]
   return (
-    <Frame places={places} practice={session?.login !== 'oidc'} onLogout={session?.loggedIn ? logout : undefined} userName={session?.loggedIn ? session.userName : undefined}>
+    <Frame places={places} practice={session?.login !== 'oidc' || !!session.trial} onLogout={session?.loggedIn ? logout : undefined} userName={session?.loggedIn ? session.userName : undefined}>
       {error !== undefined && <div className="content"><ProblemNotice error={error} retry={load} /></div>}
       {session && <Who value={session}><Boundary key={path + session.loggedIn}><Screen path={path} session={session} onLogin={load} /></Boundary></Who>}
     </Frame>

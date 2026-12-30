@@ -83,7 +83,7 @@ func run(ctx context.Context) error {
 	}
 	defer store.Close()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	app, err := server.New(server.Config{Public: public, Screens: web.Screens(), Login: login, Forms: forms, Sessions: server.NewMemory(time.Hour), Log: log})
+	app, err := server.New(server.Config{Public: public, Screens: web.Screens(), Login: login, Forms: forms, Trial: os.Getenv("MARKET_TRIAL") != "", Sessions: server.NewMemory(time.Hour), Log: log})
 	if err != nil {
 		return err
 	}

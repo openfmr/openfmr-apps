@@ -3,7 +3,7 @@ import { createContext, useCallback, useEffect, useState, type ReactNode } from 
 
 export const kinds = ['theme', 'patient-form', 'visit-form', 'workflow', 'dashboard'] as const
 
-export type Session = { loggedIn: boolean; login: string; userName?: string; roles?: string[] }
+export type Session = { loggedIn: boolean; login: string; trial?: boolean; userName?: string; roles?: string[] }
 export const Who = createContext<Session>({ loggedIn: false, login: '' })
 
 /** An amount is a whole number of the smallest part of the currency. */

@@ -11,6 +11,8 @@ CLINIC_MARKET_URL=http://127.0.0.1:8089 scripts/dev.sh         # in another wind
 
 Under **Log in** you choose who you are: two people who contribute, and one who looks after the marketplace. Buyers need no account. In the clinic app, open **Clinic setup**, then for example *Name, logo and colours*, and look for **From the marketplace or a file**. `rm bin/market.db*` starts over.
 
+A public practice version, with a login server and imitated payments: [deploy/market](../deploy/market/README.md).
+
 ## For clinics
 
 1. **Choose** something in the clinic app, or on the marketplace's page, which asks for your clinic's address and takes you there.
@@ -61,4 +63,5 @@ Raise `Version` in `kit/release/release.go` when a setup can hold something new,
 | `MARKET_ESEWA_URL`, `MARKET_ESEWA_CODE`, `MARKET_ESEWA_SECRET_FILE` | eSewa: its address before `/main/v2/form`, the product code, and a file with the secret. Without the address, eSewa is not offered |
 | `MARKET_PAYGATE_URL`, `MARKET_PAYGATE_KEY_FILE` | Paygate: its address before `/v1/payments/`, and a file with the key. Allow `/pay/return` as the way back there. Without the address, neither ConnectIPS nor cards are offered |
 | `MARKET_LOGIN_ISSUER`, `_CLIENT`, `_SECRET_FILE`, `_ROLES`, `_SCOPES` | The login server, as for the clinic app. Who has the role `marketplace` reviews and sees every sale |
+| `MARKET_TRIAL` | Any value makes every page say that it is a test version |
 | `CLINIC_MARKET_URL` | For the clinic app: the marketplace to use. Without it, only files can be opened |
