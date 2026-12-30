@@ -66,12 +66,20 @@ func Who(engine *fhir.Client) func(context.Context, server.Session) (id, name st
 	}
 }
 
+type line struct {
+	Person
+	Bookable bool `json:"bookable,omitempty"`
+}
+
+// Bookable reports whether patients can get an appointment with this person.
+func Bookable(record fhir.Record) bool { return works(record) && member(record, "").Bookable }
+
 // all returns everybody who can be chosen.
-func all(ctx context.Context, engine *fhir.Client, token string) ([]Person, error) {
-	people := []Person{}
+func all(ctx context.Context, engine *fhir.Client, token string) ([]line, error) {
+	people := []line{}
 	err := each(ctx, engine, token, func(record fhir.Record) {
 		if works(record) {
-			people = append(people, person(record))
+			people = append(people, line{person(record), Bookable(record)})
 		}
 	})
 	return people, err

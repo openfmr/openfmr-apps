@@ -13,6 +13,7 @@ const en = {
   'setup.about.patient-form': 'What is asked when a patient is added or changed.',
   'setup.about.visit-form': 'Which vital signs are measured in a visit, and your own questions.',
   'setup.about.workflow': 'What is done in a visit, in which order, and what can’t be left out.',
+  'setup.about.appointments': 'Opening hours, closed days, how long an appointment takes, and the time zone.',
   'setup.about.dashboard': 'What each person sees first when they open the program.',
   'setup.about.theme': 'How the program looks for everybody.',
 } satisfies Record<`setup.${string}`, string>
@@ -29,6 +30,7 @@ const ar: typeof en = {
   'setup.about.patient-form': 'ما يُسأل عنه عند إضافة مريض أو تغيير بياناته.',
   'setup.about.visit-form': 'العلامات الحيوية التي تُقاس في الزيارة، وأسئلتكم الخاصة.',
   'setup.about.workflow': 'ما يتم في الزيارة، وبأي ترتيب، وما لا يمكن تركه.',
+  'setup.about.appointments': 'ساعات العمل وأيام الإغلاق ومدة الموعد والمنطقة الزمنية.',
   'setup.about.dashboard': 'ما يراه كل شخص أولًا عند فتح البرنامج.',
   'setup.about.theme': 'شكل البرنامج للجميع.',
 }

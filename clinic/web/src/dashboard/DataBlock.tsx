@@ -1,16 +1,18 @@
 import { call, formatDate, formatDateTime, Link, Panel, Problem, ProblemNotice, useText } from '@openfmr/kit'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AppointmentsToday } from '../appointments/Today'
 import { maySetUp } from '../setup'
 import { VisitState } from '../visits/rows'
 
 type Person = { id: string; name: string; birthDate?: string }
-type List<T> = { lines: T[]; more: boolean; total?: number }
+export type List<T> = { lines: T[]; more: boolean; total?: number }
 type Visit = { id: string; patient: Person; started: string; finished: boolean; unclear?: boolean }
 type Numbers = { numbers: { id: string; count?: number }[] }
 
 export default function DataBlock({ id, rights }: { id: string; rights?: string }) {
   if (id === 'unfinished') return <Visits id={id} />
   if (id === 'today') return <Visits id={id} day />
+  if (id === 'appointments') return <AppointmentsToday />
   if (id === 'recent') return <Recent />
   if (id === 'numbers') return <Numbers />
   if (id === 'shortcuts') return <Shortcuts rights={rights} />
@@ -33,7 +35,7 @@ const minute = 60_000
 const longest = 12_000 // the server gives up earlier, unless the way there is broken
 
 /** One block with a request and a time limit of its own. It asks again when someone comes back to this page. */
-function Loaded<A>({ id, day, children }: { id: string; day?: boolean; children: (answer: A) => ReactNode }) {
+export function Loaded<A>({ id, day, ask, children }: { id: string; day?: boolean; /** If it is not one of the server's own blocks. Always the same function. */ ask?: (signal: AbortSignal) => Promise<A>; children: (answer: A) => ReactNode }) {
   const { t, language } = useText()
   const [found, setFound] = useState<{ answer: A; at: string }>()
   const [error, setError] = useState<unknown>()
@@ -48,7 +50,7 @@ function Loaded<A>({ id, day, children }: { id: string; day?: boolean; children:
     }, longest)
     asked.current = Date.now()
     setError(undefined)
-    call<A>('POST', `/api/dashboard/${id}`, day ? today() : {}, stop.signal).then(
+    ;(ask ? ask(stop.signal) : call<A>('POST', `/api/dashboard/${id}`, day ? today() : {}, stop.signal)).then(
       (answer) => stop.signal.aborted || setFound({ answer, at: new Date().toISOString() }),
       (e) => stop.signal.aborted || setError(e),
     ).finally(() => clearTimeout(timer))
@@ -56,7 +58,7 @@ function Loaded<A>({ id, day, children }: { id: string; day?: boolean; children:
       clearTimeout(timer)
       stop.abort()
     }
-  }, [id, day, again])
+  }, [id, day, ask, again])
   // Not on a clock, because then a login would never end on a computer that nobody uses.
   useEffect(() => {
     const back = () => {
@@ -82,7 +84,7 @@ function Loaded<A>({ id, day, children }: { id: string; day?: boolean; children:
 }
 
 /** Says how much of the list is there, so that a part never looks like everything. */
-function Extent({ of: { lines, more, total } }: { of: List<unknown> }) {
+export function Extent({ of: { lines, more, total } }: { of: List<unknown> }) {
   const { t } = useText()
   if (lines.length === 0) return <p>{t('dashboard.none')}</p>
   if (!more) return null
@@ -90,7 +92,7 @@ function Extent({ of: { lines, more, total } }: { of: List<unknown> }) {
 }
 
 /** The birth date stands below the name, because these tables are narrow. */
-function Name({ of, href }: { of: Person; href: string }) {
+export function Name({ of, href }: { of: Person; href: string }) {
   const { t, language } = useText()
   return (
     <>

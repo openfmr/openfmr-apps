@@ -1,6 +1,7 @@
 import { Button, call, formatDateTime, Page, Panel, Problem, ProblemNotice, Status, toTop, useText, useUnsaved } from '@openfmr/kit'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { MyRole } from '../roles'
+import './appointmentsText'
 import { useSetups } from './InUse'
 import { sameSetup as same, type Both, type Kind, type Saved } from './setups'
 

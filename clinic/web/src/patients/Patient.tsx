@@ -2,6 +2,7 @@ import { Link, Page, Panel, ProblemNotice, useText } from '@openfmr/kit'
 import { withAnswers } from '../forms/fields'
 import { useWords } from '../forms/useWords'
 import { Value } from '../forms/Value'
+import { NextAppointments } from '../appointments'
 import { Allergies } from '../medicines'
 import { useSetup } from '../setup/InUse'
 import { patientFields, patientForm, type PatientFormSetup } from '../setup/patientForm'
@@ -35,6 +36,7 @@ export function Patient({ id }: { id: string }) {
         </dl>
       </Panel>
       <PatientSummary patientId={id} />
+      <NextAppointments patientId={id} />
       <PatientVisits patientId={id} />
     </Page>
   )

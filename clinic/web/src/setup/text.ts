@@ -53,6 +53,8 @@ const en = {
   'setup.problem.broken': 'The clinic’s own {what} is damaged, so the usual one is used. Tell your administrator.',
   'setup.problem.not_allowed': 'You are not allowed to see the clinic’s own {what}, so the usual one is used. Tell your administrator.',
   'setup.name.patient-form': 'patient form',
+  'setup.appointments': 'Appointments',
+  'setup.name.appointments': 'opening hours',
   'setup.title': 'Clinic setup',
 }
 
@@ -111,6 +113,8 @@ const ar: typeof en = {
   'setup.problem.broken': 'إعداد العيادة الخاص ({what}) تالف، لذلك يُستخدم الإعداد المعتاد. أخبر المدير.',
   'setup.problem.not_allowed': 'لا يُسمح لك برؤية إعداد العيادة الخاص ({what})، لذلك يُستخدم الإعداد المعتاد. أخبر المدير.',
   'setup.name.patient-form': 'نموذج المريض',
+  'setup.appointments': 'المواعيد',
+  'setup.name.appointments': 'ساعات العمل',
   'setup.title': 'إعداد العيادة',
 }
 

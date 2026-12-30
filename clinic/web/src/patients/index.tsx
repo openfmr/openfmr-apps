@@ -25,7 +25,7 @@ export type FormProps = {
 }
 
 /** What the clinic requires must be known before anybody types, so the form waits for the setup of now. */
-function WithForm({ children }: { children: (form: FormProps) => ReactNode }) {
+export function WithForm({ children }: { children: (form: FormProps) => ReactNode }) {
   const { setup, version, unreachable, renew } = useSetup<PatientFormSetup>(patientForm, { now: true })
   return unreachable ?? children({ form: { fields: patientFields(setup), version }, renew })
 }

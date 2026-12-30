@@ -33,7 +33,7 @@ test('a receptionist and a nurse see different pages, each with the visits of to
 
   await login(page, 'staff')
   await expect(block(page, 'Visits today').getByRole('row', { name })).toContainText(/April 1990.*Not finished/)
-  expect(await blocks(page)).toEqual(['Visits today'])
+  expect(await blocks(page)).toEqual(['Appointments today', 'Visits today'])
   await expect(block(page, 'Visits today')).not.toContainText('Dashboard Yesterday')
   await accessible(page)
 

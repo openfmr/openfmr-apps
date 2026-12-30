@@ -42,7 +42,7 @@ func Register(app *server.App, engine *fhir.Client) {
 			Cursor   string `json:"cursor,omitempty"`
 		}{[]Line{}, page.Cursor}
 		for _, record := range page.Matches {
-			answer.Patients = append(answer.Patients, line(record))
+			answer.Patients = append(answer.Patients, LineOf(record))
 		}
 		return answer, nil
 	})
@@ -94,7 +94,8 @@ func conditions(text string) url.Values {
 	return c
 }
 
-func line(record fhir.Record) Line {
+// LineOf returns what a list shows about a patient.
+func LineOf(record fhir.Record) Line {
 	l := Line{Name: Name(record)}
 	l.ID, _ = record["id"].(string)
 	l.BirthDate, _ = record["birthDate"].(string)

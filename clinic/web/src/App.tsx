@@ -71,7 +71,7 @@ export function App() {
   const loggedIn = session?.loggedIn
   const places = [
     { href: '/', label: t('patients.title'), holds: (path: string) => path === '/' || /^\/(patients|visits)\//.test(path) },
-    ...(maySeeAppointments(session?.rights) ? [{ href: '/appointments', label: t('appointments.title') }] : []),
+    ...(maySeeAppointments(session?.rights) ? [{ href: '/appointments', label: t('appointments.title'), holds: (path: string) => path.startsWith('/appointments') }] : []),
     ...(maySetUp(session?.rights) ? [{ href: '/setup', label: t('setup.title'), holds: (path: string) => path === '/setup' || path.startsWith('/setup/') }] : []),
     { href: '/settings', label: t('settings.title') },
   ]
@@ -89,11 +89,11 @@ export function App() {
 // every address start afresh, so that nothing typed for one patient shows up for another.
 function Screen({ role, rights }: { role: Role; rights?: string }) {
   const path = usePath()
-  return <MyRole value={role}><Setups path={path}><ThemeInUse /><Boundary key={path}>{path === '/settings' ? <Settings /> : path === '/' ? <Dashboard role={role} rights={rights} /> : <Area path={path} role={role} />}</Boundary></Setups></MyRole>
+  return <MyRole value={role}><Setups path={path}><ThemeInUse /><Boundary key={path}>{path === '/settings' ? <Settings /> : path === '/' ? <Dashboard role={role} rights={rights} /> : <Area path={path} rights={rights} />}</Boundary></Setups></MyRole>
 }
 
-function Area({ path }: { path: string; role: Role }) {
-  return patientScreen(path) ?? visitScreen(path) ?? appointmentScreen(path) ?? staffScreen(path) ?? setupScreen(path) ?? <NotFound />
+function Area({ path, rights }: { path: string; rights?: string }) {
+  return patientScreen(path) ?? visitScreen(path) ?? appointmentScreen(path, rights) ?? staffScreen(path) ?? setupScreen(path) ?? <NotFound />
 }
 
 function NotFound() {

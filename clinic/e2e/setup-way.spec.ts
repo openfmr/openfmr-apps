@@ -108,7 +108,7 @@ test('a new step is named and required in one place, and the buttons stay in sig
   const [patient] = await save([{ name: [{ text: 'Wayfinding Example' }] }])
   await page.goto(`/patients/${patient}`)
   await page.getByRole('button', { name: 'Start a visit' }).click()
-  await expect(page.getByRole('region', { name: 'Next appointment' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Next appointment', exact: true })).toBeVisible()
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
   expect(await top(page)).toBeGreaterThan(100)
   await expect(button(page, 'Finish visit')).toBeInViewport()

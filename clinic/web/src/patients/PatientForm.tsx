@@ -16,7 +16,7 @@ const find = async (fields: FieldSetup[], d: Draft, signal: AbortSignal) => (awa
 const unsure = ['offline', 'engine_unreachable', 'internal']
 
 /** Registers a patient, or changes one if the draft has a version. */
-export function PatientForm({ form: { fields: asked, version: formVersion }, renew, start }: FormProps & { start: Draft }) {
+export function PatientForm({ form: { fields: asked, version: formVersion }, renew, start, done }: FormProps & { start: Draft; done?: (id?: string) => void }) {
   const { t } = useText()
   const words = useWords()
   const [draft, setDraft] = useState(start)
@@ -134,7 +134,7 @@ export function PatientForm({ form: { fields: asked, version: formVersion }, ren
           return await differ(now)
         }
       }
-      if (open.current) go(`/patients/${id}`, { ask: false })
+      if (open.current) done ? done(id) : go(`/patients/${id}`, { ask: false })
     } catch (e) {
       setError(e)
       setFocus({ on: 'mistake' })
@@ -199,7 +199,7 @@ export function PatientForm({ form: { fields: asked, version: formVersion }, ren
         {isNew && unsure.some((code) => isProblem(error, code)) && <p className="wide">{t('patients.saveAgain')}</p>}
         <div className="actions">
           <Button type="submit" busy={busy}>{t(alike.length && isNew ? 'patients.saveNew' : 'patients.save')}</Button>
-          <Link className="button other" href={isNew ? '/' : `/patients/${id}`}>{t('patients.cancel')}</Link>
+          {done ? <Button kind="other" onClick={() => done()}>{t('patients.cancel')}</Button> : <Link className="button other" href={isNew ? '/' : `/patients/${id}`}>{t('patients.cancel')}</Link>}
           <span role="status" className="hint">{busy && t('patients.saving')}</span>
         </div>
       </form>
