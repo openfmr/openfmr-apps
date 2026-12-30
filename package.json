@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "build": "pnpm --filter ./clinic/web build",
+    "build": "pnpm --filter ./clinic/web --filter ./market/web build",
     "size": "node scripts/size.mjs",
     "e2e": "playwright test -c clinic/e2e/playwright.config.ts"
   },

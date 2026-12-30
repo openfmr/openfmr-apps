@@ -1,1 +1,1 @@
-packages: [kit/web, clinic/web]
+packages: [kit/web, clinic/web, market/web]
