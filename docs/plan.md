@@ -54,9 +54,7 @@ A sprint ends when its check passes, not on a date. Lanes in a sprint run at the
 
 ## What the engine must provide first
 
-- **Management API:** blocks S7 and hosted sign-up. The console will not fake it.
-- **Change notifications:** S9 can start by polling with overlap and removing repeats, but that misses deletions. Production automation waits for the engine.
-- **Transactions:** wanted before billing (S7). Until then, ordered saves that can be repeated.
+- **There since 2d9d0e2:** the management API (S7, hosted sign-up), messages about changes (S9), and transactions (S3, S7).
 - **Free slots for patients:** the engine hides Schedule and Slot from patient logins, so S6 offers appointment *requests*, not live booking.
 - **Holding back unreviewed results:** the engine shows patients all their own records. The portal server filters them until the engine has a rule for this.
 - **Updates without stopping:** engine updates need a stop today, so hosting has planned downtime until that changes.

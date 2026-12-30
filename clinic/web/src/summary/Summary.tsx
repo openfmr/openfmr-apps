@@ -1,5 +1,7 @@
 import { call, formatDateTime, Link, Panel, ProblemNotice, Status, useText } from '@openfmr/kit'
 import { useEffect, useState, type ComponentType } from 'react'
+import { AllergyLine } from '../medicines/AllergyLine'
+import { CurrentMedicines } from '../medicines/Medicines'
 import { useSetup } from '../setup/InUse'
 import { clinicVitals, visitForm, type VisitFormSetup } from '../setup/visitForm'
 import type { Part } from '../visits/draft'
@@ -46,6 +48,8 @@ export default function Summary({ patientId }: { patientId: string }) {
   }, [patientId, again])
   return (
     <Panel title={w('title')}>
+      <AllergyLine patientId={patientId} />
+      <div className="parts"><h3>{w('medicines')}</h3><CurrentMedicines patientId={patientId} /></div>
       {error !== undefined ? <ProblemNotice error={error} retry={() => setAgain(again + 1)} /> : !answer ? <p>{t('loading')}</p> : (
         <div className="summary">
           {parts.map(({ id, Show }) => (
@@ -58,7 +62,6 @@ export default function Summary({ patientId }: { patientId: string }) {
           ))}
         </div>
       )}
-      <p className="hint">{w('limits')}</p>
     </Panel>
   )
 }

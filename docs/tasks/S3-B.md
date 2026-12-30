@@ -25,3 +25,35 @@
 - S3-C owns the visits. Start one only through the contract from S3-0, and ask for what is missing there.
 - State the reason for a visit nowhere in an address or a log.
 - What is not part of this: reminders by message, repeated appointments, rooms, and patients who book themselves (S6).
+
+## Handoff
+
+**On `task/S3-B`, which begins at `task/S3-A`.** Review and merge S3-0 and S3-A first. S3-C was built at the same time on a branch of its own.
+
+- **Works:**
+  - **The day** (`/appointments`), for one person or everybody, with how long somebody has been here. It says how old it is, and is read again when somebody comes back to the tab.
+  - **Booking**, also for a patient who is registered on the way. Free times come from the opening hours and the appointments, and another time can be typed.
+  - **Moving, cancelling with a reason, "did not come" and putting back.** Putting back and moving look for a clash like booking does.
+  - **Checking in** from the day, the appointment and the patient's screen. It asks for the kind of visit if there are several.
+  - **The next appointments** of a patient, and the block "Appointments today". Reception has it on the usual start page; a clinic with a start page of its own adds it there.
+  - **The setup `appointments`:** time zone, hours of each weekday, closed days and minutes, for the clinic and for a person.
+- **How two bookings never get one time:** `book.go`, `atomic`. It reads the person's `Schedule` first, then looks for clashes, then saves both in one transaction. The `Schedule` has the id of the person, so there is only one.
+- **Decisions, and why:**
+  - **The contract asks for a day, not for two moments.** The server knows the clinic's time zone, so no screen has to work out where a day begins.
+  - **Without a time zone in the setup, that of the computer counts,** and every screen says so. A guess on the server would book wrong times in silence.
+  - **A typed time that the clocks leave out is refused, and one that comes twice is asked about.**
+  - **Opening hours limit only what is offered.** Whoever books can type any time; the screen says if it is outside the hours or over.
+  - **An appointment with a visit can't be changed,** because a visit can't be cancelled yet.
+  - **A patient who has two appointments at the same time with different people** gets no warning.
+- **Checked** on 2026-12-30, at a real engine:
+  - All 154 browser tests passed, in parts, and the Go checks. Eleven tests are new. Six bookings of one time in the same moment, three times over: one got it each time.
+  - Two older tests had to change: reception's start page has one more block, and a step named "Next appointment" was mistaken for the new panel "Next appointments".
+  - `scripts/test.sh` itself ran only with the login tests, not with all in one go.
+  - Looked at: the day, booking, one appointment, the start page and the setup in English on a desktop, and the day at 360 pixels in Arabic. After that only the names of the two ready-made hours in the setup and the empty field for minutes were corrected.
+- **Shared files that changed:** `clinic/main.go`, `App.tsx` (rights for the screens), `clinic/api/openapi.json`, `kit/web/src/i18n.tsx` (`regional` can be used outside), `staff.go` (`bookable` in `GET /api/staff`), `patients.LineOf`, `NewPatient.tsx` and `PatientForm.tsx` (`done`, to register inside another screen), `DataBlock.tsx`, `EditSetup.tsx`.
+- **Not done:**
+  - Somebody who was checked in by mistake stays "here" until their visit is finished.
+  - Closed days are for the dates that were typed, not for every year.
+  - Nothing sets the appointment to `fulfilled`; the day reads from the visit that it is over.
+  - The Arabic needs a native speaker. No security scan (HawkScan has no key).
+- **Next step:** a review by someone who did not build it. Look first at `book.go` and `times.go`.

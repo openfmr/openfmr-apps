@@ -54,13 +54,14 @@ export function useTab(tab?: string) {
 
 /**
  * One screen: a toolbar with its title and buttons, then its content. `tab` is for the browser's
- * tab. Browsers remember it, so it is a fixed text and never holds a patient's name.
+ * tab. Browsers remember it, so it is a fixed text and never holds a patient's name. With `staying`
+ * the toolbar stays in sight on long pages; then call toTop() when a message appears above.
  */
-export function Page({ title, tab, actions, back, children }: { title: ReactNode; tab?: string; actions?: ReactNode; back?: { href: string; label: string }; children: ReactNode }) {
+export function Page({ title, tab, actions, back, staying, children }: { title: ReactNode; tab?: string; staying?: boolean; actions?: ReactNode; back?: { href: string; label: string }; children: ReactNode }) {
   useTab(tab)
   return (
     <>
-      <div className="toolbar">
+      <div className={staying ? 'toolbar staying' : 'toolbar'}>
         <div className="where">
           {back && <Link href={back.href}>{back.label}</Link>}
           <Title>{title}</Title>
@@ -71,6 +72,9 @@ export function Page({ title, tab, actions, back, children }: { title: ReactNode
     </>
   )
 }
+
+/** Shows the top of the screen, where messages appear. */
+export const toTop = () => scrollTo(0, 0)
 
 /** A section with a line around it. */
 export function Panel({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {

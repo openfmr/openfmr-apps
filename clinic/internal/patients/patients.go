@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
 	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
@@ -41,7 +42,7 @@ func Register(app *server.App, engine *fhir.Client) {
 			Cursor   string `json:"cursor,omitempty"`
 		}{[]Line{}, page.Cursor}
 		for _, record := range page.Matches {
-			answer.Patients = append(answer.Patients, line(record))
+			answer.Patients = append(answer.Patients, LineOf(record))
 		}
 		return answer, nil
 	})
@@ -64,11 +65,11 @@ func Register(app *server.App, engine *fhir.Client) {
 		if err := server.Read(r, &f); err != nil {
 			return nil, err
 		}
-		record, answers, _, err := both(r.Context(), engine, s.Token, r.PathValue("id"))
+		record, before, err := both(r.Context(), engine, s.Token, r.PathValue("id"))
 		if err != nil {
 			return nil, err
 		}
-		return compare(record, answers, f), nil
+		return compare(record, forms.Of(record, before.answers), f), nil
 	})
 	app.Handle("PUT /api/patients/{id}", func(r *http.Request, s server.Session) (any, error) {
 		var f Form
@@ -93,7 +94,8 @@ func conditions(text string) url.Values {
 	return c
 }
 
-func line(record fhir.Record) Line {
+// LineOf returns what a list shows about a patient.
+func LineOf(record fhir.Record) Line {
 	l := Line{Name: Name(record)}
 	l.ID, _ = record["id"].(string)
 	l.BirthDate, _ = record["birthDate"].(string)

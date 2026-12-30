@@ -74,7 +74,7 @@ export default function WorkflowEditor({ setup, onChange }: { setup: Workflow; o
   function addStep() {
     const id = newId()
     // What no step has yet, or else notes, of which every step can have its own.
-    setSteps((all) => [...all, { id, parts: [partNames.find((p) => !all.some((s) => s.parts.includes(p))) ?? 'notes'] }])
+    setSteps((all) => [...all, { id, names: { [language]: t('setup.newStep') }, parts: [partNames.find((p) => !all.some((s) => s.parts.includes(p))) ?? 'notes'] }])
     setOpenStep(id)
   }
 
@@ -97,6 +97,7 @@ export default function WorkflowEditor({ setup, onChange }: { setup: Workflow; o
       {step && (
         <Panel title={stepName(step)} actions={<Remove field={stepName(step)} disabled={visible.length === 1 && !step.hidden} onClick={() => setSteps((all) => all.filter((s) => s.id !== step.id))} />}>
           <NameFields key={step.id} names={step.names} focus hint={t('setup.nameHint')} label={(language) => t('setup.nameIn', { language })} onChange={(names) => setStep(step.id, () => ({ names }))} />
+          <div className="field options"><label><input type="checkbox" checked={!!step.required} disabled={step.hidden} onChange={(e) => setStep(step.id, () => ({ required: e.target.checked }))} />{t('setup.requiredHere')}</label></div>
           <Several label={t('setup.parts')} hint={[t('setup.partsHint'), ...(measuring && measuring !== step ? [t('setup.vitalsOnce', { step: show([stepName(measuring)]).join() })] : [])].join(' ')}
             // Without anything to record, a step could never be done, so the last one stays.
             options={partNames.map((p) => ({ value: p, label: partName(p), disabled: (step.parts.length === 1 && step.parts[0] === p) || (p === 'vitals' && !!measuring && measuring !== step) }))}
@@ -197,11 +198,13 @@ function Remove({ field, disabled, onClick }: { field: string; disabled: boolean
 
 /** What the clinic calls it, in every language of the app. */
 function NameFields({ names = {}, label, hint, focus, onChange }: { names?: Names; label: (language: string) => string; hint?: string; focus?: boolean; onChange: (names: Names) => void }) {
-  const { languages } = useText()
+  const { t, language, languages } = useText()
   return (
     <div className="form">
-      {languages.map((l, i) => (
-        <Field key={l.code} label={label(l.name)} hint={hint} lang={l.code} maxLength={100} autoComplete="off" autoFocus={focus && i === 0} value={names[l.code] ?? ''} onChange={(e) => onChange({ ...names, [l.code]: e.target.value })} />
+      {languages.map((l) => (
+        <Field key={l.code} label={label(l.name)} hint={hint} lang={l.code} maxLength={100} autoComplete="off" autoFocus={focus && l.code === language}
+          // The name of a new step is there only until somebody types a better one.
+          onFocus={(e) => { if (e.target.value === t('setup.newStep')) e.target.select() }} value={names[l.code] ?? ''} onChange={(e) => onChange({ ...names, [l.code]: e.target.value })} />
       ))}
     </div>
   )

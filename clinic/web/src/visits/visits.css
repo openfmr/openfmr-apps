@@ -4,6 +4,7 @@
   .visit-part { display: grid; gap: calc(var(--pad) * .5); }
   /* Who does a step, and whether it is done. */
   .visit-step { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+  .visit-name { color: var(--text); font-size: 1rem; } /* the name of what a row is about */
   .visit-text { white-space: pre-wrap; }
   .visit-vitals tbody > tr > * { vertical-align: middle; overflow-wrap: normal; }
   .visit-steps > tbody > tr > * { overflow-wrap: break-word; }

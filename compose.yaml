@@ -3,8 +3,8 @@ name: openfmr-apps
 services:
   engine:
     # One fixed version, so that everybody tests the same engine. Change it in both files.
-    image: openfmr-apps-engine:6203797
-    build: "${OPENFMR_SOURCE:-https://github.com/openfmr/openfmr.git#62037975d5ef2ff7afbc4fd2858c12386fa53149}"
+    image: openfmr-apps-engine:2d9d0e2
+    build: "${OPENFMR_SOURCE:-https://github.com/openfmr/openfmr.git#2d9d0e22d6ffd9689ccd3ee6c2e749fc2ec21827}"
     restart: on-failure # it stops if the database is not ready yet
     command: ["dev", "-container", "-port", "8090"]
     environment:

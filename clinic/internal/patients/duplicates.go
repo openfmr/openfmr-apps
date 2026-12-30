@@ -63,7 +63,7 @@ func duplicates(ctx context.Context, engine *fhir.Client, token string, f Fields
 			return nil, errs[i]
 		}
 		for _, record := range page.Matches {
-			l := line(record)
+			l := LineOf(record)
 			if n := likeness(d, record); n > 0 && !seen[l.ID] {
 				seen[l.ID] = true
 				found = append(found, candidate{l, n})

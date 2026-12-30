@@ -1,10 +1,11 @@
-import { Button, formatDate, formatDateTime, Link, Page, Panel, Problem, ProblemNotice, useText } from '@openfmr/kit'
+import { Button, formatDate, formatDateTime, Link, Page, Panel, Problem, ProblemNotice, toTop, useText } from '@openfmr/kit'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnswersInVisit } from '../forms/AnswersInVisit'
 import { useWords } from '../forms/useWords'
 import { answersOf } from '../forms/visitAnswers'
 import { WithVisitForm } from '../forms/WithVisitForm'
-import { closed, keepDraft, openDraft, type Draft, type Row, type VisitRecord } from './draft'
+import { Allergies } from '../medicines'
+import { closed, keepDraft, openDraft, partOf, type Draft, type Row, type VisitRecord } from './draft'
 import { Amount, focusTitle, useVitalName, VisitState } from './rows'
 import { wordsIn, type PartName, type Setup, type Step } from './setup'
 import { OtherSkips, StepPanel, useNames } from './steps'
@@ -70,7 +71,7 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const inStep = (name: string, part: PartName, step?: Step) => (step && draft.shared(part) ? t('visits.inStep', { name, step: stepName(step) }) : name)
   const nameOf = (row: Row) => {
     if (row.vital) return vitalName(row).name
-    return inStep(t(`visits.${row.kind}`), row.kind === 'note' ? 'notes' : 'diagnoses', steps.find((s) => s.id === row.step))
+    return inStep(t(`visits.${row.kind}`), partOf(row.kind), steps.find((s) => s.id === row.step))
   }
   const over = closed(visit)
   const words = useWords()
@@ -103,8 +104,10 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
       const finishing = sure && ready && !draft.news.length && !draft.newSkips.length
       if (finishing) await draft.finish()
       setAsking(ready && !finishing)
+      if (!ready || finishing || draft.news.length || draft.newSkips.length) toTop()
     } catch (e) {
       setAsking(false)
+      toTop()
       // The clinic may require something since the visit was opened. Then the screen asks for it now.
       if (e instanceof Problem && e.code === 'invalid' && !own.unsaved.length) await own.renewForm()
       if (!draft.missing.length) setError(e)
@@ -115,11 +118,13 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
 
   const unsaved = draft.unsaved
   const reasons = draft.unsavedReasons.map(({ step, reason }) => ({ step, reason, name: t('visits.reasonFor', { step: steps.filter((s) => s.id === step).map(stepName).join() }) }))
+  const written = draft.unsavedPrescriptions.map((p) => ({ step: p.step, text: [p.medicine, p.amount, p.often, p.longValue, p.note].filter(Boolean).join(' · '), name: inStep(t('visits.prescription'), 'prescriptions', steps.find((s) => s.id === p.step)) }))
   const blocked = !busy && tried && !over && (
-    draft.anythingUnsaved ? t('visits.finishUnsaved', { names: list([...unsaved.map(nameOf), ...reasons.map((r) => r.name)]) })
+    draft.anythingUnsaved ? t('visits.finishUnsaved', { names: list([...unsaved.map(nameOf), ...reasons.map((r) => r.name), ...written.map((p) => p.name)]) })
     : draft.missing.length ? t('visits.finishMissing', { names: list(draft.missing.map((m) => (typeof m === 'string' ? t(m) : 'question' in m ? words(m.question) : m.part ? inStep(t(`visits.${m.part}`), m.part, m.step) : stepName(m.step)))) })
     : '')
-  const actions = over ? undefined : asking ? (
+  // Who can't see all of it can't tell whether something is missing, so the server would refuse.
+  const actions = over || visit.refused?.length ? undefined : asking ? (
     <>
       <p id="visit-sure" className="hint">{t('visits.finishSure')}</p>
       <Button busy={busy} onClick={() => finish(true)} aria-describedby="visit-sure">{t('visits.finishYes')}</Button>
@@ -130,12 +135,13 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
   const { patient, workflow } = visit
   const news = [...draft.news.map(nameOf), ...draft.newSkips.map((k) => stepName(steps.find((s) => s.id === k.step) ?? k))]
   return (
-    <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions}>
+    <Page title={t('visits.one')} tab={t('visits.one')} back={back} actions={actions} staying>
       {blocked && <div className="notice" role="alert"><p>{blocked}</p></div>}
       {error !== undefined && <ProblemNotice error={error} retry={() => finish(false)} />}
       {news.length > 0 && !busy && <div className="notice" role="alert"><p>{t('visits.news', { names: list(news) })}</p></div>}
       {visit.workflowProblem && <div className="notice" role="status"><p>{t('visits.workflowProblem')}</p></div>}
       {children}
+      <Allergies patientId={patient.id} />
       <dl className="facts">
         <div><dt>{t('visits.patient')}</dt><dd><Link href={back.href}><bdi>{patient.name || t('patients.noName')}</bdi></Link></dd></div>
         {patient.birthDate && <div><dt>{t('visits.birthDate')}</dt><dd>{formatDate(patient.birthDate, language)}</dd></div>}
@@ -145,16 +151,16 @@ function VisitPage({ draft, visit, back, children }: { draft: Draft; visit: Visi
         {visit.ended && <div><dt>{t('visits.ended')}</dt><dd>{formatDateTime(visit.ended, language)}</dd></div>}
         <div><dt>{t('visits.state')}</dt><dd><span role="status"><VisitState visit={visit} /></span></dd></div>
       </dl>
-      {over && draft.anythingUnsaved && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} reasons={reasons} />}
+      {over && draft.anythingUnsaved && <Leftover draft={draft} rows={unsaved} nameOf={nameOf} reasons={reasons} written={written} />}
       {steps.map((step) => <StepPanel key={step.id} draft={draft} step={step} over={over} />)}
       <OtherSkips skips={visit.skipped?.filter((k) => !steps.some((s) => s.id === k.step && !s.hidden))} />
-      <AnswersInVisit visitId={visit.id} closed={over} onChanged={() => draft.load().catch(() => {})} />
+      {visit.refused?.includes('answers') ? <Panel title={t('forms.title')}><p>{t('visits.notAllowed')}</p></Panel> : <AnswersInVisit visitId={visit.id} closed={over} onChanged={() => draft.load().catch(() => {})} />}
     </Page>
   )
 }
 
 /** Someone finished the visit while things were typed. They can't be saved any more, but stay readable. */
-function Leftover({ draft, rows, nameOf, reasons }: { draft: Draft; rows: Row[]; nameOf: (row: Row) => string; reasons: { step: string; reason: string; name: string }[] }) {
+function Leftover({ draft, rows, nameOf, reasons, written }: { draft: Draft; rows: Row[]; nameOf: (row: Row) => string; reasons: { step: string; reason: string; name: string }[]; written: { step: string; text: string; name: string }[] }) {
   const { t } = useText()
   return (
     <Panel title={t('visits.leftover')}>
@@ -166,6 +172,12 @@ function Leftover({ draft, rows, nameOf, reasons }: { draft: Draft; rows: Row[];
             {r.vital ? <p><Amount setup={draft.setup} of={{ ...r.typed, vital: r.vital }} /></p> : <p className="visit-text" dir="auto">{r.typed.text}</p>}
           </div>
           <Button kind="other" onClick={() => { focusTitle(); draft.discard(r) }}>{t('visits.discard')}</Button>
+        </div>
+      ))}
+      {written.map((p) => (
+        <div key={p.step} className="visit-line">
+          <div><h3>{p.name}</h3><p className="visit-text" dir="auto">{p.text}</p></div>
+          <Button kind="other" onClick={() => { focusTitle(); draft.setPrescribing(p.step) }}>{t('visits.discard')}</Button>
         </div>
       ))}
       {reasons.map((r) => (

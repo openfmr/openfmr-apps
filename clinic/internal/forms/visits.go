@@ -46,6 +46,9 @@ func (v *inVisit) show(r *http.Request, s server.Session) (any, error) {
 }
 
 func (v *inVisit) save(r *http.Request, s server.Session) (any, error) {
+	if err := s.Named(); err != nil {
+		return nil, err
+	}
 	var form struct {
 		Form    string   `json:"form"`
 		Read    Values   `json:"read"`

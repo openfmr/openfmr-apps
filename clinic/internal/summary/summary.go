@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/dates"
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
 	"github.com/openfmr/openfmr-apps/clinic/internal/vitals"
 	"github.com/openfmr/openfmr-apps/clinic/internal/words"
@@ -210,7 +211,7 @@ func (a asking) newest(kind, sort string, least, page int, conditions url.Values
 		all.partial = all.partial || rest.partial
 	}
 	// The engine also puts a period that has no end before everything else.
-	slices.SortStableFunc(all.entries, func(a, b found) int { return visits.Moment(b.Recorded).Compare(visits.Moment(a.Recorded)) })
+	slices.SortStableFunc(all.entries, func(a, b found) int { return dates.Moment(b.Recorded).Compare(dates.Moment(a.Recorded)) })
 	return all, nil
 }
 
@@ -265,7 +266,7 @@ func (c *collected) enough(least int, page []fhir.Record) bool {
 		return false
 	}
 	for _, e := range c.entries {
-		if !visits.Moment(e.Recorded).Before(end) {
+		if !dates.Moment(e.Recorded).Before(end) {
 			least--
 		}
 	}
@@ -304,7 +305,7 @@ func (a asking) vital(name string) (*Vital, collected, error) {
 	}
 	v := &Vital{Last: all.entries[0].Entry}
 	// Nobody knows whether a value without a date came before another.
-	dated := func(e found) bool { return !visits.Moment(e.Recorded).IsZero() }
+	dated := func(e found) bool { return !dates.Moment(e.Recorded).IsZero() }
 	if len(all.entries) > 1 {
 		if dated(all.entries[1]) {
 			v.Before = &all.entries[1].Entry
@@ -362,20 +363,20 @@ func latest(record fhir.Record) (time.Time, bool) {
 	timing, _ := record["effectiveTiming"].(map[string]any)
 	switch text(record, "resourceType") {
 	case "Condition":
-		return visits.EndOf(text(record, "recordedDate"))
+		return dates.EndOf(text(record, "recordedDate"))
 	case "ClinicalImpression":
-		return visits.EndOf(text(record, "date"))
+		return dates.EndOf(text(record, "date"))
 	}
 	switch {
 	case period != nil:
-		return visits.EndOf(text(period, "end"))
+		return dates.EndOf(text(period, "end"))
 	case timing != nil: // it can go on after its events
 		if timing["repeat"] != nil {
 			return time.Time{}, false
 		}
-		return visits.EndOf(visits.LastEvent(timing))
+		return dates.EndOf(visits.LastEvent(timing))
 	}
-	return visits.EndOf(text(record, "effectiveDateTime") + text(record, "effectiveInstant"))
+	return dates.EndOf(text(record, "effectiveDateTime") + text(record, "effectiveInstant"))
 }
 
 func text(o map[string]any, key string) string {

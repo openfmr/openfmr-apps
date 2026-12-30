@@ -10,8 +10,6 @@ export type Saved = Line & {
   version: string
   read: Reading
   answers: Answer[]
-  /** The code of why the answers can't be read, or are not saved although the patient is. */
-  answersProblem?: string
 }
 /** All that the server knew when it was asked, also what the form doesn't show. It goes back unchanged. */
 export type Reading = { answers?: Values; [field: string]: unknown }

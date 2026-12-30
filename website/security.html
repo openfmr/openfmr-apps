@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Security of OpenFMR Clinic: what protects a record</title>
+<meta name="description" content="How OpenFMR Clinic protects health records: tokens that never reach the browser, rights enforced by the engine, an audit trail, and what is still missing.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="theme-color" content="#0a3d45">
+<link rel="canonical" href="https://openfmr.com/security">
+<meta property="og:type" content="website"><meta property="og:site_name" content="OpenFMR"><meta property="og:url" content="https://openfmr.com/security">
+<meta property="og:title" content="Security of OpenFMR Clinic: what protects a record"><meta property="og:description" content="How OpenFMR Clinic protects health records: tokens that never reach the browser, rights enforced by the engine, an audit trail, and what is still missing.">
+<meta property="og:image" content="https://openfmr.com/images/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A clinic at sunrise, with the words: Software for the whole clinic day">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/images/logo.png">
+<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=4">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header><nav aria-label="Main"><a class="logo" href="/" aria-label="OpenFMR, home"><img src="/logo.svg" width="38" height="38" alt=""><span>open<b>FMR</b></span></a><a class="opt" href="/#day">A day in the app</a><a class="opt" href="/#roles">Roles</a><a class="opt" href="/security">Security</a><a class="opt" href="https://github.com/openfmr/openfmr-apps">GitHub</a><a class="button" href="https://demo.openfmr.com/">Try the demo</a></nav></header>
+<main id="content">
+<div class="text"><h1>How a record is protected</h1><p>This page says what works today, and what does not. OpenFMR Clinic is in early development. <strong>Use made-up people only.</strong></p>
+<h2>Logging in</h2><ul><li>People log in at a login server that speaks OpenID Connect, with a name of their own. The app never sees their password.</li><li>The browser gets a random session number in a cookie that scripts can’t read. The keys to the records stay on the app’s server.</li><li>The app asks for the password at each login, so the next person at a shared computer does not continue as the one before.</li></ul>
+<h2>Who may do what</h2><ul><li>Reception, nurse, doctor and administrator have different rights. The engine checks them for every request.</li><li>Reception can check patients in, but can’t read notes, diagnoses or vital signs.</li></ul>
+<h2>Keeping records right</h2><ul><li>A change must name the version it started from. If a colleague was faster, the app shows their change and asks.</li><li>Repeating a save after a lost connection does not make a second record.</li><li>The engine keeps every version, and an audit of who looked at which patient.</li></ul>
+<h2>In the browser</h2><ul><li>The app may only load its own files, may not be shown inside another website, and refuses unencrypted connections.</li><li>Patients’ names are never in web addresses, logs or the browser’s storage.</li></ul>
+<h2>What is still missing</h2><ul><li>A security review by somebody outside the project.</li><li>Backups with a restore that is tested regularly.</li><li>A clinician’s check of the limits and warnings. The allergy warning compares names only, not groups of medicines.</li></ul>
+<h2>The demo</h2><p>Everybody can log in to the demo, so never type anything real there. It is deleted every night.</p>
+<h2>Found a weakness?</h2><p>Please don’t describe it in public. <a href="https://github.com/openfmr/openfmr-apps/issues/new?title=Security%20contact">Open an issue that only asks for a private contact</a>, without details, and we will answer.</p></div>
+</main>
+<footer>
+<h2>See a day for yourself</h2>
+<div class="actions"><a class="button" href="https://demo.openfmr.com/">Try the demo</a></div>
+<ul><li><a href="/">OpenFMR Clinic</a></li><li><a href="/security">Security</a></li><li><a href="https://github.com/openfmr/openfmr-apps">Source code</a></li><li><a href="https://openfmr.org/">The engine</a></li><li><a href="https://github.com/openfmr/openfmr-apps/issues">Ask or report a problem</a></li></ul>
+<small>Open source under the Apache 2.0 licence. This website sets no cookies, runs no scripts and loads nothing from other companies. HL7 and FHIR are registered trademarks of Health Level Seven International, which does not endorse OpenFMR.</small>
+</footer>
+</body>
+</html>

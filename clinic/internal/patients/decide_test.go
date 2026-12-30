@@ -66,9 +66,9 @@ func (c *clinic) save(r fhir.Record) {
 func (c *clinic) send(f Form) error {
 	var err error
 	if f.Version == "" {
-		_, err = register(c.t.Context(), c.client, "", "p1", f)
+		_, err = register(c.t.Context(), c.client, "", "p1", f, nothing)
 	} else {
-		_, err = update(c.t.Context(), c.client, "", "p1", f)
+		_, err = update(c.t.Context(), c.client, "", "p1", f, nothing)
 	}
 	if err != nil && !errors.Is(err, fhir.ErrChanged) {
 		c.t.Fatal(err)
@@ -480,3 +480,6 @@ func TestAsksIfTheListsAreMissing(t *testing.T) {
 		t.Errorf("got %v, %v", err, clinic.stored)
 	}
 }
+
+// nothing is a form without answers to the clinic's own questions.
+func nothing(fhir.Record) (bool, error) { return false, nil }

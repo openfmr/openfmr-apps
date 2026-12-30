@@ -6,7 +6,7 @@ import { hasUnsaved, type VisitRecord } from './draft'
 import { wordsIn, type Workflow } from './setup'
 
 type Line = { id: string; started: string; finished: boolean; unclear?: boolean; diagnoses?: string[] }
-type Answer = { visits: Line[]; cursor?: string }
+type Answer = { visits: Line[]; cursor?: string; refused?: string[] }
 
 /** The last one that started comes first. The engine sorts by the end, so it puts all that are not finished before the others. */
 const newestFirst = (visits: Line[]) => [...visits].sort((a, b) => Date.parse(b.started) - Date.parse(a.started))
@@ -74,6 +74,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
     }
   }
 
+  const hidden = found?.refused?.includes('diagnoses')
   const unfinished = found?.visits.some((v) => !v.finished && !v.unclear)
   const startButton = <Button kind={unfinished ? 'other' : 'main'} busy={starting} onClick={start}>{t('visits.start')}</Button>
   return (
@@ -93,7 +94,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
       {found?.visits.length === 0 && <p>{t('visits.none')}</p>}
       {!!found?.visits.length && (
         <table className="table" aria-label={t('visits.title')}>
-          <thead><tr><th scope="col">{t('visits.started')}</th><th scope="col">{t('visits.state')}</th><th scope="col">{t('visits.diagnoses')}</th></tr></thead>
+          <thead><tr><th scope="col">{t('visits.started')}</th><th scope="col">{t('visits.state')}</th>{!hidden && <th scope="col">{t('visits.diagnoses')}</th>}</tr></thead>
           <tbody>
             {newestFirst(found.visits).map((v) => (
               <tr key={v.id}>
@@ -102,7 +103,7 @@ export function PatientVisits({ patientId }: { patientId: string }) {
                   <VisitState visit={v} />
                   {hasUnsaved(v.id) && <> <Status kind="bad">{t('visits.unsaved')}</Status></>}
                 </td>
-                <td>{v.diagnoses?.map((d, i) => <div key={i}><bdi>{d}</bdi></div>)}</td>
+                {!hidden && <td>{v.diagnoses?.map((d, i) => <div key={i}><bdi>{d}</bdi></div>)}</td>}
               </tr>
             ))}
           </tbody>

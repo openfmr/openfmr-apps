@@ -12,11 +12,13 @@ import { vitalIn } from './vitals'
 import { checkVital } from './values'
 
 export type Person = { id: string; name: string; birthDate?: string; gender?: string }
-export type Kind = 'vital' | 'note' | 'diagnosis'
+export type Kind = 'vital' | 'note' | 'diagnosis' | 'prescription'
 export type Part = { id: string; version?: string; kind: Kind; text?: string; vital?: string; value?: string; lowerValue?: string; unit?: string; recorded?: string
   /** A value that another program recorded in a way that this screen can't edit, ready to be shown. */
   shown?: string
   unitMissing?: boolean
+  /** Who saved a note or diagnosis last, if the login had a name. */
+  by?: string
   /** Where a note or diagnosis was written, if that was recorded. */
   step?: string
 }
@@ -26,6 +28,8 @@ export type VisitRecord = { id: string; version: string; patient: Person; starte
   /** Why the usual steps are shown although the visit has its own. */
   workflowProblem?: string
   skipped?: Skipped[]
+  /** What this person may not see. */
+  refused?: (PartName | 'answers')[]
 }
 /** A step that was left out, and why. The names and the parts are there in case the visit's own steps can't be read. */
 export type Skipped = { step: string; names?: Names; parts: PartName[]; reason: string; by?: string; role?: Role | string; at: string }
@@ -58,7 +62,30 @@ export type Row = {
   savedAt?: number
 }
 
-export const kindOf = { vitals: 'vital', notes: 'note', diagnoses: 'diagnosis' } as const satisfies Record<PartName, Kind>
+export const kindOf = { vitals: 'vital', notes: 'note', diagnoses: 'diagnosis', prescriptions: 'prescription' } as const satisfies Record<PartName, Kind>
+
+/** The kind of record says which part of a visit it is. */
+export const partOf = (kind: Kind) => (Object.keys(kindOf) as PartName[]).find((p) => kindOf[p] === kind)!
+
+/**
+ * A prescription that is being written. Unlike the rest it is never saved by itself: somebody must say
+ * so, after seeing whether an allergy fits.
+ */
+export type Prescribing = {
+  /** The same until it works, so that trying again never prescribes twice. */
+  id: string
+  medicine: string
+  amount: string
+  often: string
+  longValue: string
+  longUnit: 'd' | 'wk' | 'mo'
+  note: string
+  /** The ids of the allergies that fit, or "unread" if they can't be read, and why it is right anyway. */
+  warned: string[]
+  reason: string
+  /** Sent, but the answer got lost, so it may have been saved. It is sent again unchanged first. */
+  unsure?: object
+}
 
 export type State = 'empty' | 'saved' | 'saving' | 'unsaved'
 
@@ -117,6 +144,10 @@ export class Draft {
   newSkips: Skipped[] = []
   /** Why a step is being skipped, by its id, while that is typed. */
   reasons = new Map<string, string>()
+  /** What is being prescribed, by step. */
+  prescribing = new Map<string, Prescribing>()
+  /** The ids of what was prescribed or stopped here, which is no news. */
+  prescribed = new Set<string>()
   private sentReasons: { step: string; reason: string }[] = []
   private listeners = new Set<() => void>()
   private count = 0
@@ -158,10 +189,13 @@ export class Draft {
   private lacking(step: Step) {
     const saved = (p: PartName) => this.rowsOf(step, p).filter((r) => r.saved)
     return {
-      parts: step.parts.filter((p) => !saved(p).length && (p !== 'vitals' || this.asksVitals)),
+      // Most visits need no medicine, so prescriptions keep a step waiting only if there is nothing else in it.
+      parts: step.parts.filter((p) => !saved(p).length && (p !== 'vitals' || this.asksVitals) && (p !== 'prescriptions' || step.parts.length === 1)),
       vitals: step.parts.includes('vitals') ? this.setup.vitals.filter((v) => v.required && !v.hidden && !saved('vitals').some((r) => r.vital === v.id)).map((v) => v.label) : [],
     }
   }
+
+  mayNotSee = (part: PartName) => !!this.visit?.refused?.includes(part)
 
   isDone = (step: Step) => {
     const { parts, vitals } = this.lacking(step)
@@ -172,7 +206,7 @@ export class Draft {
   waitsFor = (step: Step) => this.steps.filter((s) => !s.hidden && step.after?.includes(s.id) && !this.isDone(s))
 
   /** Whether something depends on this step: the end of the visit, or another step. */
-  matters = (step: Step) => !step.hidden && (!!step.required || this.lacking(step).vitals.length > 0 || this.steps.some((s) => !s.hidden && s.after?.includes(step.id)))
+  matters = (step: Step) => !step.hidden && !step.parts.some(this.mayNotSee) && (!!step.required || this.lacking(step).vitals.length > 0 || this.steps.some((s) => !s.hidden && s.after?.includes(step.id)))
 
   /** What this clinic requires and is neither saved nor skipped: whole steps, parts of a step, the keys of the texts of vital signs, or its own questions. */
   get missing(): ({ step: Step; part?: PartName } | { question: Label } | string)[] {
@@ -212,7 +246,19 @@ export class Draft {
   }
 
   get anythingUnsaved() {
-    return this.unsaved.length > 0 || this.unsavedReasons.length > 0
+    return this.unsaved.length > 0 || this.unsavedReasons.length > 0 || this.unsavedPrescriptions.length > 0
+  }
+
+  /** What is typed as a prescription, but not prescribed. */
+  get unsavedPrescriptions() {
+    return [...this.prescribing].filter(([, p]) => p.unsure || tidy(p.medicine + p.amount + p.often + p.longValue + p.note)).map(([step, p]) => ({ step, ...p }))
+  }
+
+  /** Without one, nothing is being prescribed in this step any more. */
+  setPrescribing(step: string, p?: Prescribing) {
+    if (p) this.prescribing.set(step, p)
+    else this.prescribing.delete(step)
+    this.tell()
   }
 
   /** Without a reason, the step is not being skipped any more. */
@@ -237,6 +283,8 @@ export class Draft {
     this.news = []
     this.newSkips = []
     this.reasons.clear()
+    this.prescribing.clear()
+    this.prescribed.clear()
     this.sentReasons = []
     this.visit = undefined
     this.returned = false
@@ -373,7 +421,7 @@ export class Draft {
     this.visit = visit
     const newer = (row: Row) => row.saving || (row.savedAt ?? 0) > asked // what we know is newer, or about to be
     const news = (row: Row) => {
-      if (!first && !this.news.includes(row)) this.news.push(row)
+      if (!first && !this.news.includes(row) && !this.prescribed.has(row.id)) this.news.push(row)
     }
     for (const part of visit.parts) {
       const row = this.rows.find((r) => r.id === part.id)
@@ -414,6 +462,7 @@ export class Draft {
     for (const step of this.steps) {
       if (step.hidden || this.waitsFor(step).length) continue
       for (const part of step.parts) {
+        if (part === 'prescriptions') continue // they have a form of their own
         if (part !== 'vitals') offer(step.id, kindOf[part])
         else for (const v of this.setup.vitals) if (!v.hidden) offer(step.id, 'vital', v.id)
       }
@@ -425,7 +474,7 @@ export class Draft {
 }
 
 /** A connection that hangs must not look like saving for ever. */
-async function send<T>(method: string, address: string, body: unknown): Promise<T> {
+export async function send<T>(method: string, address: string, body: unknown): Promise<T> {
   try {
     return await call<T>(method, address, body, AbortSignal.timeout(40_000))
   } catch (e) {

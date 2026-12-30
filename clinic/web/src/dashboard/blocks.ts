@@ -5,12 +5,12 @@ export type Block = { id: string; required?: boolean }
 export type DashboardSetup = { roles: Partial<Record<Role, Block[]>>; notice?: string }
 
 /** Every block there is. The names are those of clinic/internal/setup/dashboard.go, the words are `dashboard.block.…`. */
-export const blockIds = ['notice', 'find', 'unfinished', 'today', 'recent', 'numbers', 'shortcuts']
+export const blockIds = ['notice', 'find', 'unfinished', 'today', 'appointments', 'recent', 'numbers', 'shortcuts']
 
 const usual = (...ids: string[]): Block[] => [{ id: 'notice', required: true }, { id: 'find' }, ...ids.map((id) => ({ id }))]
 export const usualDashboard = {
   roles: {
-    staff: usual('today'),
+    staff: usual('appointments', 'today'),
     nurse: usual('unfinished', 'today'),
     doctor: usual('unfinished', 'numbers'),
     administrator: usual(),

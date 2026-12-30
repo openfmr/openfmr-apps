@@ -14,6 +14,6 @@
   .look-value.look-value input[type=color] { flex: none; width: var(--control); padding: .125rem; }
   @media (min-width: 70rem) {
     .look { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-    .look > .look-shown { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--gap); align-self: start; }
+    .look > .look-shown { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: calc(var(--control) + var(--pad) + var(--gap)); /* below the toolbar */ align-self: start; }
   }
 }

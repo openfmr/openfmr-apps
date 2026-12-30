@@ -21,7 +21,7 @@ import (
 const (
 	workflowPart = "https://openfmr.com/fhir/clinic-visit-workflow"
 	skippedPart  = "https://openfmr.com/fhir/clinic-skipped-step"
-	stepPart     = "https://openfmr.com/fhir/clinic-visit-step" // on a note or diagnosis: the step it was written in
+	stepPart     = "https://openfmr.com/fhir/clinic-visit-step" // on a note, diagnosis or prescription: the step it was written in
 )
 
 // Skipped is a step that was left out, and why.
@@ -35,7 +35,7 @@ type Skipped struct {
 	At     string            `json:"at"`
 }
 
-var kindOf = map[string]string{"vitals": "vital", "notes": "note", "diagnoses": "diagnosis"}
+var kindOf = map[string]string{"vitals": "vital", "notes": "note", "diagnoses": "diagnosis", "prescriptions": "prescription"}
 
 // chosen is what a new visit starts with. Without a kind the usual workflow counts, and problem
 // says why if the clinic has its own, which could not be read.
@@ -133,6 +133,9 @@ func MadeByMistake(encounter fhir.Record) bool {
 }
 
 func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
+	if err := s.Named(); err != nil {
+		return nil, err
+	}
 	id := r.PathValue("id")
 	var form struct{ Step, Reason, Version string }
 	if err := server.Read(r, &form); err != nil {
@@ -149,7 +152,7 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	visit, err := v.load(r.Context(), s.Token, id)
+	visit, err := v.load(r.Context(), s, id)
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +168,11 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if step == nil {
 		return nil, notFound
 	}
+	for _, part := range step.Parts {
+		if slices.Contains(visit.Refused, part) {
+			return nil, notAllowed // it may be done already
+		}
+	}
 	// Something may be recorded in it already, and the rest be impossible to get.
 	if !isOpen(encounter) || fhir.Version(encounter) != form.Version {
 		return nil, changed
@@ -173,8 +181,8 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if s.UserName != "" {
 		parts = append(parts, value("by", "valueString", s.UserName))
 	}
-	if s.Role != "" {
-		parts = append(parts, value("role", "valueCode", s.Role))
+	if role := s.Role(); role != "" {
+		parts = append(parts, value("role", "valueCode", role))
 	}
 	if len(step.Names) > 0 {
 		parts = append(parts, map[string]any{"url": "name", "extension": step.Names.Translations()})
@@ -187,7 +195,7 @@ func (v *visits) skip(r *http.Request, s server.Session) (any, error) {
 	if _, err := v.engine.Update(r.Context(), s.Token, encounter); err != nil {
 		return nil, err
 	}
-	return v.load(r.Context(), s.Token, id)
+	return v.load(r.Context(), s, id)
 }
 
 func skippedIn(encounter fhir.Record) []Skipped {
@@ -209,7 +217,8 @@ func skippedIn(encounter fhir.Record) []Skipped {
 }
 
 // The steps of the usual workflow in clinic/web/src/visits/setup.ts. None is required.
-var usualSteps = []setup.Step{{ID: "vitals", Parts: []string{"vitals"}}, {ID: "notes", Parts: []string{"notes"}}, {ID: "diagnoses", Parts: []string{"diagnoses"}}}
+var usualSteps = []setup.Step{{ID: "vitals", Parts: []string{"vitals"}}, {ID: "notes", Parts: []string{"notes"}}, {ID: "diagnoses", Parts: []string{"diagnoses"}},
+	{ID: "prescriptions", Parts: []string{"prescriptions"}}}
 
 func (visit *Visit) steps() []setup.Step {
 	if visit.Workflow != nil {
@@ -269,7 +278,8 @@ func (visit *Visit) skipped(s setup.Step) bool {
 }
 
 // done says whether a step was skipped, or something is recorded in every part of it, with all
-// vital signs that the clinic requires. Draft.isDone on the screen says the same.
+// vital signs that the clinic requires. Most visits need no medicine, so prescriptions keep a step
+// waiting only if there is nothing else in it. Draft.isDone on the screen says the same.
 func (visit *Visit) done(s setup.Step, form asked) bool {
 	if visit.skipped(s) {
 		return true
@@ -284,12 +294,15 @@ func (visit *Visit) done(s setup.Step, form asked) bool {
 				return true
 			}
 		}
+		if part == "prescriptions" && len(s.Parts) > 1 {
+			return false
+		}
 		return !slices.ContainsFunc(visit.Parts, func(p Part) bool { return p.Kind == kindOf[part] && visit.place(p) == s.ID })
 	})
 }
 
 // begin checks the step of something new, and fills it in if only one is possible.
-func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record, form *Part) error {
+func (v *visits) begin(ctx context.Context, who server.Session, encounter fhir.Record, form *Part) error {
 	refused := &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: []server.Field{{Name: "step", Code: "invalid"}}}
 	visit := &Visit{}
 	visit.Workflow, _ = workflowOf(encounter)
@@ -312,11 +325,11 @@ func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record,
 	if len(step.After) == 0 {
 		return nil
 	}
-	visit, err := v.load(ctx, token, text(encounter, "id"))
+	visit, err := v.load(ctx, who, text(encounter, "id"))
 	if err != nil {
 		return err
 	}
-	visitForm, err := setup.FormInUse(ctx, v.engine, token, "visit-form")
+	visitForm, err := setup.FormInUse(ctx, v.engine, who.Token, "visit-form")
 	if err != nil {
 		return err
 	}
@@ -329,13 +342,16 @@ func (v *visits) begin(ctx context.Context, token string, encounter fhir.Record,
 // complete refuses to finish a visit that lacks what the clinic requires: a step that is neither
 // done nor skipped with a reason, a vital sign, or an answer to one of its own questions. The
 // screen says so earlier; this counts for whatever else calls the server.
-func (v *visits) complete(ctx context.Context, token string, encounter fhir.Record) error {
+func (v *visits) complete(ctx context.Context, who server.Session, encounter fhir.Record) error {
 	id := text(encounter, "id")
-	visit, err := v.load(ctx, token, id)
+	visit, err := v.load(ctx, who, id)
 	if err != nil {
 		return err
 	}
-	form, err := setup.FormInUse(ctx, v.engine, token, "visit-form")
+	if len(visit.Refused) > 0 {
+		return notAllowed // who can't see what is recorded can't tell whether anything is missing
+	}
+	form, err := setup.FormInUse(ctx, v.engine, who.Token, "visit-form")
 	if err != nil {
 		return err // nobody knows what is required
 	}
@@ -352,7 +368,7 @@ func (v *visits) complete(ctx context.Context, token string, encounter fhir.Reco
 	if visit.step(func(s setup.Step) bool { return slices.Contains(s.Parts, "vitals") && !visit.skipped(s) }) != nil {
 		missing(visit.lacking(form.Vitals)...)
 	}
-	unanswered, err := forms.UnansweredIn(ctx, v.engine, token, form, forms.About{Patient: visit.Patient.ID, Visit: id})
+	unanswered, err := forms.UnansweredIn(ctx, v.engine, who.Token, form, forms.About{Patient: visit.Patient.ID, Visit: id})
 	if err != nil {
 		return err
 	}

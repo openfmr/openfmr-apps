@@ -25,6 +25,7 @@ const en = {
   'setup.undo': 'Undo changes',
   'setup.discard': 'Discard draft',
   'setup.draftSaved': 'Only administrators see it until you switch it on.',
+  'setup.notYet': 'The clinic doesn’t work with this yet.',
   'setup.discarded': 'The draft is gone.',
   'setup.switchedOn': 'Screens that are open now change when they are opened again.',
   'setup.leave': 'Your changes are not saved. Leave and lose them?',
@@ -52,12 +53,9 @@ const en = {
   'setup.problem.broken': 'The clinic’s own {what} is damaged, so the usual one is used. Tell your administrator.',
   'setup.problem.not_allowed': 'You are not allowed to see the clinic’s own {what}, so the usual one is used. Tell your administrator.',
   'setup.name.patient-form': 'patient form',
+  'setup.appointments': 'Appointment times and opening hours',
+  'setup.name.appointments': 'opening hours',
   'setup.title': 'Clinic setup',
-  'setup.what': 'What',
-  'setup.now': 'Now in use',
-  'setup.now.own': 'The clinic’s own',
-  'setup.now.usual': 'The usual one',
-  'setup.now.problem': 'Needs attention',
 }
 
 const ar: typeof en = {
@@ -87,6 +85,7 @@ const ar: typeof en = {
   'setup.undo': 'التراجع عن التغييرات',
   'setup.discard': 'حذف المسودة',
   'setup.draftSaved': 'لا يراها إلا المديرون حتى تفعّلها.',
+  'setup.notYet': 'العيادة لا تعمل بهذا بعد.',
   'setup.discarded': 'حُذفت المسودة.',
   'setup.switchedOn': 'الشاشات المفتوحة الآن تتغير عند فتحها من جديد.',
   'setup.leave': 'لم تُحفظ تغييراتك. هل تريد المغادرة وفقدانها؟',
@@ -114,12 +113,9 @@ const ar: typeof en = {
   'setup.problem.broken': 'إعداد العيادة الخاص ({what}) تالف، لذلك يُستخدم الإعداد المعتاد. أخبر المدير.',
   'setup.problem.not_allowed': 'لا يُسمح لك برؤية إعداد العيادة الخاص ({what})، لذلك يُستخدم الإعداد المعتاد. أخبر المدير.',
   'setup.name.patient-form': 'نموذج المريض',
+  'setup.appointments': 'أوقات المواعيد وساعات العمل',
+  'setup.name.appointments': 'ساعات العمل',
   'setup.title': 'إعداد العيادة',
-  'setup.what': 'العنصر',
-  'setup.now': 'المستخدم الآن',
-  'setup.now.own': 'الخاص بالعيادة',
-  'setup.now.usual': 'المعتاد',
-  'setup.now.problem': 'يحتاج إلى انتباه',
 }
 
 export const setup = { en, ar }

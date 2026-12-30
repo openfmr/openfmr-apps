@@ -1,6 +1,7 @@
 package patients
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -12,88 +13,70 @@ import (
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
 
-// A patient and the answers to the clinic's own questions are two records.
-
-const notAllowed = "not_allowed"
-
-// both reads a patient and the answers about them. Whoever may not read the answers still sees
-// the patient, and `problem` says so.
-func both(ctx context.Context, engine *fhir.Client, token, id string) (record, answers fhir.Record, problem string, err error) {
-	var answersErr error
+// both reads a patient, and the answers about them from before they were kept in the patient.
+func both(ctx context.Context, engine *fhir.Client, token, id string) (record fhir.Record, before earlier, err error) {
+	var oldErr error
 	var wait sync.WaitGroup
 	wait.Go(func() { record, err = engine.Read(ctx, token, "Patient", id) })
-	wait.Go(func() { answers, answersErr = forms.Read(ctx, engine, token, forms.About{Patient: id}) })
+	wait.Go(func() { before.answers, before.known, oldErr = forms.Old(ctx, engine, token, id) })
 	wait.Wait()
-	if err == nil && code(answersErr) == notAllowed {
-		return record, nil, notAllowed, nil
-	}
-	return record, answers, "", errors.Join(err, answersErr)
+	return record, before, errors.Join(err, oldErr)
+}
+
+// earlier are answers that are not in the patient yet. If they are not known, this person may not see them.
+type earlier struct {
+	answers fhir.Record
+	known   bool
 }
 
 func show(ctx context.Context, engine *fhir.Client, token, id string) (any, error) {
-	record, answers, problem, err := both(ctx, engine, token, id)
+	record, before, err := both(ctx, engine, token, id)
 	if err != nil {
 		return nil, err
 	}
-	p := patient(record, answers)
-	p.AnswersProblem = problem
-	return p, nil
+	return patient(record, before), nil
 }
 
-// save checks everything first, so that a patient is not saved without what the clinic requires.
-// Then it saves the patient, and then the answers. If only the second fails, the answer says so,
-// and the same form can be sent again.
+// save checks everything first. The patient and the answers to the clinic's own questions are one
+// record, so they are saved together or not at all.
 func save(ctx context.Context, engine *fhir.Client, token, id string, f Form) (any, error) {
-	about, sent := forms.About{Patient: id}, f.sent()
 	var form setup.Form
-	var answers fhir.Record
-	var formErr, answersErr error
+	var record fhir.Record
+	var before earlier
+	var formErr, readErr, oldErr error
 	var wait sync.WaitGroup
 	wait.Go(func() { form, formErr = setup.FormInUse(ctx, engine, token, "patient-form") })
-	wait.Go(func() { answers, answersErr = forms.Read(ctx, engine, token, about) })
+	wait.Go(func() { record, readErr = engine.Read(ctx, token, "Patient", id) })
+	wait.Go(func() { before.answers, before.known, oldErr = forms.Old(ctx, engine, token, id) })
 	wait.Wait()
-	if formErr != nil {
-		return nil, formErr
+	var refused *fhir.Refused
+	if f.Version == "" && errors.As(readErr, &refused) && refused.Status == http.StatusNotFound {
+		readErr = nil // it is new
 	}
-	allowed := code(answersErr) != notAllowed
-	if answersErr != nil && allowed {
-		return nil, answersErr
+	if err := cmp.Or(formErr, readErr, oldErr); err != nil {
+		return nil, err
 	}
 	if err := check(f); err != nil {
 		return nil, err
 	}
-	wrong := f.missing(form.Fields)
-	if allowed {
-		now := forms.ValuesIn(answers)
-		wrong = append(wrong, forms.Check(form.Fields, now, &sent)...)
-		wrong = append(wrong, forms.Unanswered(form.Fields, now, sent.Typed)...)
-	}
+	now, sent := forms.ValuesIn(forms.Of(record, before.answers)), f.sent()
+	wrong := append(f.missing(form.Fields), forms.Check(form.Fields, now, &sent)...)
+	wrong = append(wrong, forms.Unanswered(form.Fields, now, sent.Typed)...)
 	if len(wrong) > 0 {
 		return nil, forms.Refuse(wrong, f.Form, form)
 	}
-	if err := sent.Conflict(forms.ValuesIn(answers)); allowed && err != nil {
-		return nil, err
+	answer := func(record fhir.Record) (bool, error) {
+		return forms.Put(record, before.answers, before.known, form, sent)
 	}
-
 	change := update
 	if f.Version == "" {
 		change = register
 	}
-	record, err := change(ctx, engine, token, id, f)
+	saved, err := change(ctx, engine, token, id, f, answer)
 	if err != nil {
 		return nil, server.Mistakes(err, places)
 	}
-	saved, err := forms.Save(ctx, engine, token, about, form, sent)
-	if err == nil {
-		return patient(record, saved), nil
-	}
-	p := patient(record, answers)
-	if !allowed && !sent.Changes() {
-		return p, nil
-	}
-	p.Read.Answers = sent.Read // nothing that the form knew about them has changed
-	p.AnswersProblem = code(err)
-	return p, nil
+	return patient(saved, before), nil
 }
 
 func (f Form) sent() forms.Sent {
@@ -123,25 +106,4 @@ func (f Form) missing(fields []setup.Field) []string {
 		}
 	}
 	return missing
-}
-
-// code is what the screens call a problem with the answers.
-func code(err error) string {
-	var problem *server.Problem
-	var refused *fhir.Refused
-	switch {
-	case err == nil:
-		return ""
-	case errors.As(err, &problem):
-		return problem.Code
-	case errors.Is(err, fhir.ErrChanged):
-		return "changed_by_someone_else"
-	case errors.Is(err, fhir.ErrUnreachable), errors.Is(err, context.DeadlineExceeded):
-		return "engine_unreachable"
-	case errors.As(err, &refused) && refused.Status == http.StatusForbidden:
-		return notAllowed
-	case errors.As(err, &refused) && refused.Status == http.StatusUnauthorized:
-		return "login_needed"
-	}
-	return "internal"
 }

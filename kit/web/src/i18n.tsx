@@ -59,7 +59,7 @@ export function useText() {
 }
 
 // "en" alone would mean American dates. The browser knows which English a person uses.
-const regional = (language: string) => navigator.languages.find((l) => l.split('-')[0] === language) ?? language
+export const regional = (language: string) => navigator.languages.find((l) => l.split('-')[0] === language) ?? language
 
 /** Shows a FHIR date, which may be only a year or a month. It never shifts to another day. */
 export function formatDate(date: string, language: string) {

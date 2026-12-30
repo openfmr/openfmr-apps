@@ -1,0 +1,579 @@
+{
+ "resourceType": "Bundle",
+ "type": "transaction",
+ "entry": [
+  {
+   "resource": {
+    "resourceType": "Practitioner",
+    "id": "4a54cc33-b01c-5468-976a-b58b81fc3cf4",
+    "active": true,
+    "name": [
+     {
+      "text": "Dana Doctor",
+      "given": [
+       "Dana"
+      ],
+      "family": "Doctor"
+     }
+    ],
+    "extension": [
+     {
+      "url": "https://openfmr.com/fhir/clinic-work",
+      "valueString": "Doctor"
+     },
+     {
+      "url": "https://openfmr.com/fhir/clinic-bookable",
+      "valueBoolean": true
+     }
+    ],
+    "identifier": [
+     {
+      "system": "@ISSUER@",
+      "value": "00000000-0000-4000-8000-000000000003"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Practitioner/4a54cc33-b01c-5468-976a-b58b81fc3cf4"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Practitioner",
+    "id": "240ed436-8da0-50bb-9861-55e38f95aca3",
+    "active": true,
+    "name": [
+     {
+      "text": "Sam Second",
+      "given": [
+       "Sam"
+      ],
+      "family": "Second"
+     }
+    ],
+    "extension": [
+     {
+      "url": "https://openfmr.com/fhir/clinic-work",
+      "valueString": "Doctor"
+     },
+     {
+      "url": "https://openfmr.com/fhir/clinic-bookable",
+      "valueBoolean": true
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Practitioner/240ed436-8da0-50bb-9861-55e38f95aca3"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Practitioner",
+    "id": "8aeacba8-365d-5b96-b507-b0d51ea80eb0",
+    "active": true,
+    "name": [
+     {
+      "text": "Noor Nurse",
+      "given": [
+       "Noor"
+      ],
+      "family": "Nurse"
+     }
+    ],
+    "extension": [
+     {
+      "url": "https://openfmr.com/fhir/clinic-work",
+      "valueString": "Nurse"
+     },
+     {
+      "url": "https://openfmr.com/fhir/clinic-bookable",
+      "valueBoolean": true
+     }
+    ],
+    "identifier": [
+     {
+      "system": "@ISSUER@",
+      "value": "00000000-0000-4000-8000-000000000002"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Practitioner/8aeacba8-365d-5b96-b507-b0d51ea80eb0"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Practitioner",
+    "id": "d373528d-2538-5f00-9036-6bb1cc65af7f",
+    "active": true,
+    "name": [
+     {
+      "text": "Robin Reception",
+      "given": [
+       "Robin"
+      ],
+      "family": "Reception"
+     }
+    ],
+    "extension": [
+     {
+      "url": "https://openfmr.com/fhir/clinic-work",
+      "valueString": "Reception"
+     }
+    ],
+    "identifier": [
+     {
+      "system": "@ISSUER@",
+      "value": "00000000-0000-4000-8000-000000000001"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Practitioner/d373528d-2538-5f00-9036-6bb1cc65af7f"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Basic",
+    "id": "clinic-appointments",
+    "code": {
+     "text": "appointments"
+    },
+    "extension": [
+     {
+      "url": "https://openfmr.com/fhir/clinic-setup",
+      "valueString": "{\"zone\":\"Asia/Kathmandu\",\"minutes\":15,\"week\":[[{\"from\":\"08:00\",\"to\":\"20:00\"}],[{\"from\":\"08:00\",\"to\":\"20:00\"}],[{\"from\":\"08:00\",\"to\":\"20:00\"}],[{\"from\":\"08:00\",\"to\":\"20:00\"}],[{\"from\":\"08:00\",\"to\":\"20:00\"}],[{\"from\":\"08:00\",\"to\":\"20:00\"}],[{\"from\":\"08:00\",\"to\":\"20:00\"}]]}"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Basic/clinic-appointments"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Patient",
+    "id": "62dd302b-d63b-557b-90d1-77e51a67b74f",
+    "active": true,
+    "name": [
+     {
+      "given": [
+       "Maya"
+      ],
+      "family": "Example"
+     }
+    ],
+    "gender": "female",
+    "birthDate": "1984-05-12"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Patient/62dd302b-d63b-557b-90d1-77e51a67b74f"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "AllergyIntolerance",
+    "id": "21138be7-bf14-50b9-93cc-8f052de2a34f",
+    "patient": {
+     "reference": "Patient/62dd302b-d63b-557b-90d1-77e51a67b74f"
+    },
+    "clinicalStatus": {
+     "coding": [
+      {
+       "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+       "code": "active"
+      }
+     ]
+    },
+    "verificationStatus": {
+     "coding": [
+      {
+       "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+       "code": "confirmed"
+      }
+     ]
+    },
+    "criticality": "high",
+    "code": {
+     "text": "Penicillin"
+    },
+    "reaction": [
+     {
+      "manifestation": [
+       {
+        "text": "Rash"
+       }
+      ]
+     }
+    ],
+    "recordedDate": "2026-01-05"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "AllergyIntolerance/21138be7-bf14-50b9-93cc-8f052de2a34f"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Patient",
+    "id": "1569257f-a933-5b10-9897-98eff7f21bad",
+    "active": true,
+    "name": [
+     {
+      "given": [
+       "Tomás"
+      ],
+      "family": "Sample"
+     }
+    ],
+    "gender": "male",
+    "birthDate": "1957-11-02"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Patient/1569257f-a933-5b10-9897-98eff7f21bad"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Patient",
+    "id": "68117835-b7cb-5fb7-9b81-85dc2855f6ad",
+    "active": true,
+    "name": [
+     {
+      "given": [
+       "Aiko"
+      ],
+      "family": "Specimen"
+     }
+    ],
+    "gender": "female",
+    "birthDate": "2019-08-23"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Patient/68117835-b7cb-5fb7-9b81-85dc2855f6ad"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "AllergyIntolerance",
+    "id": "06310c87-1149-5bee-add7-a454cf2c5d4b",
+    "patient": {
+     "reference": "Patient/68117835-b7cb-5fb7-9b81-85dc2855f6ad"
+    },
+    "clinicalStatus": {
+     "coding": [
+      {
+       "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+       "code": "active"
+      }
+     ]
+    },
+    "verificationStatus": {
+     "coding": [
+      {
+       "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+       "code": "confirmed"
+      }
+     ]
+    },
+    "criticality": "high",
+    "code": {
+     "text": "Peanuts"
+    },
+    "reaction": [
+     {
+      "manifestation": [
+       {
+        "text": "Swelling"
+       }
+      ]
+     }
+    ],
+    "recordedDate": "2026-01-05"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "AllergyIntolerance/06310c87-1149-5bee-add7-a454cf2c5d4b"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Patient",
+    "id": "58721acc-bdb3-5d75-adcb-c5819de1b340",
+    "active": true,
+    "name": [
+     {
+      "given": [
+       "Omar"
+      ],
+      "family": "Placeholder"
+     }
+    ],
+    "gender": "male",
+    "birthDate": "1992-02-14"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Patient/58721acc-bdb3-5d75-adcb-c5819de1b340"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Patient",
+    "id": "a1650e5d-5f01-5e85-bda4-a51d1cb1b049",
+    "active": true,
+    "name": [
+     {
+      "given": [
+       "Lena"
+      ],
+      "family": "Made-Up"
+     }
+    ],
+    "gender": "female",
+    "birthDate": "1971-09-30"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Patient/a1650e5d-5f01-5e85-bda4-a51d1cb1b049"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "AllergyIntolerance",
+    "id": "3f2e6a9b-78c3-5d99-9d1d-e5100bb483e9",
+    "patient": {
+     "reference": "Patient/a1650e5d-5f01-5e85-bda4-a51d1cb1b049"
+    },
+    "clinicalStatus": {
+     "coding": [
+      {
+       "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+       "code": "active"
+      }
+     ]
+    },
+    "verificationStatus": {
+     "coding": [
+      {
+       "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+       "code": "confirmed"
+      }
+     ]
+    },
+    "criticality": "low",
+    "code": {
+     "text": "Latex"
+    },
+    "reaction": [
+     {
+      "manifestation": [
+       {
+        "text": "Itching"
+       }
+      ]
+     }
+    ],
+    "recordedDate": "2026-01-05"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "AllergyIntolerance/3f2e6a9b-78c3-5d99-9d1d-e5100bb483e9"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Patient",
+    "id": "e596d4de-ff34-5112-9c16-2861178e983f",
+    "active": true,
+    "name": [
+     {
+      "given": [
+       "Kofi"
+      ],
+      "family": "Fictional"
+     }
+    ],
+    "gender": "male",
+    "birthDate": "2001-12-08"
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Patient/e596d4de-ff34-5112-9c16-2861178e983f"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Appointment",
+    "id": "646b5250-8a2c-5521-b5a4-e8fd36bc42f2",
+    "status": "booked",
+    "start": "@DAY@T10:00:00+05:45",
+    "end": "@DAY@T10:15:00+05:45",
+    "minutesDuration": 15,
+    "reasonCode": [
+     {
+      "text": "Sore throat"
+     }
+    ],
+    "participant": [
+     {
+      "actor": {
+       "reference": "Patient/62dd302b-d63b-557b-90d1-77e51a67b74f"
+      },
+      "status": "accepted"
+     },
+     {
+      "actor": {
+       "reference": "Practitioner/4a54cc33-b01c-5468-976a-b58b81fc3cf4"
+      },
+      "status": "accepted"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Appointment/646b5250-8a2c-5521-b5a4-e8fd36bc42f2"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Appointment",
+    "id": "698c9f1d-da14-545b-b7e3-5264af9918f6",
+    "status": "booked",
+    "start": "@DAY@T11:30:00+05:45",
+    "end": "@DAY@T11:45:00+05:45",
+    "minutesDuration": 15,
+    "reasonCode": [
+     {
+      "text": "Blood pressure"
+     }
+    ],
+    "participant": [
+     {
+      "actor": {
+       "reference": "Patient/1569257f-a933-5b10-9897-98eff7f21bad"
+      },
+      "status": "accepted"
+     },
+     {
+      "actor": {
+       "reference": "Practitioner/4a54cc33-b01c-5468-976a-b58b81fc3cf4"
+      },
+      "status": "accepted"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Appointment/698c9f1d-da14-545b-b7e3-5264af9918f6"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Appointment",
+    "id": "296b7070-c0d0-5916-992e-321e8df7bad7",
+    "status": "booked",
+    "start": "@DAY@T14:00:00+05:45",
+    "end": "@DAY@T14:15:00+05:45",
+    "minutesDuration": 15,
+    "reasonCode": [
+     {
+      "text": "Vaccination"
+     }
+    ],
+    "participant": [
+     {
+      "actor": {
+       "reference": "Patient/68117835-b7cb-5fb7-9b81-85dc2855f6ad"
+      },
+      "status": "accepted"
+     },
+     {
+      "actor": {
+       "reference": "Practitioner/8aeacba8-365d-5b96-b507-b0d51ea80eb0"
+      },
+      "status": "accepted"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Appointment/296b7070-c0d0-5916-992e-321e8df7bad7"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Appointment",
+    "id": "8295418f-f365-50d9-9eae-c9d5faf9dfca",
+    "status": "booked",
+    "start": "@DAY@T16:15:00+05:45",
+    "end": "@DAY@T16:30:00+05:45",
+    "minutesDuration": 15,
+    "reasonCode": [
+     {
+      "text": "Back pain"
+     }
+    ],
+    "participant": [
+     {
+      "actor": {
+       "reference": "Patient/58721acc-bdb3-5d75-adcb-c5819de1b340"
+      },
+      "status": "accepted"
+     },
+     {
+      "actor": {
+       "reference": "Practitioner/240ed436-8da0-50bb-9861-55e38f95aca3"
+      },
+      "status": "accepted"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Appointment/8295418f-f365-50d9-9eae-c9d5faf9dfca"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Appointment",
+    "id": "1749ad8a-4956-5394-bf13-6678c2684f41",
+    "status": "booked",
+    "start": "@DAY@T18:00:00+05:45",
+    "end": "@DAY@T18:15:00+05:45",
+    "minutesDuration": 15,
+    "reasonCode": [
+     {
+      "text": "Skin rash"
+     }
+    ],
+    "participant": [
+     {
+      "actor": {
+       "reference": "Patient/a1650e5d-5f01-5e85-bda4-a51d1cb1b049"
+      },
+      "status": "accepted"
+     },
+     {
+      "actor": {
+       "reference": "Practitioner/4a54cc33-b01c-5468-976a-b58b81fc3cf4"
+      },
+      "status": "accepted"
+     }
+    ]
+   },
+   "request": {
+    "method": "PUT",
+    "url": "Appointment/1749ad8a-4956-5394-bf13-6678c2684f41"
+   }
+  }
+ ]
+}

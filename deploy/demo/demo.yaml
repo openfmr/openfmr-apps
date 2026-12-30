@@ -1,0 +1,226 @@
+# The public demo: one pod with PostgreSQL, the engine, Keycloak and the clinic app, and an HTTPS address.
+# See README.md. PostgreSQL and the engine only listen inside the pod.
+# Nothing is kept: each start of the pod begins with an empty database, and every night it starts again.
+# deploy.sh fills in @HOST@ and @TAG@.
+apiVersion: v1
+kind: Namespace
+metadata: {name: openfmr-demo}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: openfmr-demo, namespace: openfmr-demo}
+spec:
+  replicas: 1 # the login sessions are in memory
+  strategy: {type: Recreate}
+  progressDeadlineSeconds: 900
+  selector: {matchLabels: {app: openfmr-demo}}
+  template:
+    metadata: {labels: {app: openfmr-demo}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, fsGroup: 70, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+      - name: empty # also after a restart of the whole server
+        image: &postgres postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        command: [sh, -c, "find /var/lib/postgresql -mindepth 1 -delete"]
+        volumeMounts: &data [{name: data, mountPath: /var/lib/postgresql}]
+        securityContext: &database {runAsUser: 70, runAsGroup: 70, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        resources: {limits: {cpu: 200m, memory: 64Mi}}
+      - name: postgres # started before the next step, and kept running
+        image: *postgres
+        restartPolicy: Always
+        args: [-c, listen_addresses=127.0.0.1]
+        env: [{name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-demo-database, key: admin}}}]
+        volumeMounts: *data
+        startupProbe: {exec: {command: [pg_isready, -q, -U, postgres, -h, 127.0.0.1]}, periodSeconds: 2, failureThreshold: 60}
+        securityContext: *database
+        resources:
+          requests: {cpu: 50m, memory: 96Mi}
+          limits: {cpu: 500m, memory: 384Mi}
+      # Only these steps get the passwords of the administrator and the owner of the database.
+      - &step
+        name: migrate
+        image: &engine docker.io/library/openfmr-demo-engine:2d9d0e2
+        imagePullPolicy: Never
+        args: [migrate]
+        env: &owner
+        - {name: OPENFMR_ADMIN_DATABASE_URL, valueFrom: {secretKeyRef: {name: openfmr-demo-database, key: admin-url}}}
+        - {name: OPENFMR_OWNER_DATABASE_URL, valueFrom: {secretKeyRef: {name: openfmr-demo-database, key: owner-url}}}
+        - {name: OPENFMR_DATABASE_URL, valueFrom: {secretKeyRef: {name: openfmr-demo-database, key: app-url}}}
+        - {name: OPENFMR_PUBLIC_URL, value: &fhir "http://127.0.0.1:8090"}
+        securityContext: &locked {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        resources: &small
+          requests: {cpu: 20m, memory: 32Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+      - {<<: *step, name: tenant, args: [tenant, create, -slug, demo, -name, "Demo Clinic", -timezone, Asia/Kathmandu]}
+      - {<<: *step, name: issuer, args: [tenant, add-issuer, -slug, demo, -issuer, &issuer "https://@HOST@/auth/realms/clinic", -audience, openfmr, -users, all]}
+      containers:
+      - name: engine
+        image: *engine
+        imagePullPolicy: Never
+        args: [serve]
+        env:
+        - {name: OPENFMR_DATABASE_URL, valueFrom: {secretKeyRef: {name: openfmr-demo-database, key: app-url}}}
+        - {name: OPENFMR_PUBLIC_URL, value: *fhir}
+        - {name: OPENFMR_LISTEN, value: "127.0.0.1:8090"}
+        securityContext: *locked
+        resources: *small
+      - name: login
+        image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+        # Its own small database is inside the container. The settings are read again at each start.
+        args: [start, --import-realm]
+        env:
+        - {name: KC_DB, value: dev-file}
+        - {name: KC_CACHE, value: local}
+        - {name: KC_HTTP_ENABLED, value: "true"}
+        - {name: KC_HTTP_PORT, value: "8081"}
+        - {name: KC_HTTP_RELATIVE_PATH, value: /auth}
+        - {name: KC_HOSTNAME, value: "https://@HOST@/auth"}
+        - {name: KC_PROXY_HEADERS, value: xforwarded}
+        - {name: JAVA_OPTS_KC_HEAP, value: "-Xms64m -Xmx384m"}
+        - {name: CLINIC_ADDRESS, value: "https://@HOST@"}
+        - {name: CLINIC_SECRET, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: clinic}}}
+        - {name: SEED_SECRET, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: seed}}}
+        - {name: ADMINISTRATOR_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: administrator}}}
+        ports: [{containerPort: 8081}]
+        startupProbe: {httpGet: {path: /auth/realms/clinic, port: 8081}, periodSeconds: 5, failureThreshold: 144}
+        volumeMounts: [{name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}]
+        securityContext: {runAsUser: 1000, runAsGroup: 0, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        resources:
+          requests: {cpu: 50m, memory: 512Mi}
+          limits: {cpu: 1500m, memory: 900Mi}
+      - name: clinic
+        image: docker.io/library/openfmr-demo-clinic:@TAG@
+        imagePullPolicy: Never
+        env:
+        - {name: CLINIC_LISTEN, value: ":8080"}
+        - {name: CLINIC_PUBLIC_URL, value: "https://@HOST@"}
+        - {name: CLINIC_FHIR_URL, value: "http://127.0.0.1:8090/demo/fhir"}
+        - {name: CLINIC_LOGIN_ISSUER, value: *issuer}
+        - {name: CLINIC_LOGIN_SECRET, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: clinic}}}
+        ports: [{containerPort: 8080}]
+        readinessProbe: {httpGet: {path: /livez, port: 8080}, periodSeconds: 10}
+        livenessProbe: {httpGet: {path: /livez, port: 8080}, periodSeconds: 20, failureThreshold: 5}
+        securityContext: *locked
+        resources: *small
+      - name: people
+        image: *postgres # it has a shell and wget
+        command: [sh, /demo/seed.sh]
+        env:
+        - {name: SEED_SECRET, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: seed}}}
+        - {name: ISSUER, value: *issuer}
+        volumeMounts: [{name: people, mountPath: /demo, readOnly: true}]
+        securityContext: *database
+        resources:
+          requests: {cpu: 5m, memory: 8Mi}
+          limits: {cpu: 100m, memory: 32Mi}
+      volumes:
+      - {name: data, emptyDir: {sizeLimit: 2Gi}}
+      - {name: realm, secret: {secretName: openfmr-demo-realm}}
+      - {name: people, configMap: {name: openfmr-demo-people}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openfmr-demo, namespace: openfmr-demo}
+spec:
+  # The engine and the seed reach the login server at its public address while the pod still starts.
+  publishNotReadyAddresses: true
+  selector: {app: openfmr-demo}
+  ports: [{name: clinic, port: 80, targetPort: 8080}, {name: login, port: 81, targetPort: 8081}]
+---
+# The gateway comes in. The pod itself reaches only names and the gateway, not the other projects or the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: openfmr-demo, namespace: openfmr-demo}
+spec:
+  podSelector: {matchLabels: {app: openfmr-demo}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from: &gateway
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {app.kubernetes.io/name: traefik}}
+    ports: [{port: 8080}, {port: 8081}]
+  egress:
+  - to: *gateway
+  - to:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {k8s-app: kube-dns}}
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: https-only, namespace: openfmr-demo}
+spec: {redirectScheme: {scheme: https, permanent: true}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: not-too-many, namespace: openfmr-demo}
+spec: {rateLimit: {average: 30, burst: 150}}
+---
+# Search engines should show the website, not the login page.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: not-in-searches, namespace: openfmr-demo}
+spec: {headers: {customResponseHeaders: {X-Robots-Tag: "noindex, nofollow"}}}
+---
+# Of the login server only these two paths are public, not its administration.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openfmr-demo
+  namespace: openfmr-demo
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openfmr-demo-https-only@kubernetescrd,openfmr-demo-not-too-many@kubernetescrd,openfmr-demo-not-in-searches@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: "@HOST@"
+    http:
+      paths:
+      - {path: /auth/realms/clinic, pathType: Prefix, backend: {service: {name: openfmr-demo, port: {name: login}}}}
+      - {path: /auth/resources, pathType: Prefix, backend: {service: {name: openfmr-demo, port: {name: login}}}}
+      - {path: /, pathType: Prefix, backend: {service: {name: openfmr-demo, port: {name: clinic}}}}
+  tls: [{hosts: ["@HOST@"], secretName: openfmr-demo-tls}]
+---
+# Every night the demo starts again, without what visitors typed.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: openfmr-demo-reset, namespace: openfmr-demo}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: openfmr-demo-reset, namespace: openfmr-demo}
+rules: [{apiGroups: [apps], resources: [deployments], resourceNames: [openfmr-demo], verbs: [get, patch]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: openfmr-demo-reset, namespace: openfmr-demo}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: openfmr-demo-reset}
+subjects: [{kind: ServiceAccount, name: openfmr-demo-reset, namespace: openfmr-demo}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: openfmr-demo-reset, namespace: openfmr-demo}
+spec:
+  schedule: "15 0 * * *"
+  timeZone: Asia/Kathmandu # so that the made-up appointments are those of today
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      template:
+        spec:
+          serviceAccountName: openfmr-demo-reset
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+          containers:
+          - name: reset
+            image: alpine/k8s:1.37.3
+            command: [kubectl, -n, openfmr-demo, rollout, restart, deployment/openfmr-demo]
+            env: [{name: HOME, value: /tmp}]
+            securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+            resources: {limits: {cpu: 200m, memory: 128Mi}}

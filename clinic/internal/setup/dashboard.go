@@ -14,7 +14,7 @@ func init() {
 
 // The names are those of the contract, and the roles those of clinic/web/src/roles.ts.
 var (
-	dashboardBlocks = []string{"notice", "find", "unfinished", "today", "recent", "numbers", "shortcuts"}
+	dashboardBlocks = []string{"notice", "find", "unfinished", "today", "appointments", "recent", "numbers", "shortcuts"}
 	dashboardRoles  = []string{"staff", "nurse", "doctor", "administrator"}
 )
 

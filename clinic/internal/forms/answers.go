@@ -1,8 +1,8 @@
 // Package forms keeps the answers to the questions that a clinic added to its own forms.
 //
-// All answers about one patient, or in one visit, are one QuestionnaireResponse. Its id follows
-// from the patient or visit, so that repeating a save never makes a second one. Each answer
-// carries its question, so that it can be read after the clinic took the question out.
+// All answers in one visit are one QuestionnaireResponse. Its id follows from the visit, so that
+// repeating a save never makes a second one. Those about a patient are in the patient: see
+// patient.go. Each answer carries its question, so that it can be read after the clinic took the question out.
 package forms
 
 import (
@@ -24,7 +24,7 @@ import (
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 )
 
-// About says whose answers they are. Without a visit they are about the patient alone.
+// About says whose answers they are. Without a visit they are those about the patient from before S3.
 type About struct{ Patient, Visit string }
 
 func (a About) recordID() string {

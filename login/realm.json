@@ -1,0 +1,567 @@
+{
+  "realm": "clinic",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 600,
+  "ssoSessionIdleTimeout": 3600,
+  "ssoSessionMaxLifespan": 43200,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "en",
+    "ar"
+  ],
+  "defaultLocale": "en",
+  "roles": {
+    "realm": [
+      {
+        "name": "staff"
+      },
+      {
+        "name": "nurse"
+      },
+      {
+        "name": "doctor"
+      },
+      {
+        "name": "administrator"
+      }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "user/Patient.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Appointment.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Schedule.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Encounter.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Observation.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Observation.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/ClinicalImpression.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/ClinicalImpression.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Condition.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Condition.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/QuestionnaireResponse.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/QuestionnaireResponse.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/AllergyIntolerance.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/AllergyIntolerance.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/MedicationRequest.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/MedicationRequest.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Practitioner.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Practitioner.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Questionnaire.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Questionnaire.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/PlanDefinition.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/PlanDefinition.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Basic.rs",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "user/Basic.crus",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    }
+  ],
+  "scopeMappings": [
+    {
+      "clientScope": "user/Patient.crus",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor",
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/Appointment.crus",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor",
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/Schedule.crus",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor",
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/Encounter.crus",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor",
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/Observation.crus",
+      "roles": [
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/Observation.rs",
+      "roles": [
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/ClinicalImpression.crus",
+      "roles": [
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/ClinicalImpression.rs",
+      "roles": [
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/Condition.crus",
+      "roles": [
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/Condition.rs",
+      "roles": [
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/QuestionnaireResponse.crus",
+      "roles": [
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/QuestionnaireResponse.rs",
+      "roles": [
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/AllergyIntolerance.rs",
+      "roles": [
+        "staff",
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/AllergyIntolerance.crus",
+      "roles": [
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/MedicationRequest.rs",
+      "roles": [
+        "nurse",
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/MedicationRequest.crus",
+      "roles": [
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/Practitioner.rs",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/Practitioner.crus",
+      "roles": [
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/Questionnaire.rs",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/Questionnaire.crus",
+      "roles": [
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/PlanDefinition.rs",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/PlanDefinition.crus",
+      "roles": [
+        "administrator"
+      ]
+    },
+    {
+      "clientScope": "user/Basic.rs",
+      "roles": [
+        "staff",
+        "nurse",
+        "doctor"
+      ]
+    },
+    {
+      "clientScope": "user/Basic.crus",
+      "roles": [
+        "administrator"
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "openfmr-clinic",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "for-trying-out-only",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "${CLINIC_ADDRESS}/api/login/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${CLINIC_ADDRESS}/"
+      },
+      "defaultClientScopes": [
+        "user/Patient.crus",
+        "user/Appointment.crus",
+        "user/Schedule.crus",
+        "user/Encounter.crus",
+        "user/Observation.crus",
+        "user/Observation.rs",
+        "user/ClinicalImpression.crus",
+        "user/ClinicalImpression.rs",
+        "user/Condition.crus",
+        "user/Condition.rs",
+        "user/QuestionnaireResponse.crus",
+        "user/QuestionnaireResponse.rs",
+        "user/AllergyIntolerance.rs",
+        "user/AllergyIntolerance.crus",
+        "user/MedicationRequest.rs",
+        "user/MedicationRequest.crus",
+        "user/Practitioner.rs",
+        "user/Practitioner.crus",
+        "user/Questionnaire.rs",
+        "user/Questionnaire.crus",
+        "user/PlanDefinition.rs",
+        "user/PlanDefinition.crus",
+        "user/Basic.rs",
+        "user/Basic.crus"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "person",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-full-name-mapper",
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "engine",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "openfmr",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "reception",
+      "firstName": "Robin",
+      "lastName": "Reception",
+      "email": "reception@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "reception-practice",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "staff"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "nurse",
+      "firstName": "Noor",
+      "lastName": "Nurse",
+      "email": "nurse@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nurse-practice",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "nurse"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "username": "doctor",
+      "firstName": "Dana",
+      "lastName": "Doctor",
+      "email": "doctor@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "doctor-practice",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "doctor"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "username": "administrator",
+      "firstName": "Alex",
+      "lastName": "Administrator",
+      "email": "administrator@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "administrator-practice",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "administrator"
+      ]
+    }
+  ]
+}

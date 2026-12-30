@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openfmr/openfmr-apps/kit/fhir"
@@ -25,8 +26,11 @@ type Config struct {
 	Screens  fs.FS    // the built screens, with an index.html
 	Login    Login
 	Sessions Store
-	Log      *slog.Logger
-	Look     *theme.Look // of the theme folder; the default look if nil
+	// Who finds the clinic's own record of a person who logs in. It may be nil. A login never fails
+	// because of it: if it finds nobody, the person has no record.
+	Who  func(ctx context.Context, s Session) (practitioner, name string, err error)
+	Log  *slog.Logger
+	Look *theme.Look // of the theme folder; the default look if nil
 	// LookCache is a file that keeps the look a clinic chose on screen, so that the login screen
 	// has it after a restart too. It may be empty.
 	LookCache string
@@ -39,6 +43,9 @@ type App struct {
 	handler http.Handler
 	cookie  string
 	looks   *looks
+
+	renewing sync.Mutex
+	renewals map[string]*renewal
 }
 
 // New returns an app that has its login and screens, and nothing else yet.
@@ -56,7 +63,7 @@ func New(c Config) (*App, error) {
 	if c.Look == nil {
 		c.Look = theme.Default()
 	}
-	a := &App{Config: c, mux: http.NewServeMux(), cookie: "openfmr_session", looks: newLooks(c.Look, c.LookCache)}
+	a := &App{Config: c, mux: http.NewServeMux(), cookie: "openfmr_session", looks: newLooks(c.Look, c.LookCache), renewals: map[string]*renewal{}}
 	a.recallLook()
 	if a.secure() {
 		a.cookie = "__Host-openfmr_session" // browsers then refuse it from other subdomains
@@ -181,6 +188,7 @@ func (a *App) setCookie(w http.ResponseWriter, value string, maxAge int) {
 // start begins a session. An older one of the same browser ends.
 func (a *App) start(w http.ResponseWriter, r *http.Request, s Session) error {
 	a.end(r)
+	a.recognise(r.Context(), &s)
 	id, err := a.Sessions.Create(r.Context(), s)
 	if err != nil {
 		return err
@@ -209,9 +217,9 @@ func (a *App) session(w http.ResponseWriter, r *http.Request) (Session, bool) {
 		Fail(w, http.StatusUnauthorized, "login_needed")
 		return Session{}, false
 	}
-	s, found, err := a.Sessions.Get(r.Context(), c.Value)
+	s, found, err := a.current(r.Context(), c.Value)
 	if err != nil {
-		Fail(w, http.StatusServiceUnavailable, "internal")
+		noSession(w, err)
 		return Session{}, false
 	}
 	if !found {
@@ -220,22 +228,41 @@ func (a *App) session(w http.ResponseWriter, r *http.Request) (Session, bool) {
 	return s, found
 }
 
+// noSession says that nobody knows just now whether the person is logged in. The session stays.
+func noSession(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrLoginServer) {
+		Fail(w, http.StatusBadGateway, "login_unreachable")
+		return
+	}
+	Fail(w, http.StatusServiceUnavailable, "internal")
+}
+
 func (a *App) showSession(w http.ResponseWriter, r *http.Request) {
 	answer := map[string]any{"login": a.Login.Kind(), "loggedIn": false}
 	if c, err := r.Cookie(a.cookie); err == nil {
-		s, found, err := a.Sessions.Get(r.Context(), c.Value)
+		s, found, err := a.current(r.Context(), c.Value)
 		if err != nil {
-			Fail(w, http.StatusServiceUnavailable, "internal")
+			noSession(w, err)
 			return
 		}
 		if found {
-			answer["loggedIn"], answer["userName"], answer["rights"], answer["role"] = true, s.UserName, s.Rights, s.Role
+			answer["loggedIn"], answer["userName"], answer["rights"] = true, s.UserName, s.Rights
+			answer["roles"], answer["person"], answer["practitioner"] = s.Roles, s.Person.Key(), s.Practitioner
+			if s.Unlinked && s.Person.Issuer != PracticeIssuer {
+				answer["loginCode"] = s.Person.Subject
+			}
 		}
 	}
 	Send(w, http.StatusOK, answer)
 }
 
 func (a *App) endSession(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(a.cookie); err == nil {
+		if s, found, err := a.Sessions.Get(r.Context(), c.Value); err == nil && found {
+			a.end(r) // first here, because the login server may be slow
+			a.leave(r, s)
+		}
+	}
 	a.forget(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }

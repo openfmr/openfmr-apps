@@ -14,11 +14,12 @@
 | [S2-E](S2-E.md) | Dashboard | S2-0 | Merged and reviewed |
 | [S2-F](S2-F.md) | Setup of workflow | S2-0 | Merged and reviewed |
 | [S2-G](S2-G.md) | Theme editor | S1-D, S2-0 | Merged and reviewed |
-| [S3-0](S3-0.md) | Integrator: places for the S3 lanes to plug in | The check of S2 | Waits |
-| [S3-A](S3-A.md) | Login server and four roles | S3-0 | Waits |
-| [S3-B](S3-B.md) | Appointments and check-in | S3-0 | Waits |
-| [S3-C](S3-C.md) | Allergies and prescriptions | S3-0 | Waits |
+| [S2-setup](S2-setup.md) | Finding the way through Clinic setup | S2-E | Built, needs a review |
+| [S3-0](S3-0.md) | Integrator: places for the S3 lanes to plug in | – | Built, needs a review |
+| [S3-A](S3-A.md) | Login server and four roles | S3-0 | Built, needs a review |
+| [S3-B](S3-B.md) | Appointments and check-in | S3-0 | Built, needs a review |
+| [S3-C](S3-C.md) | Allergies and prescriptions | S3-0 | Built, needs a review |
 
-**What S2 still needs before it ends is in [the handoff of the integrator](S2-integrator.md).**
+**S2 has not passed its check with people.** The maintainer postponed it on 2026-12-29, so that S3 can begin. What is open is in [the handoff of the integrator](S2-integrator.md).
 
 "Free" means that nobody has the branch `task/<name>`. Check with `git branch --list 'task/*'`. The integrator changes this table when merging, and writes the next sprint's tasks before the current one ends. Later sprints are in [the plan](../plan.md).
