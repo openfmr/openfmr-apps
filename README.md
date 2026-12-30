@@ -50,6 +50,7 @@ There, allow the address `/api/login/callback` of the app, and give each role th
 - **Languages:** English and Arabic, also on a phone. A native speaker has not checked the Arabic yet.
 - **Your own look:** an administrator changes name, logo, colours, font, spacing and menu under **Clinic setup**, with a preview. Colours that are hard to read are refused, and a near one is suggested. The login screen shows the look too. Set `CLINIC_LOOK_CACHE` to the name of a file if it should do so right after a restart, before anybody has logged in; `scripts/dev.sh` does.
 - **A look from a folder:** `CLINIC_THEME=themes/example scripts/dev.sh` starts the app with another look. Copy that folder to make your own, also with a font file, an icon or your own styles. What is chosen on screen goes over it.
+- **Marketplace:** ready-made looks, forms, visit steps and start pages from others, in *Clinic setup*. What an administrator chooses or buys installs itself and works at once; the clinic's name and logo stay, and earlier versions can be opened again. The same parts can be saved as a file and opened in another clinic. Not online yet; see [how to try it](docs/marketplace.md).
 
 Without a login server there is only the practice login, which lets everybody in and works on your own computer only. The patient portal, admin console, automation and device connections are [planned](docs/plan.md).
 
@@ -58,6 +59,7 @@ Without a login server there is only the practice login, which lets everybody in
 | Folder | |
 |---|---|
 | `clinic` | The clinic app: a small Go server, and React screens in `clinic/web` |
+| `market` | [The marketplace](docs/marketplace.md): people send in ready-made parts, others review them, and clinics get or buy them |
 | `kit` | What every app shares: the engine client, login sessions, translations, buttons and fields |
 | `themes` | An example of a clinic's own look |
 | `deploy/demo` | The public demo, and how to put it on a server. See [its README](deploy/demo/README.md) |

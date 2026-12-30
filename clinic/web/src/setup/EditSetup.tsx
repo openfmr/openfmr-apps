@@ -3,7 +3,8 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { MyRole } from '../roles'
 import './appointmentsText'
 import { useSetups } from './InUse'
-import { sameSetup as same, type Both, type Kind, type Saved } from './setups'
+import { FromElsewhere } from './FromElsewhere'
+import { draftWaits, sameSetup as same, type Both, type Kind, type Saved } from './setups'
 
 type Older<S> = { versions: Saved<S>[]; cursor: string }
 
@@ -182,6 +183,7 @@ export default function EditSetup<S>({ kind }: { kind: Kind<S> }) {
                 {kind.starts.map((s) => <Button key={s.label} kind="other" onClick={() => change(s.setup)}>{t(s.label)}</Button>)}
               </div>
             </Panel>
+            {kind.shared && <FromElsewhere kind={kind} shown={shown} edited={edited} draft={draftWaits(kind, both)} onChange={change} onInstalled={async () => void (await Promise.all([read(), reload()]))} />}
             {older && older.versions.length > 0 && (
               <Panel title={t('setup.versions')}>
                 <table role="table" className="table field-table">

@@ -15,18 +15,20 @@ import (
 
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/setups"
 )
 
 const (
 	part    = "https://openfmr.com/fhir/clinic-setup" // the extension that holds the setup
-	maxSize = 200 << 10
+	maxSize = setups.MaxSize
 )
+
+// firstSave lets one first save through at a time, because the engine can't refuse a second one.
+// Between several copies of this program, CreateFixed repairs what it can.
+var firstSave sync.Mutex
 
 type store struct {
 	engine *fhir.Client
-	// first lets one first save through at a time, because the engine can't refuse a second one.
-	// Between several copies of this program, CreateFixed repairs what it can.
-	first sync.Mutex
 }
 
 // Used is a setup that other parts of the server work with.
@@ -289,6 +291,70 @@ func (s *store) version(r *http.Request, who server.Session) (any, error) {
 	return understand(k, record), nil
 }
 
+// Check returns a setup from elsewhere, such as the marketplace, as this app understands it.
+func Check(name string, setup json.RawMessage) (json.RawMessage, error) {
+	k, known := kinds[name]
+	if !known {
+		return nil, notFound
+	}
+	return checked(k, setup)
+}
+
+// Install switches on a setup from elsewhere. What belongs to this clinic alone stays, such as its name
+// and logo. A draft that somebody saved stays too, and so do all earlier versions.
+func Install(ctx context.Context, engine *fhir.Client, who server.Session, name string, setup json.RawMessage) error {
+	k, known := kinds[name]
+	if !known {
+		return notFound
+	}
+	s := &store{engine: engine}
+	now, err := s.current(ctx, who, k, name)
+	if err != nil {
+		return err
+	}
+	if setup, err = keepOwn(k, now.Setup, setup); err != nil {
+		return err
+	}
+	if setup, err = checked(k, setup); err != nil {
+		return err
+	}
+	// What was switched on by hand is still there as a draft. It would look like a change that waits,
+	// and switching it on would undo this. A draft that says something else belongs to somebody.
+	draft, err := s.read(ctx, who, k, recordID(name, true))
+	if err != nil {
+		return err
+	}
+	if left := understand(k, draft).Setup; now.Setup != nil && left != nil && same(left, now.Setup) {
+		if _, err := s.write(ctx, who, name, k, true, nil, fhir.Version(draft)); err != nil {
+			return err
+		}
+	}
+	_, err = s.write(ctx, who, name, k, false, setup, now.Version)
+	return err
+}
+
+func keepOwn(k kind, now, next json.RawMessage) (json.RawMessage, error) {
+	if len(k.own) == 0 || now == nil {
+		return next, nil
+	}
+	var from, to map[string]json.RawMessage
+	if json.Unmarshal(now, &from) != nil || json.Unmarshal(next, &to) != nil {
+		return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid"}
+	}
+	for _, name := range k.own {
+		if value, has := from[name]; has {
+			to[name] = value
+		}
+	}
+	return setups.Write(to)
+}
+
+// MayChange says whether this person may change this part of the clinic. The engine decides anyway.
+func MayChange(who server.Session, name string) bool {
+	k, known := kinds[name]
+	return known && who.May("u", k.recordType)
+}
+
 // short leaves out the large parts that only the editor needs.
 func (k kind) short(s saved) saved {
 	if k.brief != nil && s.Setup != nil {
@@ -321,9 +387,9 @@ func (s *store) write(ctx context.Context, who server.Session, name string, k ki
 	}
 	fill(record, name, k, draft, setup)
 	if first {
-		s.first.Lock()
+		firstSave.Lock()
 		record, err = s.engine.CreateFixed(ctx, who.Token, id, record)
-		s.first.Unlock()
+		firstSave.Unlock()
 	} else {
 		record, err = s.engine.Update(ctx, who.Token, record)
 	}
@@ -426,17 +492,14 @@ func checked(k kind, setup json.RawMessage) (json.RawMessage, error) {
 	if len(wrong) > 0 {
 		return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: wrong}
 	}
-	// Not json.Marshal, which writes "&" as six characters.
-	var text bytes.Buffer
-	e := json.NewEncoder(&text)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(understood); err != nil {
+	text, err := setups.Write(understood)
+	if err != nil {
 		return nil, err
 	}
-	if text.Len() > maxSize {
+	if len(text) > maxSize {
 		return nil, &server.Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large"}
 	}
-	return json.RawMessage(bytes.TrimSpace(text.Bytes())), nil
+	return text, nil
 }
 
 // same compares two setups, whatever their spaces are.

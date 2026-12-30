@@ -18,10 +18,10 @@ import (
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/dates"
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
-	"github.com/openfmr/openfmr-apps/clinic/internal/vitals"
-	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/vitals"
+	"github.com/openfmr/openfmr-apps/kit/words"
 )
 
 const (

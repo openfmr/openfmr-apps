@@ -13,9 +13,9 @@ import (
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/dates"
 	"github.com/openfmr/openfmr-apps/clinic/internal/medicines"
-	"github.com/openfmr/openfmr-apps/clinic/internal/vitals"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/vitals"
 )
 
 // Part is one vital sign, note, diagnosis or prescription. Of a prescription it holds only the name

@@ -14,6 +14,7 @@ export const workflow: Kind<Workflow> = {
   recordType: 'PlanDefinition',
   title: 'setup.workflow',
   usual: usualWorkflow,
+  shared: { own: [] },
   starts: [
     { label: 'setup.start.usualVisit', setup: usualWorkflow },
     { label: 'setup.start.nurseDoctor', setup: { types: [{ id: 'visit', steps: nurseThenDoctor }] } },

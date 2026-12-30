@@ -2,18 +2,23 @@
 # Every check. The browser tests use a fresh engine and a real Chrome.
 # Parts that don't need each other run at the same time. What you add goes to the browser tests:
 #   scripts/test.sh --project=login --no-deps
+# With something added, the marketplace's own browser tests are left out.
 set -eu
 # The engine gets this port and the app the next one. The login server gets the third after it, and the
-# app that uses it the fourth. Choose another to test two worktrees at once.
+# app that uses it the fourth. The marketplace gets the fifth, and the imitation of the payment service
+# the sixth. Choose another to test two worktrees at once.
 export OPENFMR_TEST_PORT="${OPENFMR_TEST_PORT:-8092}"
 cd "$(dirname "$0")/.."
 logs=$(mktemp -d)
 export CLINIC_LOGIN_PORT=$((OPENFMR_TEST_PORT + 3))
+market=http://127.0.0.1:$((OPENFMR_TEST_PORT + 5))
+paygate_port=$((OPENFMR_TEST_PORT + 6))
 login_app=http://127.0.0.1:$((OPENFMR_TEST_PORT + 4))
 test_engine() { CLINIC_PUBLIC_URL=$login_app docker compose -f compose.test.yaml -f compose.login.yaml "$@"; }
-app_pid= login_app_pid=
+pids=
 cleanup() {
-  [ -z "$app_pid" ] || kill "$app_pid" "$login_app_pid" 2>/dev/null || true
+  # shellcheck disable=SC2086
+  [ -z "$pids" ] || kill $pids 2>/dev/null || true
   [ -z "$ours" ] || test_engine down -v >/dev/null 2>&1 || true
   rm -rf "$logs"
 }
@@ -34,10 +39,10 @@ ours=yes
 
 check() { go vet "$@" && go test -race "$@"; }
 go_checks() {
-  unformatted=$(gofmt -l clinic kit)
+  unformatted=$(gofmt -l clinic kit market)
   [ -z "$unformatted" ] || { echo "Run gofmt -w on: $unformatted"; return 1; }
   # shellcheck disable=SC2046
-  check $(go list ./... | grep -vE '/clinic(/web)?$')
+  check $(go list ./... | grep -vE '/(clinic|market)(/web)?$')
 }
 start_engine() {
   test_engine up -d --wait || return 1
@@ -51,8 +56,9 @@ start_engine() {
 }
 # The program holds the screens inside, so its own packages are checked after they are built.
 screens() {
-  pnpm install --frozen-lockfile && pnpm exec tsc -p clinic/e2e && pnpm build && pnpm size &&
-    check ./clinic ./clinic/web && go build -o bin/clinic ./clinic
+  pnpm install --frozen-lockfile && pnpm exec tsc -p clinic/e2e && pnpm exec tsc -p market/e2e && pnpm build && pnpm size &&
+    check ./clinic ./clinic/web ./market ./market/web && go build -o bin/ ./clinic ./market &&
+    scripts/releases.sh "$logs/releases"
 }
 
 go_checks >"$logs/go" 2>&1 & go_pid=$!
@@ -71,16 +77,26 @@ app=http://127.0.0.1:$((OPENFMR_TEST_PORT + 1))
 CLINIC_LISTEN=${app#http://} CLINIC_PUBLIC_URL=$app \
   CLINIC_FHIR_URL=http://127.0.0.1:$OPENFMR_TEST_PORT/demo/fhir \
   CLINIC_PRACTICE_TOKEN_URL=http://127.0.0.1:$OPENFMR_TEST_PORT/dev/token \
-  bin/clinic >"$logs/app" 2>&1 & app_pid=$!
+  CLINIC_MARKET_URL=$market \
+  bin/clinic >"$logs/app" 2>&1 & app_pid=$! pids=$!
 CLINIC_LISTEN=${login_app#http://} CLINIC_PUBLIC_URL=$login_app \
   CLINIC_FHIR_URL=http://127.0.0.1:$OPENFMR_TEST_PORT/demo/fhir \
   CLINIC_LOGIN_ISSUER=http://127.0.0.1:$CLINIC_LOGIN_PORT/realms/clinic CLINIC_LOGIN_SECRET=for-trying-out-only \
-  bin/clinic >"$logs/login-app" 2>&1 & login_app_pid=$!
+  bin/clinic >"$logs/login-app" 2>&1 & pids="$pids $!"
+node market/try/paygate.mjs "$paygate_port" >"$logs/paygate" 2>&1 & pids="$pids $!"
+MARKET_LISTEN=${market#http://} MARKET_PUBLIC_URL=$market MARKET_DATA=$logs/market.db MARKET_CURRENCY=NPR \
+  MARKET_RELEASES=$logs/releases MARKET_ESEWA_URL=http://127.0.0.1:$paygate_port MARKET_ESEWA_CODE=EPAYTEST MARKET_ESEWA_SECRET=for-trying-out-only \
+  MARKET_PAYGATE_URL=http://127.0.0.1:$paygate_port MARKET_PAYGATE_KEY=for-trying-out-only \
+  bin/market >"$logs/market" 2>&1 & pids="$pids $!"
 tries=0
-until curl -sf "$app/livez" && curl -sf "$login_app/livez"; do
+until curl -sf "$app/livez" && curl -sf "$login_app/livez" && curl -sf "$market/livez"; do
   tries=$((tries + 1))
-  { [ $tries -lt 50 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app"; exit 1; }
+  { [ $tries -lt 50 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app" "$logs/market"; exit 1; }
   sleep 0.1
 done
+market_tests() { [ $# -gt 0 ] || pnpm e2e:market; }
+market_tests "$@" >"$logs/market-tests" 2>&1 & market_tests_pid=$!
 pnpm e2e "$@" || { failed=1; echo "The app's log:"; tail -n 40 "$logs/app" "$logs/login-app"; }
+finish market-tests $market_tests_pid
+[ $failed = 0 ] || tail -n 40 "$logs/market"
 exit $failed

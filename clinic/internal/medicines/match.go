@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/openfmr/openfmr-apps/clinic/internal/words"
+	"github.com/openfmr/openfmr-apps/kit/words"
 	"golang.org/x/text/unicode/norm"
 )
 

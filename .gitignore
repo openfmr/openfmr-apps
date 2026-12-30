@@ -7,3 +7,7 @@ test-results/
 .env
 *.test
 *.out
+/market/web/dist/*
+!/market/web/dist/.gitkeep
+*.db
+*.db-*

@@ -14,9 +14,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/dates"
-	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/words"
 )
 
 const (

@@ -22,10 +22,11 @@ OpenFMR applications are ready-to-use apps on top of the [OpenFMR engine](https:
 |---|---|
 | `scripts/dev.sh` | Start the engine and the clinic app at http://127.0.0.1:8091 |
 | `scripts/test.sh` | Every check, with a fresh engine and a real Chrome |
+| `scripts/market.sh` | Start the marketplace at http://127.0.0.1:8089, with examples and imitations of eSewa and Paygate |
 | `go test ./...` | Only the Go tests. Run `pnpm build` once before |
 | `pnpm --filter ./clinic/web dev` | Screens that reload as you type, at http://127.0.0.1:5173, next to a running `scripts/dev.sh` |
 
-Ports: 8090 engine and 8091 clinic for development; 8092 to 8094 for tests. 8080 and 18080 belong to the engine's own developers, and so do the Docker projects `openfmr` and `openfmr-bench`.
+Ports: 8090 engine and 8091 clinic for development; 8089 marketplace and 8087 imitated payments for development; 8092 to 8098 for tests. 8080 and 18080 belong to the engine's own developers, and so do the Docker projects `openfmr` and `openfmr-bench`.
 
 ## Who owns which files
 
@@ -33,6 +34,7 @@ Ports: 8090 engine and 8091 clinic for development; 8092 to 8094 for tests. 8080
 |---|---|
 | Kit | `kit` |
 | Clinic: patients | `clinic/internal/patients`, `clinic/web/src/patients`, `clinic/e2e/patients*` |
+| Marketplace | `market`, `clinic/internal/market`, `clinic/web/src/setup/FromElsewhere.tsx`, `docs/marketplace.md` |
 | Clinic: visits | `clinic/internal/visits`, `clinic/web/src/visits`, `clinic/e2e/visits*` |
 
 Each area has its own `text.ts` for its words and `index.tsx` for its addresses, so a new screen touches no shared file.
@@ -44,7 +46,7 @@ Each area has its own `text.ts` for its words and `index.tsx` for its addresses,
 1. Take a task from [docs/tasks](docs/tasks/README.md) whose dependencies are done.
 2. Claim it: `git worktree add -b task/S1-A ../openfmr-apps-S1-A`. **If the branch exists, someone has it.**
 3. Build against `clinic/api/openapi.json`. If it is wrong, ask the integrator; don't differ from it.
-4. Give your worktree its own test ports, so that several people can test at the same time: `OPENFMR_TEST_PORT=8102 scripts/test.sh` uses 8102 to 8104. S3-0 has 8152, S3-A 8162, S3-B 8102, S3-C 8112, reviews 8132 and the integrator 8092. Only the integrator runs `scripts/dev.sh`.
+4. Give your worktree its own test ports, so that several people can test at the same time: `OPENFMR_TEST_PORT=8102 scripts/test.sh` uses 8102 to 8108. S3-0 has 8152, S3-A 8162, S3-B 8102, S3-C 8112, reviews 8132 and the integrator 8092. Only the integrator runs `scripts/dev.sh`.
    Browser test files run side by side on one engine, so give patients names that no other file uses, and mark a test that stops the engine with `@stops-engine`.
 5. Before you stop, fill in **Handoff** in the task file and commit. The next person must be able to go on from that file alone.
 6. The integrator reviews and merges, one branch at a time, and runs `scripts/test.sh` after each.

@@ -15,9 +15,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
-	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/words"
 )
 
 // Details is what the form shows and changes. A record can hold much more.

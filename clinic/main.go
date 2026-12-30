@@ -3,8 +3,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"github.com/openfmr/openfmr-apps/clinic/internal/appointments"
 	"github.com/openfmr/openfmr-apps/clinic/internal/dashboard"
 	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
+	"github.com/openfmr/openfmr-apps/clinic/internal/market"
 	"github.com/openfmr/openfmr-apps/clinic/internal/medicines"
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
@@ -24,17 +27,36 @@ import (
 	"github.com/openfmr/openfmr-apps/clinic/internal/visits"
 	"github.com/openfmr/openfmr-apps/clinic/web"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
+	"github.com/openfmr/openfmr-apps/kit/release"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/setups"
 	"github.com/openfmr/openfmr-apps/kit/theme"
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "check" {
+		check(os.Args[2])
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "clinic:", err)
 		os.Exit(1)
 	}
+}
+
+// check says whether this version can use a setup, which it reads. The marketplace asks every version
+// that a contributor names. It needs no engine and no settings.
+func check(kind string) {
+	content, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+	wrong := []string{}
+	if _, fields := setups.Share(kind, content); len(fields) > 0 {
+		for _, f := range fields {
+			wrong = append(wrong, f.Name)
+		}
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"version": release.Version, "wrong": wrong})
 }
 
 func run(ctx context.Context) error {
@@ -81,6 +103,10 @@ func run(ctx context.Context) error {
 	staff.Register(app, engine)
 	appointments.Register(app, engine)
 	medicines.Register(app, engine)
+	// Without this address, the setup offers no marketplace.
+	if err := market.Register(app, engine, public, os.Getenv("CLINIC_MARKET_URL")); err != nil {
+		return err
+	}
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
 	return server.Run(ctx, listen, app)
 }

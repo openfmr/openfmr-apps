@@ -8,9 +8,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
-	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/words"
 )
 
 // Line is what a list shows about a patient.

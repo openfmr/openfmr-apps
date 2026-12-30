@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
+	"github.com/openfmr/openfmr-apps/kit/words"
 )
 
 const mostDuplicates = 5

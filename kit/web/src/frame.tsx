@@ -13,14 +13,14 @@ function skip(e: MouseEvent) {
 }
 
 /** The window of an app: a bar with the clinic's name, the navigation, and the current screen. */
-export function Frame({ places, onLogout, userName, children }: { places: Place[]; onLogout?: () => void; userName?: string; children: ReactNode }) {
+export function Frame({ places, onLogout, userName, practice = true, children }: { places: Place[]; onLogout?: () => void; userName?: string; /** Whether to say that this is a test version. */ practice?: boolean; children: ReactNode }) {
   const { t } = useText()
   const { look } = useLook()
   const path = usePath()
   return (
     <div className="frame" data-navigation={places.length ? look.navigation : 'none'}>
       <a className="skip" href="#content" onClick={skip}>{t('skip')}</a>
-      <p className="practice">{t('practiceOnly')}</p>
+      {practice && <p className="practice">{t('practiceOnly')}</p>}
       <header className="bar">
         <Link className="brand" href="/">
           {look.logo && <img src={`/theme/${look.logo}`} alt="" />}
