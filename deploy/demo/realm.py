@@ -8,10 +8,14 @@ import json, sys
 realm = json.load(open(sys.argv[1]))
 realm["sslRequired"] = "all"
 realm["displayName"] = "OpenFMR Clinic, demo"
-realm["displayNameHtml"] = (
-    "Demo. Use made-up people only.<br>Name: <b>reception</b>, <b>nurse</b> or <b>doctor</b>"
-    "<br>Password: the name and <b>-practice</b>, such as doctor-practice"
-)
+realm["displayNameHtml"] = "OpenFMR Clinic, demo"
+# The hint is on the two fields, because the page shows its header in capitals, and passwords are not.
+realm["localizationTexts"] = {
+    "en": {"loginAccountTitle": "Demo: made-up people only", "usernameOrEmail": "Name: reception, nurse or doctor",
+           "password": "Password: reception-practice, nurse-practice or doctor-practice"},
+    "ar": {"loginAccountTitle": "نسخة تجريبية: أشخاص وهميون فقط", "usernameOrEmail": "الاسم: reception أو nurse أو doctor",
+           "password": "كلمة المرور: reception-practice أو nurse-practice أو doctor-practice"},
+}
 for user in realm["users"]:
     if user["username"] == "administrator":
         user["credentials"] = [{"type": "password", "value": "${ADMINISTRATOR_PASSWORD}", "temporary": False}]

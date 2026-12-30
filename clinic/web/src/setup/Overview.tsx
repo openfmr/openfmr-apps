@@ -56,14 +56,14 @@ function BeforeBooking({ zone }: { zone: boolean }) {
   }, [])
   if (who === undefined || (who && zone)) return null
   const step = (name: 'who' | 'zone', href: string, done: boolean) => (
-    <li><Link href={href}>{t(`setup.start.${name}`)}</Link>{done && <> <Status kind="ok">{t('setup.start.done')}</Status></>}<p className="hint">{t(`setup.start.${name}Hint`)}</p></li>
+    <li><Link href={href}>{t(`setup.first.${name}`)}</Link>{done && <> <Status kind="ok">{t('setup.first.done')}</Status></>}<p className="hint">{t(`setup.first.${name}Hint`)}</p></li>
   )
   return (
-    <Panel title={t('setup.start')}>
+    <Panel title={t('setup.first')}>
       <ol>
         {step('who', '/setup/staff', who)}
         {step('zone', '/setup/appointments', zone)}
-        <li><Link href="/appointments/new">{t('setup.start.book')}</Link></li>
+        <li><Link href="/appointments/new">{t('setup.first.book')}</Link></li>
       </ol>
     </Panel>
   )

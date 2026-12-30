@@ -1,6 +1,6 @@
 # S3 – Handoff of the integrator
 
-**`task/S3-all` joins `task/S3-B` and `task/S3-C`,** which both begin at `task/S3-A`. It is for trying all of S3 in one app. It is not on `main`, and nobody has reviewed it.
+**`task/S3-all` joins `task/S3-B` and `task/S3-C`,** which both begin at `task/S3-A`. It is for trying all of S3 in one app. Nobody has reviewed it.
 
 - **Review in this order:** `task/S2-setup`, `task/S3-0`, `task/S3-A`, `task/S3-B`, `task/S3-C`, then the joining commit here.
 - **Joined by hand:** `README.md`, `clinic/api/openapi.json`, `clinic/main.go` and the list of tasks. Both sides only added things, and both were kept. If a review changes a branch, merge it into this one again.
@@ -18,4 +18,4 @@
 - **Changed in the app:** prescribing asks once when the dose is empty, the allergy warning says what it means, the setup screen is called "Appointment times and opening hours", and the setup page lists what is needed before the first booking.
 - **Checked again,** in parts, at a real engine: all browser tests passed. One setup test ran out of time on a very busy computer and passed alone. No Go code changed. First load is still 98.5 KB.
 - **New:** `website` with `deploy/site` (openfmr.com), and `deploy/demo` (demo.openfmr.com). The website's own check passes at 360, 768 and 1360 pixels.
-- **When this is on `main`:** take `-b task/S3-all` out of the command in `website/index.html`.
+- **Merged into `main`** on 2026-12-30 at the maintainer's word. Nobody but its builder has reviewed it.
