@@ -193,7 +193,7 @@ function Span({ releases, from, to, onFrom, onTo, error }: { releases: string[];
   const choice = (name: 'from' | 'to', value: string, onChange: (v: string) => void) => (
     <div className="field">
       <label htmlFor={`${id}-${name}`}>{t(`contribute.${name}`)}</label>
-      <select id={`${id}-${name}`} value={value} aria-describedby={error ? `${id}-wrong` : undefined} aria-invalid={!!error} onChange={(e) => onChange(e.target.value)}>
+      <select id={`${id}-${name}`} value={value} aria-describedby={error ? `${id}-wrong` : undefined} aria-invalid={error ? true : undefined} onChange={(e) => onChange(e.target.value)}>
         {!releases.includes(value) && <option>{value}</option>}
         {releases.map((v) => <option key={v}>{v}</option>)}
       </select>
