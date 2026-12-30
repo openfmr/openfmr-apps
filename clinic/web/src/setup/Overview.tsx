@@ -1,6 +1,7 @@
-import { call, Link, Page, Status, useText } from '@openfmr/kit'
+import { call, Link, Page, Panel, Status, useText } from '@openfmr/kit'
 import { useEffect, useState } from 'react'
 import { useSetups } from './InUse'
+import type { AppointmentSetup } from './appointments'
 import { kinds } from './kinds'
 import '../staff/text'
 import './overviewText'
@@ -23,6 +24,7 @@ export default function Overview() {
   }, [])
   return (
     <Page title={t('setup.title')} tab={t('setup.title')}>
+      <BeforeBooking zone={!!(setups.appointments?.setup as Partial<AppointmentSetup> | undefined)?.zone} />
       <p>{t('setup.how')}</p>
       <table className="table">
         <thead><tr><th scope="col">{t('setup.what')}</th><th scope="col">{t('setup.now')}</th></tr></thead>
@@ -40,5 +42,29 @@ export default function Overview() {
       </table>
       <p><Link href="/setup/staff">{t('staff.title')}</Link></p>
     </Page>
+  )
+}
+
+/** What is still missing before somebody can be booked. Nothing once it is there, or while nobody knows. */
+function BeforeBooking({ zone }: { zone: boolean }) {
+  const { t } = useText()
+  const [who, setWho] = useState<boolean>()
+  useEffect(() => {
+    const stop = new AbortController()
+    call<{ people: { bookable?: boolean }[] }>('GET', '/api/staff', undefined, stop.signal).then(({ people }) => setWho(people.some((p) => p.bookable)), () => {})
+    return () => stop.abort()
+  }, [])
+  if (who === undefined || (who && zone)) return null
+  const step = (name: 'who' | 'zone', href: string, done: boolean) => (
+    <li><Link href={href}>{t(`setup.start.${name}`)}</Link>{done && <> <Status kind="ok">{t('setup.start.done')}</Status></>}<p className="hint">{t(`setup.start.${name}Hint`)}</p></li>
+  )
+  return (
+    <Panel title={t('setup.start')}>
+      <ol>
+        {step('who', '/setup/staff', who)}
+        {step('zone', '/setup/appointments', zone)}
+        <li><Link href="/appointments/new">{t('setup.start.book')}</Link></li>
+      </ol>
+    </Panel>
   )
 }

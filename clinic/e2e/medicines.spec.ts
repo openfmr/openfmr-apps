@@ -34,6 +34,8 @@ async function visitOf(page: Page, name: string, as?: Parameters<typeof login>[1
 async function prescribe(page: Page, medicine: string) {
   await button(page, 'Prescribe a medicine').click()
   await box(page, 'Medicine').fill(medicine)
+  await box(page, 'How much each time').fill('1 tablet')
+  await box(page, 'How often').fill('twice a day')
   await button(page, 'Prescribe').click()
 }
 
@@ -99,6 +101,8 @@ test('allergies that can’t be read never look like none, and need a reason too
   })
   await box(page, 'Medicine').fill('Paracetamol')
   await button(page, 'Prescribe').click()
+  await expect(inVisit(page)).toContainText('How should the patient take it?')
+  await button(page, 'Prescribe without it').click()
   await expect(inVisit(page)).toContainText('so this medicine was not compared with them. Ask the patient.')
   await accessible(page)
   await button(page, 'Prescribe anyway').click()
@@ -167,7 +171,7 @@ test('a medicine that fits an allergy needs a reason, and the server asks for it
   await expect(allergies(page)).toContainText('Allergy to penicillin')
   await prescribe(page, 'Penicillin V 250 mg')
   const warning = inVisit(page).getByRole('alert')
-  await expect(warning).toContainText('This medicine may fit an allergy of this patient:')
+  await expect(warning).toContainText('This patient may be allergic to this medicine:')
   await expect(warning).toContainText('Allergy to penicillin')
   await expect(box(page, 'Why is it right anyway?')).toBeFocused()
   await accessible(page)
@@ -180,7 +184,7 @@ test('a medicine that fits an allergy needs a reason, and the server asks for it
   await box(page, 'Why is it right anyway?').fill('Tested last year: not allergic')
   await button(page, 'Prescribe anyway').click()
   const row = inVisit(page).getByRole('row', { name: /Penicillin V/ })
-  await expect(row).toContainText('Prescribed although it may fit an allergy (\u2068Allergy to penicillin\u2069): Tested last year: not allergic')
+  await expect(row).toContainText('Prescribed although the patient may be allergic to it (\u2068Allergy to penicillin\u2069): Tested last year: not allergic')
   await expect(row).not.toContainText('Nobody has given a reason')
 
   // Without the screen.
@@ -209,6 +213,8 @@ test('two people at once: an allergy that a nurse records while the doctor types
   await expect(allergies(nurse).getByRole('row', { name: /amoxycillin/ })).toBeVisible()
 
   await expect(allergies(page)).toContainText('Nobody has recorded') // the doctor's screen doesn't know yet
+  await box(page, 'How much each time').fill('500 mg')
+  await box(page, 'How often').fill('twice a day')
   await button(page, 'Prescribe').click()
   await expect(inVisit(page).getByRole('alert')).toContainText('amoxycillin')
   await expect(allergies(page)).toContainText('amoxycillin')
@@ -241,7 +247,7 @@ test('an allergy recorded after a prescription marks it, on every screen, until 
   await allergies(nurse).getByRole('radio', { name: 'Dangerous', exact: true }).check()
   await allergies(nurse).getByRole('radio', { name: 'Yes', exact: true }).check()
   await button(nurse, 'Save').click()
-  const marked = 'This may fit an allergy: \u2068Ibuprofen\u2069. Nobody has given a reason for it.'
+  const marked = 'This patient may be allergic to this medicine (\u2068Ibuprofen\u2069). Nobody has given a reason for it.'
   await expect(inVisit(nurse)).toContainText(marked) // at once, also for whoever recorded it
   await page.goto(`/patients/${patient}`)
   await expect(panel(page, 'Summary')).toContainText(marked)
@@ -337,6 +343,7 @@ test('on a phone, from right to left, and with the keyboard', async ({ page }) =
   await page.keyboard.press('Tab')
   await page.keyboard.type('قرص واحد')
   await page.keyboard.press('Tab')
+  await page.keyboard.type('مرتين في اليوم')
   await page.keyboard.press('Tab')
   await page.keyboard.type('٧') // digits of any script
   await page.keyboard.press('Enter')
@@ -355,4 +362,22 @@ test('on a phone, from right to left, and with the keyboard', async ({ page }) =
   await accessible(page)
   expect(await wide()).toBeLessThanOrEqual(0)
   expect(visit).toBeTruthy()
+})
+
+test('a medicine without a dose is asked about once, and can be prescribed without it', async ({ page }) => {
+  await visitOf(page, 'Doseless Sample', 'doctor')
+  await button(page, 'Prescribe a medicine').click()
+  await box(page, 'Medicine').fill('Zinc cream')
+  await button(page, 'Prescribe').dblclick() // a double click must not answer
+  const question = inVisit(page).getByRole('alert')
+  await expect(question).toHaveText('How should the patient take it? Write how much each time and how often.')
+  await expect(inVisit(page).getByRole('row', { name: /Zinc cream/ })).toHaveCount(0)
+  await button(page, 'Prescribe').click()
+  await expect(box(page, 'How much each time')).toBeFocused()
+  await accessible(page)
+  await box(page, 'How much each time').fill('a little')
+  await button(page, 'Prescribe').click()
+  await expect(box(page, 'How often')).toBeFocused()
+  await button(page, 'Prescribe without it').click()
+  await expect(inVisit(page).getByRole('row', { name: /Zinc cream/ })).toContainText('a little')
 })

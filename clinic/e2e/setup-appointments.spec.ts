@@ -30,7 +30,12 @@ test('an administrator sets the time zone, the hours and closed days, also for o
   test.setTimeout(60_000)
   await login(page)
   await page.goto('/setup')
-  await page.getByRole('main').getByRole('link', { name: 'Appointments' }).click()
+  // What comes first is said until it is done.
+  const first = page.getByRole('region', { name: 'Before you can book patients' })
+  await expect(first.getByRole('listitem').filter({ hasText: 'Say who can be booked' })).toContainText('Done')
+  await expect(first.getByRole('listitem').filter({ hasText: 'Choose the time zone' })).not.toContainText('Done')
+  await accessible(page)
+  await page.getByRole('main').getByRole('link', { name: 'Appointment times and opening hours' }).click()
   await page.getByRole('combobox', { name: 'Time zone' }).selectOption('Europe/Berlin')
   await page.getByRole('textbox', { name: 'Minutes for an appointment' }).fill('30')
   await page.getByLabel('Monday to, 1').fill('09:00')
@@ -56,6 +61,9 @@ test('an administrator sets the time zone, the hours and closed days, also for o
   await button(page, 'Switch on').click()
   await button(page, 'Switch on now').click()
   await expect(page.getByText('Screens that are open now change when they are opened again.')).toBeVisible()
+  await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Clinic setup' }).click()
+  await expect(page.getByRole('link', { name: 'Appointment times and opening hours' })).toBeVisible()
+  await expect(first).toHaveCount(0)
 
   expect((await free(page, '2031-03-03')).times).toEqual(['08:00', '08:30', '14:00', '14:30'].map((t) => `2031-03-03T${t}:00+01:00`)) // a Monday
   expect((await free(page, '2031-03-04')).times).toHaveLength(2)

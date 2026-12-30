@@ -60,6 +60,9 @@ function Prescribe({ draft, step, writing, patientId, onClose }: { draft: Draft;
   const mistake = useMistakes(error)
   const { warned, unsure } = writing
   const locked = busy || !!unsure
+  // How to take it is asked for once. Whoever prescribes can go on without it, with a button of its own.
+  const [dose, setDose] = useState<'asked' | 'without'>()
+  const noDose = !writing.amount.trim() || !writing.often.trim()
   useEffect(() => box.current?.querySelector('input')?.focus(), [])
   const warning = warned.join()
   useEffect(() => { if (warning) box.current?.querySelector<HTMLElement>('[data-reason]')?.focus() }, [warning])
@@ -75,9 +78,14 @@ function Prescribe({ draft, step, writing, patientId, onClose }: { draft: Draft;
     onClose()
     if (unsure) void draft.load().catch(() => {}) // it may have been saved
   }
-  async function prescribe() {
+  async function prescribe(without = dose === 'without') {
     setAsked(true)
     if (busy || !writing.medicine.trim() || (warned.length && !writing.reason.trim())) return void box.current?.querySelector<HTMLElement>(writing.medicine.trim() ? '[data-reason]' : 'input')?.focus()
+    if (noDose && !without && !unsure) {
+      setDose('asked')
+      return void [...box.current!.querySelectorAll<HTMLInputElement>('[data-dose]')].find((i) => !i.value.trim())?.focus()
+    }
+    if (without) setDose('without')
     const body = unsure ?? {
       medicine: writing.medicine, amount: writing.amount, often: writing.often, note: writing.note, step: rest ? '' : step.id,
       ...(Number(writing.longValue) > 0 && { long: long(writing.longValue, writing.longUnit), longValue: String(Number(writing.longValue)), longUnit: writing.longUnit }),
@@ -117,9 +125,9 @@ function Prescribe({ draft, step, writing, patientId, onClose }: { draft: Draft;
       <div className="wide"><AllergyLine patientId={patientId} /></div>
       {field('medicine', { 'aria-required': true,
         // Another medicine needs another look.
-        onChange: (e: { target: { value: string } }) => set({ medicine: e.target.value, warned: [], reason: '' }), ...(asked && !writing.medicine.trim() && { error: t('medicines.medicineNeeded') }) })}
-      {field('amount')}
-      {field('often')}
+        onChange: (e: { target: { value: string } }) => { setDose(undefined); set({ medicine: e.target.value, warned: [], reason: '' }) }, ...(asked && !writing.medicine.trim() && { error: t('medicines.medicineNeeded') }) })}
+      {field('amount', { 'data-dose': '' })}
+      {field('often', { 'data-dose': '' })}
       <div className="field">
         <label htmlFor={id}>{t('medicines.long')}</label>
         <p className="hint" id={`${id}-hint`}>{t('medicines.longHint')}</p>
@@ -148,10 +156,12 @@ function Prescribe({ draft, step, writing, patientId, onClose }: { draft: Draft;
             error={asked && !writing.reason.trim() ? t('medicines.reasonNeeded') : mistake('despiteReason')} onChange={(e) => set({ reason: e.target.value })} />
         </div>
       )}
+      {dose === 'asked' && noDose && !unsure && <div className="wide"><div className="notice" role="alert"><p>{t('medicines.doseMissing')}</p></div></div>}
       {error !== undefined && (waits ? <div className="notice" role="alert"><p>{t('visits.stepWaits')}</p></div> : <ProblemNotice error={error} />)}
       {unsure && !busy && <p className="wide">{t('medicines.unsure')}</p>}
       <div className="actions">
         <Button type="submit" busy={busy}>{t(unsure ? 'tryAgain' : warned.length ? 'medicines.prescribeAnyway' : 'medicines.prescribeNow')}</Button>
+        {dose === 'asked' && noDose && !unsure && <Button kind="other" disabled={busy} onClick={() => void prescribe(true)}>{t('medicines.withoutDose')}</Button>}
         <Button kind="other" disabled={busy} onClick={close}>{t(warned.length ? 'medicines.dontPrescribe' : 'medicines.cancel')}</Button>
       </div>
     </form>

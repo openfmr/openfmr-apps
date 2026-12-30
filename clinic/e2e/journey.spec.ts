@@ -147,6 +147,8 @@ test('the desk checks in a booked patient, the nurse records an allergy, and the
   await expect(region('Allergies')).toContainText('Penicillin')
   await button('Prescribe a medicine').click()
   await box(page, 'Medicine').fill('Penicillin V')
+  await box(page, 'How much each time').fill('250 mg')
+  await box(page, 'How often').fill('twice a day')
   await button('Prescribe').click()
   await box(page, 'Why is it right anyway?').fill('Tested: not allergic')
   await button('Prescribe anyway').click()
