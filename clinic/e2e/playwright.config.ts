@@ -4,6 +4,8 @@ const enginePort = Number(process.env.OPENFMR_TEST_PORT ?? 8092)
 const address = `http://127.0.0.1:${enginePort + 1}`
 
 export default defineConfig({
+  expect: { timeout: 15_000 }, // computers with other work are slow at times
+  timeout: 90_000,
   testDir: '.',
   outputDir: '../../test-results',
   // All tests share one engine. First those that need it empty, then the other files side by

@@ -91,7 +91,7 @@ MARKET_LISTEN=${market#http://} MARKET_PUBLIC_URL=$market MARKET_DATA=$logs/mark
 tries=0
 until curl -sf "$app/livez" && curl -sf "$login_app/livez" && curl -sf "$market/livez"; do
   tries=$((tries + 1))
-  { [ $tries -lt 50 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app" "$logs/market"; exit 1; }
+  { [ $tries -lt 300 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app" "$logs/market"; exit 1; }
   sleep 0.1
 done
 market_tests() { [ $# -gt 0 ] || pnpm e2e:market; }

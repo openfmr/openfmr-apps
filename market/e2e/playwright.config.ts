@@ -4,6 +4,7 @@ const address = `http://127.0.0.1:${Number(process.env.OPENFMR_TEST_PORT ?? 8092
 
 // One marketplace for all, so the files use names of their own.
 export default defineConfig({
+  expect: { timeout: 15_000 }, // computers with other work are slow at times
   testDir: '.',
   outputDir: '../../test-results/market',
   workers: 1,
