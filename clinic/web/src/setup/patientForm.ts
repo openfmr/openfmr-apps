@@ -24,6 +24,7 @@ export const patientForm: Kind<PatientFormSetup> = {
   recordType: 'Questionnaire',
   title: 'setup.patientForm',
   usual,
+  shared: { own: [] },
   starts: [
     { label: 'setup.start.usual', setup: usual },
     { label: 'setup.start.short', setup: { fields: [{ id: 'givenName' }, { id: 'familyName' }, { id: 'phone' }, { id: 'birthDate', hidden: true }, { id: 'gender', hidden: true }, { id: 'address', hidden: true }] } },

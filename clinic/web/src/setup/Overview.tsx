@@ -25,7 +25,7 @@ export default function Overview() {
   return (
     <Page title={t('setup.title')} tab={t('setup.title')}>
       <BeforeBooking zone={!!(setups.appointments?.setup as Partial<AppointmentSetup> | undefined)?.zone} />
-      <p>{t('setup.how')}</p>
+      <p>{t('setup.how')} {t('setup.elsewhere')}</p>
       <table className="table">
         <thead><tr><th scope="col">{t('setup.what')}</th><th scope="col">{t('setup.now')}</th></tr></thead>
         <tbody>

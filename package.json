@@ -7,7 +7,8 @@
   "scripts": {
     "build": "pnpm --filter ./clinic/web --filter ./market/web build",
     "size": "node scripts/size.mjs",
-    "e2e": "playwright test -c clinic/e2e/playwright.config.ts"
+    "e2e": "playwright test -c clinic/e2e/playwright.config.ts",
+    "e2e:market": "playwright test -c market/e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.0",

@@ -29,11 +29,11 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	public, err := url.Parse(setting("MARKET_PUBLIC_URL", "http://127.0.0.1:8095"))
+	public, err := url.Parse(setting("MARKET_PUBLIC_URL", "http://127.0.0.1:8089"))
 	if err != nil {
 		return errors.New("MARKET_PUBLIC_URL is not a web address")
 	}
-	listen := setting("MARKET_LISTEN", "127.0.0.1:8095")
+	listen := setting("MARKET_LISTEN", "127.0.0.1:8089")
 	login, err := loginFrom(public, listen)
 	if err != nil {
 		return err

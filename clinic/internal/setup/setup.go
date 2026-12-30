@@ -299,6 +299,12 @@ func Check(name string, setup json.RawMessage) (json.RawMessage, error) {
 	return checked(k, setup)
 }
 
+// MayChange says whether this person may change this part of the clinic. The engine decides anyway.
+func MayChange(who server.Session, name string) bool {
+	k, known := kinds[name]
+	return known && who.May("u", k.recordType)
+}
+
 // short leaves out the large parts that only the editor needs.
 func (k kind) short(s saved) saved {
 	if k.brief != nil && s.Setup != nil {

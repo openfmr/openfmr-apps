@@ -113,6 +113,18 @@
       "parameters": [{ "$ref": "#/components/parameters/id" }, { "name": "prescription", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
       "post": { "summary": "Stop a prescription, also after its visit, and one without a visit", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["reason", "version"], "properties": { "reason": { "type": "string", "minLength": 1, "maxLength": 500 }, "version": { "type": "string" } } } } } }, "responses": { "200": { "description": "Done", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Prescription" } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
     },
+    "/api/market/{kind}": {
+      "parameters": [{ "name": "kind", "in": "path", "required": true, "schema": { "enum": ["theme", "patient-form", "visit-form", "workflow", "dashboard"] } }],
+      "get": { "summary": "What the marketplace has for this part of the setup. For whoever may change it", "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object", "required": ["address", "currency", "items"], "properties": { "address": { "type": "string", "description": "Of the marketplace, or empty if this clinic uses none" }, "currency": { "type": "string" }, "items": { "type": "array", "items": { "type": "object", "required": ["id", "kind", "name", "summary", "by", "price"], "properties": { "id": { "type": "string" }, "kind": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "by": { "type": "string" }, "price": { "type": "integer", "description": "In hundredths. 0 is free" } } } } } } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
+    },
+    "/api/market/{kind}/take": {
+      "parameters": [{ "name": "kind", "in": "path", "required": true, "schema": { "enum": ["theme", "patient-form", "visit-form", "workflow", "dashboard"] } }],
+      "post": { "summary": "Get one from the marketplace, to show as a draft. Nothing is saved. 402 code_needed, 422 market_unusable, 502 market_unreachable", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string" }, "code": { "type": "string", "description": "Of the purchase, if it costs money" } } } } } }, "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object", "required": ["setup"], "properties": { "setup": { "description": "Checked like one that the clinic saves" } } } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
+    },
+    "/api/market/{kind}/check": {
+      "parameters": [{ "name": "kind", "in": "path", "required": true, "schema": { "enum": ["theme", "patient-form", "visit-form", "workflow", "dashboard"] } }],
+      "post": { "summary": "Check a setup from a file, to show as a draft. Nothing is saved. 422 market_unusable", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["setup"], "properties": { "setup": {} } } } } }, "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object", "required": ["setup"], "properties": { "setup": { "description": "Checked like one that the clinic saves" } } } } } }, "default": { "$ref": "#/components/responses/Problem" } } }
+    },
     "/api/patients/search": {
       "post": {
         "summary": "Find patients. Every word must be the start of a name. Without text, the newest come first",

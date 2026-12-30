@@ -1,6 +1,6 @@
-import { Button, call, Field, formatDateTime, LongField, Page, Panel, ProblemNotice, Status, toTop, useMistakes, useText } from '@openfmr/kit'
+import { Button, call, Field, formatDateTime, LongField, Page, Panel, ProblemNotice, readSetupFile, Status, toTop, useMistakes, useText, type SetupFile } from '@openfmr/kit'
 import { useRef, useState } from 'react'
-import { kinds, readAmount, useLoaded, useMoney, useWork, type SetupFile } from './shared'
+import { kinds, readAmount, useLoaded, useMoney, useWork } from './shared'
 
 type Me = { contributor: { name: string; about: string; contact: string } | null; share: number; currency: string }
 type Version = { number: number; name: string; summary: string; about: string; notes: string; price: number; state: 'waiting' | 'approved' | 'refused' | 'withdrawn'; why?: string; sent: string }
@@ -131,12 +131,8 @@ function Send({ item, me, onSent, onClose }: { item?: Own; me: Me; onSent: () =>
   async function choose(chosen?: File) {
     const turn = ++latest.current
     if (!chosen) return setFile(undefined)
-    let next: SetupFile | 'broken' = 'broken'
-    try {
-      const read = JSON.parse(chosen.size < 400_000 ? await chosen.text() : '') as SetupFile
-      if (read.openfmr === 'setup' && (kinds as readonly string[]).includes(read.kind) && read.setup) next = read
-    } catch { /* not such a file */ }
-    if (turn === latest.current) setFile(next)
+    const read = await readSetupFile(chosen)
+    if (turn === latest.current) setFile(read && (kinds as readonly string[]).includes(read.kind) ? read : 'broken')
   }
   const good = file && file !== 'broken' ? file : undefined
   const send = () => work(async () => {

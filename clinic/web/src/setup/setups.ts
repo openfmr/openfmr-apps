@@ -18,6 +18,8 @@ export type Kind<S> = {
   title: string
   /** What counts while the clinic has none of its own. */
   usual: S
+  /** Whether it can be a file, or come from the marketplace. `own` belongs to this clinic alone: it is never in a file, and stays. */
+  shared?: { own: (keyof S & string)[] }
   /** To start from. They must fit any country. */
   starts: { label: string; setup: S }[]
   /** Changes the setup on the screen, and shows what will come of it. Use later() of the kit, because only administrators need it. */

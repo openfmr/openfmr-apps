@@ -26,6 +26,7 @@ export const visitForm: Kind<VisitFormSetup> = {
   recordType: 'Questionnaire',
   title: 'setup.visitForm',
   usual,
+  shared: { own: [] },
   starts: [
     { label: 'setup.start.usual', setup: usual },
     { label: 'setup.start.fewVitals', setup: { vitals: [...few.map((id) => ({ id })), ...usualVitals.filter((v) => !few.includes(v.id)).map(({ id }) => ({ id, hidden: true }))], fields: [] } },

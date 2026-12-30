@@ -67,7 +67,7 @@ type world struct {
 
 func begin(t *testing.T, selling bool) *world {
 	w := &world{t: t, pay: &paygate{payments: map[string]map[string]string{}}, now: time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)}
-	public, _ := url.Parse("http://127.0.0.1:8095")
+	public, _ := url.Parse("http://127.0.0.1:8089")
 	c := Config{File: filepath.Join(t.TempDir(), "m.db"), Currency: "NPR", Share: 25, Now: func() time.Time { return w.now },
 		Public: func(path string) string { return public.JoinPath(path).String() }}
 	if selling {
@@ -84,7 +84,7 @@ func begin(t *testing.T, selling bool) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { w.shop.Close() })
-	login, err := server.NewPractice(public, "127.0.0.1:8095", "", map[string]server.Session{
+	login, err := server.NewPractice(public, "127.0.0.1:8089", "", map[string]server.Session{
 		"cora": {UserName: "Cora"}, "sol": {UserName: "Sol"}, "bao": {UserName: "Bao"}, "ada": {UserName: "Ada", Roles: []string{Admin}}})
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func (w *world) as(name string) *caller {
 }
 
 func (c *caller) raw(method, path, body string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, "http://127.0.0.1:8095"+path, strings.NewReader(body))
+	r := httptest.NewRequest(method, "http://127.0.0.1:8089"+path, strings.NewReader(body))
 	if c.cookie != nil {
 		r.AddCookie(c.cookie)
 	}

@@ -21,6 +21,7 @@ export const theme: Kind<ThemeSetup> = {
   recordType: 'Basic',
   title: 'theme.title',
   usual: {},
+  shared: { own: ['name', 'logo'] },
   starts: [
     { label: 'theme.start.usual', setup: {} },
     { label: 'theme.start.dark', setup: { mode: 'dark' } },

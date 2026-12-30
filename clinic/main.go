@@ -16,6 +16,7 @@ import (
 	"github.com/openfmr/openfmr-apps/clinic/internal/appointments"
 	"github.com/openfmr/openfmr-apps/clinic/internal/dashboard"
 	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
+	"github.com/openfmr/openfmr-apps/clinic/internal/market"
 	"github.com/openfmr/openfmr-apps/clinic/internal/medicines"
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
@@ -81,6 +82,10 @@ func run(ctx context.Context) error {
 	staff.Register(app, engine)
 	appointments.Register(app, engine)
 	medicines.Register(app, engine)
+	// Without this address, the setup offers no marketplace.
+	if err := market.Register(app, os.Getenv("CLINIC_MARKET_URL")); err != nil {
+		return err
+	}
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
 	return server.Run(ctx, listen, app)
 }

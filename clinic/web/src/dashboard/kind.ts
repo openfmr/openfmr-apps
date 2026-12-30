@@ -10,6 +10,7 @@ export const dashboard: Kind<DashboardSetup> = {
   recordType: 'Basic',
   title: 'dashboard.setup',
   usual: usualDashboard,
+  shared: { own: ['notice'] },
   starts: [
     { label: 'dashboard.start.usual', setup: usualDashboard },
     { label: 'dashboard.start.short', setup: { roles: { staff: short, nurse: short, doctor: short, administrator: short } } },

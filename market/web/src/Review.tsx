@@ -1,7 +1,7 @@
-import { Button, call, go, LongField, Page, Panel, ProblemNotice, useMistakes, useText } from '@openfmr/kit'
+import { Button, call, go, LongField, Page, Panel, ProblemNotice, saveSetupFile, useMistakes, useText } from '@openfmr/kit'
 import { useState } from 'react'
 import { Contents } from './Contents'
-import { saveFile, useLoaded, useMoney, useWork } from './shared'
+import { useLoaded, useMoney, useWork } from './shared'
 
 type Version = { number: number; name: string; summary: string; about: string; notes: string; price: number; state: string; setup: unknown }
 type Answer = { version: Version & { kind: string; by: string; contact: string; now?: Version }; currency: string }
@@ -32,7 +32,7 @@ export default function Review({ id, number }: { id: string; number: string }) {
       {v.now && <p>{t('admin.before', { number: v.now.number, price: money(v.now.price, currency, true) })}</p>}
       {v.about && <Panel title={t('item.about')}><p className="lines" dir="auto">{v.about}</p></Panel>}
       {v.notes && <Panel title={t('item.notes')}><p className="lines" dir="auto">{v.notes}</p></Panel>}
-      <Panel title={t('item.contents')} actions={<Button kind="other" onClick={() => saveFile(`${v.kind}.json`, { openfmr: 'setup', kind: v.kind, setup: v.setup })}>{t('admin.save')}</Button>}>
+      <Panel title={t('item.contents')} actions={<Button kind="other" onClick={() => saveSetupFile(v.kind, v.setup)}>{t('admin.save')}</Button>}>
         <p className="hint">{t('admin.try')}</p>
         <Contents kind={v.kind} setup={v.setup} />
         <details><summary>{t('admin.raw')}</summary><pre className="wide-table" tabIndex={0}>{JSON.stringify(v.setup, null, 2)}</pre></details>

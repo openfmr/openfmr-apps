@@ -54,12 +54,3 @@ export function useWork() {
   }
   return { busy, error, work }
 }
-
-export type SetupFile = { openfmr: 'setup'; kind: string; setup: unknown }
-
-export function saveFile(name: string, content: unknown) {
-  const address = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }))
-  const link = Object.assign(document.createElement('a'), { href: address, download: name })
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(address), 10_000)
-}
