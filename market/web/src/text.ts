@@ -127,6 +127,7 @@ const en = {
   'contribute.from': 'Works from OpenFMR version',
   'contribute.to': 'to version',
   'contribute.testing': 'Testing…',
+  'contribute.testFailed': 'It could not be tested just now.',
   'contribute.fitsAll': 'Tested with every version from {from} to {to}: it works.',
   'contribute.fits': 'works',
   'contribute.fitsNot': 'does not work: {wrong}',

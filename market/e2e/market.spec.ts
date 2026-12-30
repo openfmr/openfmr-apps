@@ -50,12 +50,15 @@ test('a theme is tested with the versions it claims, reviewed, and only then liv
 
   // The oldest version knows no text size, so the claim is wrong and nothing can be sent in.
   await page.getByLabel('File').setInputFiles(file('theme', { mode: 'dark', textSize: 115 }))
+  await page.route('**/api/market/test', (route) => route.fulfill({ status: 500, json: { code: 'internal' } }), { times: 1 })
   await page.getByLabel('Works from OpenFMR version').selectOption('0.0.8')
-  await expect(page.getByText('does not work: textSize')).toBeVisible()
+  await expect(page.getByText('It could not be tested just now.')).toBeVisible() // and not "Testing…" for ever
+  await button(page, 'Try again').click()
+  await expect(page.getByText('does not work: textSize')).toBeVisible({ timeout: 15_000 }) // the server waits up to ten
   await expect(button(page, 'Send in for review')).toBeDisabled()
   await accessible(page)
   await page.getByLabel('Works from OpenFMR version').selectOption('0.0.9')
-  await expect(page.getByText('Tested with every version from 0.0.9 to 0.1.0: it works.')).toBeVisible()
+  await expect(page.getByText('Tested with every version from 0.0.9 to 0.1.0: it works.')).toBeVisible({ timeout: 15_000 })
   await button(page, 'Send in for review').click()
   await expect(page.getByText('Say what is new, with 3 to 1000 characters.')).toBeVisible()
   await page.getByLabel('What is new in this version').fill('The first version.')
@@ -96,7 +99,7 @@ test('a new version needs a higher build and says what is new', async ({ page, b
   await page.getByLabel('Build number').fill('1')
   await page.getByLabel('What is new in this version').fill('Works in the oldest version too.')
   await page.getByLabel('Works from OpenFMR version').selectOption('0.0.8')
-  await expect(page.getByText('Tested with every version')).toBeVisible()
+  await expect(page.getByText('Tested with every version')).toBeVisible({ timeout: 15_000 })
   await button(page, 'Send in for review').click()
   await expect(page.getByText('Write a whole number that is higher than every build before.')).toBeVisible()
   await page.getByLabel('Build number').fill('7')
