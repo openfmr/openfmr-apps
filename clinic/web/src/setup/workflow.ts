@@ -2,11 +2,11 @@ import { later } from '@openfmr/kit'
 import { usualWorkflow, type Step, type Workflow } from '../visits/setup'
 import type { Kind } from './setups'
 
-const all: Step = { id: 'all', parts: ['vitals', 'notes', 'diagnoses'] }
+const all: Step = { id: 'all', parts: ['vitals', 'notes', 'diagnoses', 'prescriptions'] }
 const nurseThenDoctor: Step[] = [
   { id: 'measuring', parts: ['vitals'], role: 'nurse', required: true },
   { id: 'nurse', names: { en: 'Nurse’s note', ar: 'ملاحظة التمريض' }, parts: ['notes'], role: 'nurse' },
-  { id: 'doctor', names: { en: 'Examination', ar: 'فحص الطبيب' }, parts: ['notes', 'diagnoses'], role: 'doctor', after: ['measuring'] },
+  { id: 'doctor', names: { en: 'Examination', ar: 'فحص الطبيب' }, parts: ['notes', 'diagnoses', 'prescriptions'], role: 'doctor', after: ['measuring'] },
 ]
 
 export const workflow: Kind<Workflow> = {

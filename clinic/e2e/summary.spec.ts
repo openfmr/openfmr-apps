@@ -33,7 +33,8 @@ test('what two visits recorded is with the patient, and leads to each of them', 
   await login(page, 'nurse')
   await page.goto(`/patients/${patient}`)
   await expect(summary(page).getByText('Nothing recorded')).toHaveCount(3)
-  await expect(summary(page)).toContainText('Allergies and medicines are not shown here')
+  await expect(summary(page)).toContainText('Nobody has recorded whether this patient has allergies.')
+  await expect(summary(page)).toContainText('No medicine is prescribed here now.')
   await accessible(page)
 
   const visits: string[] = []

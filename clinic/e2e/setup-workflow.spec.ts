@@ -4,7 +4,7 @@ import { accessible, engine, login, save } from './help'
 // These change the steps of a visit for everybody, so they run after the other files, one by one.
 test.describe.configure({ mode: 'serial' })
 
-const usual = { types: [{ id: 'visit', steps: ['vitals', 'notes', 'diagnoses'].map((part) => ({ id: part, parts: [part] })) }] }
+const usual = { types: [{ id: 'visit', steps: ['vitals', 'notes', 'diagnoses', 'prescriptions'].map((part) => ({ id: part, parts: [part] })) }] }
 const usualForm = { vitals: ['temperature', 'pulse', 'breathing', 'oxygen', 'weight', 'height', 'bloodPressure'].map((id) => ({ id })), fields: [] }
 const nurseThenDoctor = { types: [{ id: 'visit', steps: [
   { id: 'nurse', parts: ['vitals'], role: 'nurse', required: true },

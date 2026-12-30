@@ -3,10 +3,10 @@ import { useText } from '@openfmr/kit'
 // These words load with the summary, because what everybody loads first is nearly full.
 const en = {
   title: 'Summary',
+  medicines: 'Medicines now',
   vitals: 'Last vital signs',
   diagnoses: 'Diagnoses',
   notes: 'Last notes',
-  limits: 'Allergies and medicines are not shown here. That doesn’t mean that there are none.',
   nothing: 'Nothing recorded',
   refused: 'You are not allowed to see this.',
   measured: 'Measurement',
@@ -29,10 +29,10 @@ const en = {
 
 const ar: typeof en = {
   title: 'الملخص',
+  medicines: 'الأدوية الآن',
   vitals: 'آخر العلامات الحيوية',
   diagnoses: 'التشخيصات',
   notes: 'آخر الملاحظات',
-  limits: 'لا تظهر هنا الحساسية ولا الأدوية. وهذا لا يعني عدم وجودها.',
   nothing: 'لم يُسجَّل شيء',
   refused: 'لا يُسمح لك برؤية هذا.',
   measured: 'القياس',
