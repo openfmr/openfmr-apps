@@ -33,7 +33,8 @@ test('what two visits recorded is with the patient, and leads to each of them', 
   await login(page, 'nurse')
   await page.goto(`/patients/${patient}`)
   await expect(summary(page).getByText('Nothing recorded')).toHaveCount(3)
-  await expect(summary(page)).toContainText('Allergies and medicines are not shown here')
+  await expect(summary(page)).toContainText('Nobody has recorded whether this patient has allergies.')
+  await expect(summary(page)).toContainText('No medicine is prescribed here now.')
   await accessible(page)
 
   const visits: string[] = []
@@ -185,15 +186,26 @@ test('while the engine is away the summary says so, and can be tried again @stop
   try {
     compose('stop', 'engine')
     await page.reload()
-    await expect(summary(page).getByRole('alert')).toContainText('can’t be reached right now', { timeout: 20_000 })
+    // The medicines, and the rest.
+    const away = 'The patient records can’t be reached right now'
+    await expect(summary(page).getByRole('alert')).toContainText([away, away], { timeout: 20_000 })
+    await expect(summary(page)).toContainText('The allergies can’t be read right now.')
+    await expect(page.getByRole('region', { name: 'Allergies', exact: true }).getByRole('alert')).toContainText('That doesn’t mean that there are none.')
+    await expect(page.getByText(/No known allergies|Nobody has recorded|No medicine is prescribed/)).toHaveCount(0)
     await expect(summary(page).getByText('Nothing recorded')).toHaveCount(0)
   } finally {
     compose('start', 'engine')
   }
   await expect.poll(() => fetch(`${engine}/readyz`).then((r) => r.ok, () => false), { timeout: 60_000 }).toBe(true)
   // The practice login makes a new key each time the engine starts, so old sessions end.
-  await summary(page).getByRole('button', { name: 'Try again' }).click()
+  const again = summary(page).getByRole('button', { name: 'Try again' })
+  await again.first().click()
   await page.getByRole('button', { name: 'Start practising' }).click()
-  await summary(page).getByRole('button', { name: 'Try again' }).click()
+  await again.last().click()
+  await expect(again).toHaveCount(1)
+  await again.click()
+  await page.getByRole('region', { name: 'Allergies', exact: true }).getByRole('button', { name: 'Try again' }).click()
   await expect(summary(page).getByText('Nothing recorded')).toHaveCount(3)
+  await expect(summary(page)).toContainText('No medicine is prescribed here now.')
+  await expect(summary(page)).toContainText('Nobody has recorded whether this patient has allergies.')
 })

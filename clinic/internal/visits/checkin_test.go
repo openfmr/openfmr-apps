@@ -79,7 +79,7 @@ func TestAnAppointmentThatNobodyCanComeTo(t *testing.T) {
 }
 
 func TestWhatEachRoleSeesOfAVisit(t *testing.T) {
-	for role, want := range map[string][]string{"staff": {"vitals", "notes", "diagnoses", "answers"}, "nurse": nil, "doctor": nil, "administrator": nil} {
+	for role, want := range map[string][]string{"staff": {"vitals", "notes", "diagnoses", "prescriptions", "answers"}, "nurse": nil, "doctor": nil, "administrator": nil} {
 		include, refused := sees(server.Session{Rights: staff.Rights("system", role)})
 		if !reflect.DeepEqual(refused, want) || (len(include) == 0) != (role == "staff") {
 			t.Errorf("%s: asks for %v, refused %v", role, strings.Join(include, " "), refused)

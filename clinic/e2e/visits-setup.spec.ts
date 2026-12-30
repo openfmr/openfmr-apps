@@ -28,7 +28,7 @@ function visit(parts: object[], more: object = {}) {
 }
 
 test('a setup chooses the steps, their order and what is required', async () => {
-  expect(stepsOf(setup.steps).map((s) => [s.parts, !!s.hidden])).toEqual([[['diagnoses'], false], [['vitals'], false], [['notes'], true]])
+  expect(stepsOf(setup.steps).map((s) => [s.parts, !!s.hidden])).toEqual([[['diagnoses'], false], [['vitals'], false], [['notes'], true], [['prescriptions'], true]])
   const draft = visit([])
   await draft.load()
   expect(draft.rows.map((r) => [r.kind, r.vital, r.typed.unit])).toEqual([['vital', 'weight', '[lb_av]'], ['diagnosis', undefined, '']])

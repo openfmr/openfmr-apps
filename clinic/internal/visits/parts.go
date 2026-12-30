@@ -8,16 +8,18 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openfmr/openfmr-apps/clinic/internal/dates"
+	"github.com/openfmr/openfmr-apps/clinic/internal/medicines"
 	"github.com/openfmr/openfmr-apps/clinic/internal/vitals"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
 )
 
-// Part is one vital sign, note or diagnosis.
+// Part is one vital sign, note, diagnosis or prescription. Of a prescription it holds only the name
+// of the medicine; the package medicines knows the rest, and saves it.
 type Part struct {
 	ID         string `json:"id,omitempty"`
 	Version    string `json:"version,omitempty"`
@@ -37,6 +39,7 @@ type Part struct {
 	Shown       string `json:"shown,omitempty"`
 	UnitMissing bool   `json:"unitMissing,omitempty"`
 	Recorded    string `json:"recorded,omitempty"`
+	By          string `json:"by,omitempty"` // who saved a note or diagnosis last, or prescribed
 }
 
 // A note is a ClinicalImpression: what a clinician thinks during a visit, as plain text that
@@ -64,7 +67,7 @@ func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
 	if !uuid.MatchString(partID) || form.ID != "" && form.ID != partID {
 		return nil, badRequest
 	}
-	form.ID, form.Shown, form.UnitMissing, form.Recorded = partID, "", false, ""
+	form.ID, form.Shown, form.UnitMissing, form.Recorded, form.By = partID, "", false, "", ""
 	if err := form.check(); err != nil {
 		return nil, err
 	}
@@ -109,9 +112,12 @@ func (v *visits) savePart(r *http.Request, s server.Session) (any, error) {
 	var record fhir.Record
 	var err error
 	if isNew {
-		record, err = v.engine.CreateAs(r.Context(), s.Token, partID, form.create(encounter, v.moment()))
+		record = form.create(encounter, v.moment())
+		form.sign(record, s)
+		record, err = v.engine.CreateAs(r.Context(), s.Token, partID, record)
 	} else {
 		form.fill(found)
+		form.sign(found, s)
 		record, err = v.engine.Update(r.Context(), s.Token, found)
 	}
 	if err != nil {
@@ -136,7 +142,7 @@ func absent(err error) bool {
 }
 
 func (p Part) same(other Part) bool {
-	p.ID, p.Version, p.Recorded, p.Step = other.ID, other.Version, other.Recorded, other.Step
+	p.ID, p.Version, p.Recorded, p.Step, p.By = other.ID, other.Version, other.Recorded, other.Step, other.By
 	return p == other
 }
 
@@ -232,6 +238,15 @@ func (p Part) create(encounter fhir.Record, now string) fhir.Record {
 	return record
 }
 
+// signedIn is where a record names who saved it.
+var signedIn = map[string]string{"ClinicalImpression": "assessor", "Condition": "recorder", "MedicationRequest": "requester"}
+
+func (p Part) sign(record fhir.Record, s server.Session) {
+	if key := signedIn[types[p.Kind]]; key != "" {
+		medicines.Sign(record, key, s)
+	}
+}
+
 // fill writes what the user typed into a record, and leaves everything else in it alone.
 func (p Part) fill(record fhir.Record) {
 	switch p.Kind {
@@ -307,13 +322,14 @@ func ReadPart(record fhir.Record) (Part, bool) {
 	p := Part{ID: text(record, "id"), Version: fhir.Version(record)}
 	for _, at := range []string{text(record, "effectiveDateTime"), text(object(record["effectivePeriod"]), "start"), text(object(record["effectivePeriod"]), "end"),
 		text(record, "effectiveInstant"), LastEvent(object(record["effectiveTiming"])),
-		text(record, "date"), text(record, "recordedDate"), text(record, "issued")} {
+		text(record, "date"), text(record, "recordedDate"), text(record, "authoredOn"), text(record, "issued")} {
 		if p.Recorded == "" {
 			p.Recorded = at
 		}
 	}
 	if text(record, "resourceType") != "Observation" {
 		p.Step = inside(record, stepPart, "valueCode")
+		p.By = medicines.By(record, signedIn[text(record, "resourceType")])
 	}
 	switch text(record, "resourceType") {
 	case "ClinicalImpression":
@@ -322,6 +338,11 @@ func ReadPart(record fhir.Record) (Part, bool) {
 	case "Condition":
 		p.Kind, p.Text = "diagnosis", words(record["code"])
 		return p, p.Text != "" && !Withdrawn(record)
+	case "MedicationRequest":
+		// It counts also if it was stopped, or if another program recorded no words for the medicine.
+		status := text(record, "status")
+		p.Kind, p.Text = "prescription", medicines.Medicine(record)
+		return p, status != "entered-in-error" && status != "draft"
 	case "Observation":
 		p.Kind = "vital"
 		for name, sign := range vitals.All {
@@ -353,38 +374,11 @@ func LastEvent(timing map[string]any) string {
 	events, _ := timing["event"].([]any)
 	last := ""
 	for _, e := range events {
-		if at, _ := e.(string); last == "" || Moment(at).After(Moment(last)) {
+		if at, _ := e.(string); last == "" || dates.Moment(at).After(dates.Moment(last)) {
 			last = at
 		}
 	}
 	return last
-}
-
-// Moment is when a date begins, which can be a year or a month alone. It is zero for anything else.
-func Moment(date string) time.Time {
-	from, _ := span(date)
-	return from
-}
-
-// EndOf is when a date is over, or no if it is none.
-func EndOf(date string) (time.Time, bool) {
-	from, to := span(date)
-	return to, !from.IsZero()
-}
-
-func span(date string) (from, to time.Time) {
-	if at, err := time.Parse(time.RFC3339, date); err == nil {
-		return at, at
-	}
-	for _, form := range []struct {
-		layout              string
-		years, months, days int
-	}{{time.DateOnly, 0, 0, 1}, {"2006-01", 0, 1, 0}, {"2006", 1, 0, 0}} {
-		if at, err := time.Parse(form.layout, date); err == nil {
-			return at, at.AddDate(form.years, form.months, form.days)
-		}
-	}
-	return
 }
 
 // read takes the value out of a vital sign. It says no if there is none.

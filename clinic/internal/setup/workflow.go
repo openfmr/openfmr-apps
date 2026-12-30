@@ -46,7 +46,7 @@ const (
 )
 
 var (
-	visitParts = []string{"vitals", "notes", "diagnoses"}
+	visitParts = []string{"vitals", "notes", "diagnoses", "prescriptions"}
 	roles      = []string{"staff", "nurse", "doctor", "administrator"} // like clinic/web/src/roles.ts
 	stepID     = regexp.MustCompile(`^[a-z0-9-]{1,30}$`)               // two of them and a dot are an id in FHIR
 )

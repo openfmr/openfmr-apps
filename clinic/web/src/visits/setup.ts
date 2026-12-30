@@ -4,13 +4,13 @@ import { usualVitals, type Vital } from './vitals'
 
 /** What the clinic wrote, by language. */
 export type Names = Record<string, string>
-export const partNames = ['vitals', 'notes', 'diagnoses'] as const
+export const partNames = ['vitals', 'notes', 'diagnoses', 'prescriptions'] as const
 export type PartName = (typeof partNames)[number]
 export type Step = {
   id: string
   /** Without one it is called like its parts. */
   names?: Names
-  /** What is recorded in it. It is done when there is something in each. Several steps may have notes or diagnoses, but only one the vital signs. */
+  /** What is recorded in it. It is done when there is something in each. Several steps may have the same ones, but only one the vital signs. */
   parts: PartName[]
   /** Who normally does it. It gives and takes no right. */
   role?: Role

@@ -106,6 +106,13 @@ test('an administrator links a login to a person, and what they do has their nam
   const visit = await (await nurse.request.put(`/api/visits/${randomUUID()}`, { data: { patientId: id } })).json()
   const skipped = await (await nurse.request.post(`/api/visits/${visit.id}/skip`, { data: { step: 'notes', reason: 'Nothing to note', version: visit.version } })).json()
   expect(skipped.skipped).toMatchObject([{ by: name, role: 'nurse' }])
+  // So do a note, a diagnosis and an allergy.
+  for (const kind of ['note', 'diagnosis']) {
+    const saved = await nurse.request.put(`/api/visits/${visit.id}/parts/${randomUUID()}`, { data: { kind, text: 'Tired' } })
+    expect(await saved.json()).toMatchObject({ kind, by: name })
+  }
+  const allergies = await nurse.request.put(`/api/patients/${id}/allergies/${randomUUID()}`, { data: { to: 'Nuts' } })
+  expect(await allergies.json()).toMatchObject({ state: 'recorded', allergies: [{ to: 'Nuts', by: name }] })
   await nurse.goto(`/visits/${visit.id}`)
   await expect(nurse.getByText(name).last()).toBeVisible()
 })

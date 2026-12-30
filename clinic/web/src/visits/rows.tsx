@@ -99,6 +99,12 @@ export function VitalRow({ draft, row }: { draft: Draft; row: Row }) {
   )
 }
 
+/** Who saved a note or diagnosis last. Not everybody's login has a name. */
+export function SavedBy({ row }: { row: Row }) {
+  const { t } = useText()
+  return row.saved?.by ? <p className="hint">{t('medicines.by', { name: `\u2068${row.saved.by}\u2069` })}</p> : null
+}
+
 /** One note or diagnosis. */
 export function TextRow({ draft, row }: { draft: Draft; row: Row }) {
   const { t } = useText()
@@ -123,6 +129,7 @@ export function TextRow({ draft, row }: { draft: Draft; row: Row }) {
       {row.kind === 'note'
         ? <textarea rows={5} maxLength={100_000} {...typing} />
         : <input maxLength={500} autoComplete="off" {...typing} onKeyDown={(e) => { if (e.key === 'Enter') void draft.save(row) }} />}
+      <SavedBy row={row} />
       {message && <Message id={`${id}-message`} draft={draft} row={row} name={t(`visits.${row.kind}`)} message={message} focus={() => box.current?.focus()} />}
     </div>
   )

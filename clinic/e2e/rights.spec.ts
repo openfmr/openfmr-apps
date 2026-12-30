@@ -39,7 +39,7 @@ test('reception starts a visit and does not see what is recorded in it', async (
   await expect(page.getByText('Only for the doctor')).toHaveCount(0)
   const visit = new URL(page.url()).pathname.split('/').pop()
   const seen = await (await page.request.get(`/api/visits/${visit}`)).json()
-  expect(seen).toMatchObject({ parts: [], refused: ['vitals', 'notes', 'diagnoses', 'answers'] })
+  expect(seen).toMatchObject({ parts: [], refused: ['vitals', 'notes', 'diagnoses', 'prescriptions', 'answers'] })
   expect((await page.request.post(`/api/visits/${visit}/finish`, { data: { version: seen.version } })).status()).toBe(403)
   expect((await page.request.get(`/api/visits/${visit}/answers`)).status()).toBe(403)
   const { workflow } = seen
