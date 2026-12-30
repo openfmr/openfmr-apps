@@ -1,12 +1,11 @@
 package setup
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/setups"
 )
 
 // kind is one thing that a clinic can set up. Each has a file of its own here, which adds it to
@@ -26,9 +25,28 @@ type kind struct {
 
 var kinds = map[string]kind{}
 
-// read refuses parts that this version of the app doesn't know, because they could matter.
-func read(raw json.RawMessage, into any) bool {
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	return d.Decode(into) == nil && d.Decode(new(json.RawMessage)) == io.EOF
-}
+// What the kit knows about setups, by the names that this package had for it.
+type (
+	Words     = setups.Words
+	Field     = setups.Field
+	Option    = setups.Option
+	Vital     = setups.Vital
+	Workflow  = setups.Workflow
+	VisitType = setups.VisitType
+	Step      = setups.Step
+)
+
+const (
+	Translation   = setups.Translation
+	longestNotice = setups.LongestNotice
+)
+
+var (
+	WordsIn          = setups.WordsIn
+	ReadVisitType    = setups.ReadVisitType
+	read             = setups.Read
+	checkPatientForm = setups.CheckPatientForm
+	checkVisitForm   = setups.CheckVisitForm
+	checkWorkflow    = setups.CheckWorkflow
+	checkDashboard   = setups.CheckDashboard
+)

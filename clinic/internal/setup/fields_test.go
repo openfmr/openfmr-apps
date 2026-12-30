@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openfmr/openfmr-apps/clinic/internal/vitals"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
+	"github.com/openfmr/openfmr-apps/kit/vitals"
 )
 
 const (

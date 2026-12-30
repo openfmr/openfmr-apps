@@ -15,11 +15,12 @@ import (
 
 	"github.com/openfmr/openfmr-apps/kit/fhir"
 	"github.com/openfmr/openfmr-apps/kit/server"
+	"github.com/openfmr/openfmr-apps/kit/setups"
 )
 
 const (
 	part    = "https://openfmr.com/fhir/clinic-setup" // the extension that holds the setup
-	maxSize = 200 << 10
+	maxSize = setups.MaxSize
 )
 
 type store struct {
@@ -289,6 +290,15 @@ func (s *store) version(r *http.Request, who server.Session) (any, error) {
 	return understand(k, record), nil
 }
 
+// Check returns a setup from elsewhere, such as the marketplace, as this app understands it.
+func Check(name string, setup json.RawMessage) (json.RawMessage, error) {
+	k, known := kinds[name]
+	if !known {
+		return nil, notFound
+	}
+	return checked(k, setup)
+}
+
 // short leaves out the large parts that only the editor needs.
 func (k kind) short(s saved) saved {
 	if k.brief != nil && s.Setup != nil {
@@ -426,17 +436,14 @@ func checked(k kind, setup json.RawMessage) (json.RawMessage, error) {
 	if len(wrong) > 0 {
 		return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid", Fields: wrong}
 	}
-	// Not json.Marshal, which writes "&" as six characters.
-	var text bytes.Buffer
-	e := json.NewEncoder(&text)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(understood); err != nil {
+	text, err := setups.Write(understood)
+	if err != nil {
 		return nil, err
 	}
-	if text.Len() > maxSize {
+	if len(text) > maxSize {
 		return nil, &server.Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large"}
 	}
-	return json.RawMessage(bytes.TrimSpace(text.Bytes())), nil
+	return text, nil
 }
 
 // same compares two setups, whatever their spaces are.

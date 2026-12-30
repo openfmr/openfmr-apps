@@ -20,8 +20,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
-	"github.com/openfmr/openfmr-apps/clinic/internal/words"
 	"github.com/openfmr/openfmr-apps/kit/fhir"
+	"github.com/openfmr/openfmr-apps/kit/words"
 )
 
 // About says whose answers they are. Without a visit they are those about the patient from before S3.
