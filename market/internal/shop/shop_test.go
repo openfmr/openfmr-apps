@@ -474,10 +474,9 @@ func TestEsewa(t *testing.T) {
 	if o := clinic.sees(id); o["ready"] != true {
 		t.Error(o)
 	}
-	// The example in eSewa's own guide.
-	e, _ := NewEsewa("https://rc-epay.esewa.com.np/api/epay", "EPAYTEST", "8gBm/:&EnhH.1/q")
-	one, _ := e.Create(t.Context(), Asked{Sale: "x", Amount: 11000})
-	if one.Fields["signature"] == "" || one.Fields["signed_field_names"] != "total_amount,transaction_uuid,product_code" {
+	// Worked out apart from this program, with openssl.
+	e, _ := NewEsewa("https://pay.example.org", "EPAYTEST", "secret")
+	if one, _ := e.Create(t.Context(), Asked{Sale: "x", Amount: 11000}); one.Fields["signature"] != "WAZZk/DBk6suDUl+QO0ols/jizFlVjon6429+0KIoiE=" {
 		t.Error(one)
 	}
 	for text, want := range map[string]int{`1000`: 100000, `1000.0`: 100000, `"1,000.0"`: 100000, `"500.01"`: 50001, `null`: -1, `"x"`: -1} {
