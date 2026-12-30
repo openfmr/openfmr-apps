@@ -15,6 +15,7 @@ import (
 
 	"github.com/openfmr/openfmr-apps/clinic/internal/dashboard"
 	"github.com/openfmr/openfmr-apps/clinic/internal/forms"
+	"github.com/openfmr/openfmr-apps/clinic/internal/medicines"
 	"github.com/openfmr/openfmr-apps/clinic/internal/patients"
 	"github.com/openfmr/openfmr-apps/clinic/internal/setup"
 	"github.com/openfmr/openfmr-apps/clinic/internal/staff"
@@ -77,6 +78,7 @@ func run(ctx context.Context) error {
 	setup.Register(app, engine)
 	forms.Register(app, engine)
 	staff.Register(app, engine)
+	medicines.Register(app, engine)
 	fmt.Printf("OpenFMR Clinic is at %s. Use made-up data only.\n", public)
 	return server.Run(ctx, listen, app)
 }

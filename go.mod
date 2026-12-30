@@ -8,3 +8,5 @@ require (
 )
 
 require github.com/go-jose/go-jose/v4 v4.1.8
+
+require golang.org/x/text v0.45.0

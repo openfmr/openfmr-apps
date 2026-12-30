@@ -50,7 +50,8 @@ type Visit struct {
 	WorkflowProblem string           `json:"workflowProblem,omitempty"`
 	Skipped         []Skipped        `json:"skipped"`
 
-	// Refused are the parts that this person may not see: "vitals", "notes", "diagnoses" or "answers".
+	// Refused are the parts that this person may not see: "vitals", "notes", "diagnoses",
+	// "prescriptions" or "answers".
 	Refused []string `json:"refused,omitempty"`
 }
 
@@ -69,7 +70,8 @@ var (
 
 // Each part of a visit is a type of record, and people have rights for each type.
 var seen = []struct{ part, kind string }{
-	{"vitals", "Observation"}, {"notes", "ClinicalImpression"}, {"diagnoses", "Condition"}, {"answers", "QuestionnaireResponse"},
+	{"vitals", "Observation"}, {"notes", "ClinicalImpression"}, {"diagnoses", "Condition"},
+	{"prescriptions", "MedicationRequest"}, {"answers", "QuestionnaireResponse"},
 }
 
 // sees returns what to ask the engine for together with a visit, and the parts that this person may
@@ -97,6 +99,7 @@ func Register(app *server.App, engine *fhir.Client) {
 	app.Handle("GET /api/visits/{id}", v.show)
 	app.Handle("PUT /api/visits/{id}", v.start)
 	app.Handle("PUT /api/visits/{id}/parts/{part}", v.savePart)
+	app.Handle("PUT /api/visits/{id}/prescriptions/{prescription}", v.prescribe)
 	app.Handle("POST /api/visits/{id}/skip", v.skip)
 	app.Handle("POST /api/visits/{id}/finish", v.finish)
 }
