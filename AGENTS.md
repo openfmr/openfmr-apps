@@ -22,7 +22,7 @@ OpenFMR applications are ready-to-use apps on top of the [OpenFMR engine](https:
 |---|---|
 | `scripts/dev.sh` | Start the engine and the clinic app at http://127.0.0.1:8091 |
 | `scripts/test.sh` | Every check, with a fresh engine and a real Chrome |
-| `scripts/market.sh` | Start the marketplace at http://127.0.0.1:8089, with examples and an imitation of the payment service |
+| `scripts/market.sh` | Start the marketplace at http://127.0.0.1:8089, with examples and imitations of eSewa and Paygate |
 | `go test ./...` | Only the Go tests. Run `pnpm build` once before |
 | `pnpm --filter ./clinic/web dev` | Screens that reload as you type, at http://127.0.0.1:5173, next to a running `scripts/dev.sh` |
 
