@@ -68,7 +68,7 @@
 <section class="band guard" id="security"><h2>What stands between the internet and a record</h2>
 <ol class="path"><li><h3>The browser</h3><p>Holds a random session number in a protected cookie, and no key to any record.</p></li><li><h3>The app’s server</h3><p>Keeps the keys. Patients’ names never appear in web addresses or logs.</p></li><li><h3>The engine</h3><p>Checks who is asking and what they may do, and writes down who looked at whom.</p></li><li><h3>The record</h3><p>Every version is kept. A change must name the version it started from.</p></li></ol>
 <p class="more"><a href="/security">How it is protected, and what is still missing</a></p></section>
-<section class="band build" id="build"><div><h2>Run it on your own computer</h2><p class="lead">With Docker, Go, Node.js and pnpm installed, two commands start the engine, a database and the app. You can also build an app of your own on the same engine, in any language.</p><p class="more"><a href="https://openfmr.org/">Read about the engine</a></p></div><pre tabindex="0" aria-label="Commands to start the app"><code>git clone -b task/S3-all https://github.com/openfmr/openfmr-apps.git
+<section class="band build" id="build"><div><h2>Run it on your own computer</h2><p class="lead">With Docker, Go, Node.js and pnpm installed, two commands start the engine, a database and the app. You can also build an app of your own on the same engine, in any language.</p><p class="more"><a href="https://openfmr.org/">Read about the engine</a></p></div><pre tabindex="0" aria-label="Commands to start the app"><code>git clone https://github.com/openfmr/openfmr-apps.git
 cd openfmr-apps
 scripts/dev.sh
 
