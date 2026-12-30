@@ -10,8 +10,10 @@ tag=$(git rev-parse --short=12 HEAD)
 engine=openfmr-demo-engine:2d9d0e2 # the same as in compose.yaml
 source=https://github.com/openfmr/openfmr.git#2d9d0e22d6ffd9689ccd3ee6c2e749fc2ec21827
 out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
-remote() { ssh -o BatchMode=yes "$server" "export KUBECONFIG=\${KUBECONFIG:-\$HOME/.kube/config}; $1"; }
+# One connection for all steps: servers often refuse many in a short time. The path must be short.
+line=$(mktemp -d /tmp/line.XXXXXX)
+remote() { ssh -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=10m -o ControlPath="$line/%C" "$server" "export KUBECONFIG=\${KUBECONFIG:-\$HOME/.kube/config}; $1"; }
+trap 'ssh -o ControlPath="$line/%C" -O exit "$server" 2>/dev/null || true; rm -rf "$out" "$line"' EXIT
 
 pnpm install --frozen-lockfile && pnpm build
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$out/clinic" ./clinic
