@@ -82,5 +82,5 @@ until curl -sf "$app/livez" && curl -sf "$login_app/livez"; do
   { [ $tries -lt 50 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app"; exit 1; }
   sleep 0.1
 done
-pnpm e2e "$@" || { failed=1; echo "The app's log:"; tail -40 "$logs/app" "$logs/login-app"; }
+pnpm e2e "$@" || { failed=1; echo "The app's log:"; tail -n 40 "$logs/app" "$logs/login-app"; }
 exit $failed

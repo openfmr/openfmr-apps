@@ -74,6 +74,7 @@ test('an administrator sets up "nurse, then doctor" on screen, and a nurse and a
   await login(page)
   await page.getByRole('link', { name: 'Clinic setup' }).click()
   await page.getByRole('main').getByRole('link', { name: 'Steps of a visit' }).click()
+  await expect(page.getByRole('heading', { name: 'Start from a ready-made one' })).toBeVisible()
   await button(page, 'Nurse, then doctor').click()
   await accessible(page)
   // Only with the keyboard: a step of one's own, with a name in both languages.
