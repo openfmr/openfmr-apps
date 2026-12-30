@@ -46,6 +46,18 @@ func run(ctx context.Context) error {
 		File: setting("MARKET_DATA", "market.db"), Currency: setting("MARKET_CURRENCY", "XXX"), Share: share,
 		Public: func(path string) string { return public.JoinPath(path).String() },
 	}
+	if config.TestLoad, err = strconv.ParseFloat(setting("MARKET_TEST_LOAD", "1.5"), 64); err != nil {
+		return errors.New("MARKET_TEST_LOAD is not a number")
+	}
+	if address := os.Getenv("MARKET_MAIL_SERVER"); address != "" {
+		password, err := secret("MARKET_MAIL_PASSWORD")
+		if err != nil {
+			return err
+		}
+		if config.Mail, err = shop.NewMail(address, os.Getenv("MARKET_MAIL_FROM"), os.Getenv("MARKET_MAIL_USER"), password); err != nil {
+			return err
+		}
+	}
 	if config.Releases, err = shop.Releases(os.Getenv("MARKET_RELEASES")); err != nil {
 		return err
 	}
@@ -89,6 +101,7 @@ func run(ctx context.Context) error {
 	}
 	store.Register(app)
 	go store.Sweep(ctx, log)
+	go store.Work(ctx, log)
 	fmt.Printf("OpenFMR Marketplace is at %s.\n", public)
 	return server.Run(ctx, listen, app)
 }

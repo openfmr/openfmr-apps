@@ -29,11 +29,18 @@ If the buyer closes the browser after paying, it is installed the next time an a
 2. **Send it in** under *Contribute*: a name, a sentence, the price (0 gives it away), and for every version:
    - **Version**, such as 1.2, which people see, and a **build number** that is higher than every build before, also than one that was refused.
    - **What is new.**
-   - **From which to which version of OpenFMR it works.** The marketplace tests the file with each of them at once and shows the result. If one of them can't use it, it can't be sent in until the file or the versions are corrected. The server tests again, and once more when somebody accepts it.
+   - **From which to which version of OpenFMR it works.**
+   Then you can close the page. The marketplace tests the file with each of these versions, when it is its turn, and writes an email with the result. The page shows it too. If one of the versions can't use it, nobody reviews it until you send in a new build with a corrected file or other versions.
 3. **Somebody reviews it.** Nothing appears before that, and neither does a new version, text or price.
-4. **When a new OpenFMR comes out**, clinics that have it can't get your app until you add that version under *Contribute*. If the test passes, it counts at once, without a new build or review.
+4. **When a new OpenFMR comes out**, clinics that have it can't get your app until you add that version under *Contribute*. It counts as soon as the test passed, without a new build or review. If it doesn't pass, nothing changes.
 
 A file holds settings, never programs. The test runs the real clinic program of each version, `clinic check KIND`, which refuses colours that nobody can read, steps that could stop the clinic, and parts that it doesn't know. It can't tell whether a form is a good idea: that is what the review is for.
+
+### How tests make room for others
+
+Tests wait in a line and run one at a time, one version after the other, on one processor. While the computer is busy they don't start (`MARKET_TEST_LOAD`), but after 30 minutes one runs anyway. A test that could not run is tried again later, and the contributor hears nothing of it. They continue after a restart. Under *Administration* you see how many wait.
+
+An email holds only the version, the result and a link, nothing that somebody typed, because the address may be a stranger's. Nobody gets more than 20 in a day. An email that can't be sent is tried again for about a day.
 
 ## What the marketplace knows about a clinic
 
@@ -58,6 +65,8 @@ Raise `Version` in `kit/release/release.go` when a setup can hold something new,
 | `MARKET_PUBLIC_URL`, `MARKET_LISTEN` | Where people open it, and where it listens |
 | `MARKET_DATA` | The file with everything. Back it up: it holds which clinic bought what and who is owed what |
 | `MARKET_RELEASES` | The folder with the clinic program of each earlier version |
+| `MARKET_TEST_LOAD` | How busy each processor may be when a test starts, as in `/proc/loadavg`. 1.5 if you don't say. With 0, tests never wait |
+| `MARKET_MAIL_SERVER`, `MARKET_MAIL_FROM`, `MARKET_MAIL_USER`, `MARKET_MAIL_PASSWORD_FILE` | The mail server with its port, such as `mail.example.org:587`, the address that emails come from, and its login. Without a server, contributors see results only on their page |
 | `MARKET_CURRENCY` | In which currency prices are, such as `NPR` |
 | `MARKET_SHARE` | How many percent the marketplace keeps. 25 if you don't say. Earlier sales stay as they were |
 | `MARKET_ESEWA_URL`, `MARKET_ESEWA_CODE`, `MARKET_ESEWA_SECRET_FILE` | eSewa: its address before `/main/v2/form`, the product code, and a file with the secret. Without the address, eSewa is not offered |

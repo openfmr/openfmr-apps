@@ -85,7 +85,7 @@ CLINIC_LISTEN=${login_app#http://} CLINIC_PUBLIC_URL=$login_app \
   bin/clinic >"$logs/login-app" 2>&1 & pids="$pids $!"
 node market/try/paygate.mjs "$paygate_port" >"$logs/paygate" 2>&1 & pids="$pids $!"
 MARKET_LISTEN=${market#http://} MARKET_PUBLIC_URL=$market MARKET_DATA=$logs/market.db MARKET_CURRENCY=NPR \
-  MARKET_RELEASES=$logs/releases MARKET_ESEWA_URL=http://127.0.0.1:$paygate_port MARKET_ESEWA_CODE=EPAYTEST MARKET_ESEWA_SECRET=for-trying-out-only \
+  MARKET_TEST_LOAD=0 MARKET_RELEASES=$logs/releases MARKET_ESEWA_URL=http://127.0.0.1:$paygate_port MARKET_ESEWA_CODE=EPAYTEST MARKET_ESEWA_SECRET=for-trying-out-only \
   MARKET_PAYGATE_URL=http://127.0.0.1:$paygate_port MARKET_PAYGATE_KEY=for-trying-out-only \
   bin/market >"$logs/market" 2>&1 & pids="$pids $!"
 tries=0

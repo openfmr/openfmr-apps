@@ -2,7 +2,6 @@ package shop
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -92,9 +91,10 @@ func (s *Shop) dashboard(*http.Request, server.Session) (any, error) {
 		Incentive int `json:"incentive"`
 		Paid      int `json:"paid"`
 		Review    int `json:"review"`
+		Testing   int `json:"testing"`
 	}
-	if err := s.db.QueryRow(`SELECT count(*), coalesce(sum(price), 0), coalesce(sum(share), 0), coalesce(sum(incentive), 0), (SELECT coalesce(sum(amount), 0) FROM payouts), (SELECT count(*) FROM sales WHERE state = 'review') FROM sales WHERE state = 'paid'`).
-		Scan(&sums.Count, &sums.Total, &sums.Share, &sums.Incentive, &sums.Paid, &sums.Review); err != nil {
+	if err := s.db.QueryRow(`SELECT count(*), coalesce(sum(price), 0), coalesce(sum(share), 0), coalesce(sum(incentive), 0), (SELECT coalesce(sum(amount), 0) FROM payouts), (SELECT count(*) FROM sales WHERE state = 'review'), (SELECT count(*) FROM tests t JOIN versions v ON v.item = t.item AND v.number = t.number WHERE t.state = 'queued' AND v.state IN ('testing', 'approved')) FROM sales WHERE state = 'paid'`).
+		Scan(&sums.Count, &sums.Total, &sums.Share, &sums.Incentive, &sums.Paid, &sums.Review, &sums.Testing); err != nil {
 		return nil, err
 	}
 	return map[string]any{"waiting": list, "items": items, "contributors": people, "sales": sales, "log": entries, "sums": sums, "currency": s.Currency, "sharePercent": s.Share, "selling": len(s.Pay) > 0}, nil
@@ -129,8 +129,8 @@ func (s *Shop) review(r *http.Request, _ server.Session) (any, error) {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	tested, _, err := s.test(r.Context(), answer.Kind, answer.Setup, answer.From, answer.To)
-	return map[string]any{"version": answer, "currency": s.Currency, "tested": tested}, err
+	answer.Test, err = s.lastTest(r.PathValue("id"), number)
+	return map[string]any{"version": answer, "currency": s.Currency}, err
 }
 
 func (s *Shop) decide(r *http.Request, who server.Session) (any, error) {
@@ -149,20 +149,31 @@ func (s *Shop) decide(r *http.Request, who server.Session) (any, error) {
 	state := "refused"
 	if sent.Approve {
 		state = "approved"
-		var kind, setup, from, to string
-		err := s.db.QueryRow(`SELECT i.kind, v.setup, v.works_from, v.works_to FROM versions v JOIN items i ON i.id = v.item WHERE v.item = ? AND v.number = ?`, id, number).Scan(&kind, &setup, &from, &to)
+		var from, to, now string
+		err := s.db.QueryRow(`SELECT works_from, works_to, state FROM versions WHERE item = ? AND number = ?`, id, number).Scan(&from, &to, &now)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errNotFound
 		}
 		if err != nil {
 			return nil, err
 		}
-		_, ok, err := s.test(r.Context(), kind, json.RawMessage(setup), from, to)
+		last, err := s.lastTest(id, number)
 		if err != nil {
 			return nil, err
 		}
-		if !ok { // a version of OpenFMR came or went since it was sent in
-			return nil, problem(http.StatusConflict, "not_compatible")
+		if now == "waiting" && !s.covers(last, from, to) { // a version of OpenFMR came or went since the test
+			err := s.change(r, func(tx *sql.Tx) error {
+				done, err := changed(tx.Exec(`UPDATE versions SET state = 'testing' WHERE item = ? AND number = ? AND state = 'waiting'`, id, number))
+				if err != nil || !done {
+					return errors.Join(err, errChanged)
+				}
+				return s.queue(tx, id, number, from, to)
+			})
+			if err != nil {
+				return nil, err
+			}
+			s.wake()
+			return nil, problem(http.StatusConflict, "tested_again")
 		}
 	}
 	return map[string]any{}, s.change(r, func(tx *sql.Tx) error {

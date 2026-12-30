@@ -10,7 +10,7 @@ type All = {
   waiting: { id: string; kind: string; number: number; name: string; price: number; by: string; sent: string }[]
   items: Offered[]; contributors: Contributor[]; sales: Sale[]
   log: { at: string; who: string; did: string; item?: string; words?: string }[]
-  sums: { count: number; total: number; share: number; incentive: number; paid: number; review: number }
+  sums: { count: number; total: number; share: number; incentive: number; paid: number; review: number; testing: number }
   currency: string; sharePercent: number; selling: boolean
 }
 
@@ -33,6 +33,7 @@ export default function Admin() {
       {!data.selling && <p>{t('admin.off')}</p>}
       {sums.review > 0 && <p className="notice" role="status">{t('admin.look', { count: sums.review })}</p>}
       <Panel title={t('admin.waiting')}>
+        {sums.testing > 0 && <p className="hint">{t('admin.testing', { count: sums.testing })}</p>}
         {data.waiting.length === 0 ? <p>{t('admin.noneWaiting')}</p> : table(t('admin.waiting'), [head('item.name'), head('item.by'), head('admin.sent'), head('item.price', true)], data.waiting.map((w) => (
           <tr key={w.id}>
             <td><Link href={`/admin/${w.id}/${w.number}`}><bdi>{w.name}</bdi></Link><p className="hint">{t(`kind.${w.kind}`)} · {t('item.version')} {w.number}</p></td>

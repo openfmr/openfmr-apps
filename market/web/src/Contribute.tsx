@@ -2,12 +2,13 @@ import { Button, call, Field, formatDateTime, LongField, Page, Panel, ProblemNot
 import { useEffect, useId, useRef, useState } from 'react'
 import { kinds, readAmount, useLoaded, useMoney, useWork } from './shared'
 
-type Me = { contributor: { name: string; about: string; contact: string } | null; share: number; currency: string; releases: string[] }
-type Version = { number: number; label: string; from: string; to: string; name: string; summary: string; about: string; notes: string; price: number; state: 'waiting' | 'approved' | 'refused' | 'withdrawn'; why?: string; sent: string }
+type Me = { contributor: { name: string; about: string; contact: string } | null; share: number; currency: string; releases: string[]; /** Whether results also come by email. */ mails: boolean }
+type Test = { state: 'queued' | 'passed' | 'failed'; from: string; to: string; results: { version: string; wrong: string[] }[] }
+type Version = { number: number; label: string; from: string; to: string; name: string; summary: string; about: string; notes: string; price: number; state: 'testing' | 'failed' | 'waiting' | 'approved' | 'refused' | 'withdrawn'; why?: string; sent: string; test?: Test }
 type Own = { id: string; kind: string; hidden?: 'contributor' | 'admin'; why?: string; taken: number; sold: number; earned: number; versions: Version[] }
 type Mine = { items: Own[]; currency: string; account?: { earned: number; paid: number; owed: number } }
 
-const looks = { waiting: 'warn', approved: 'ok', refused: 'bad', withdrawn: 'plain' } as const
+const looks = { testing: 'warn', failed: 'bad', waiting: 'warn', approved: 'ok', refused: 'bad', withdrawn: 'plain' } as const
 
 export default function Contribute() {
   const { t } = useText()
@@ -54,11 +55,20 @@ function Items({ me }: { me: Me }) {
   const [sending, setSending] = useState<Own | 'new'>()
   const [sent, setSent] = useState(false)
   const { busy, error, work } = useWork()
+  // Tests run by themselves, one after the other. The page shows the result without a press.
+  const testing = data?.items.some((i) => i.versions.some((v) => v.state === 'testing' || v.state === 'approved' && v.test?.state === 'queued'))
+  const latest = useRef(load)
+  latest.current = load
+  useEffect(() => {
+    if (!testing) return
+    const timer = setInterval(() => void latest.current(), 5000)
+    return () => clearInterval(timer)
+  }, [testing])
   const change = (id: string, what: string) => work(async () => { await call('POST', `/api/market/mine/${id}/${what}`); await load() })
   return (
     <>
       {error !== undefined && <ProblemNotice error={error} />}
-      <p role="status">{sent && t('contribute.sent')}</p>
+      <p role="status">{sent && <>{t('contribute.sent')} {t(me.mails ? 'contribute.mail' : 'contribute.noMail', { contact: me.contributor!.contact })}</>}</p>
       {data?.account && (
         <Panel title={t('contribute.account')}>
           <p>{t('contribute.money', { share: me.share, incentive: 100 - me.share })}</p>
@@ -88,7 +98,7 @@ function Items({ me }: { me: Me }) {
                       <td>
                         {i.hidden === 'admin' ? <p><Status kind="bad">{t('state.takenDown')}</Status> <bdi>{i.why}</bdi></p> : i.hidden ? <p><Status>{t('state.hidden')}</Status></p>
                           : [newest, ...(live && live !== newest ? [live] : [])].map((v) => (
-                            <p key={v.number}>{t('state.line', { number: v.label })}<Status kind={looks[v.state]}>{t(`state.${v.state}`)}</Status>{v.why && <> <bdi className="lines">{v.why}</bdi></>} <span className="hint">{formatDateTime(v.sent, language)}</span></p>
+                            <p key={v.number}>{t('state.line', { number: v.label })}<Status kind={looks[v.state]}>{t(`state.${v.state}`)}</Status>{v.why && <> <bdi className="lines">{v.why}</bdi></>} <span className="hint">{formatDateTime(v.sent, language)}</span>{v.state === 'failed' && v.test && <Wrong test={v.test} />}</p>
                           ))}
                         {live && !i.hidden && <Works item={i} live={live} releases={me.releases} onDone={load} />}
                       </td>
@@ -98,7 +108,7 @@ function Items({ me }: { me: Me }) {
                       <td>{i.hidden !== 'admin' && (
                         <div className="actions">
                           <Button kind="other" onClick={() => { setSending(i); setSent(false); toTop() }}>{t('contribute.update')}</Button>
-                          {newest.state === 'waiting' ? <Button kind="other" busy={busy} onClick={() => change(i.id, 'withdraw')}>{t('contribute.withdraw')}</Button>
+                          {newest.state === 'waiting' || newest.state === 'testing' ? <Button kind="other" busy={busy} onClick={() => change(i.id, 'withdraw')}>{t('contribute.withdraw')}</Button>
                             : i.hidden ? <Button kind="other" busy={busy} onClick={() => change(i.id, 'show')}>{t('contribute.show')}</Button>
                             : live && <Button kind="other" busy={busy} onClick={() => change(i.id, 'withdraw')}>{t('contribute.hide')}</Button>}
                         </div>
@@ -142,7 +152,6 @@ function Send({ item, me, onSent, onClose }: { item?: Own; me: Me; onSent: () =>
     if (turn === latest.current) setFile(read && (kinds as readonly string[]).includes(read.kind) ? read : 'broken')
   }
   const good = file && file !== 'broken' ? file : undefined
-  const test = useTest(good, from, to)
   const send = () => work(async () => {
     await call('POST', `/api/market/mine${item ? `/${item.id}` : ''}`, { kind: good?.kind ?? '', name, summary, about, notes, label, build: /^\d{1,10}$/.test(build) ? Number(build) : 0, from, to, price: Number.isNaN(amount) ? -1 : amount, setup: good?.setup ?? null })
     onSent()
@@ -157,7 +166,7 @@ function Send({ item, me, onSent, onClose }: { item?: Own; me: Me; onSent: () =>
           <p role="status">{good && t('contribute.fileIs', { kind: t(`kind.${good.kind}`) })}</p>
         </div>
         <Span releases={me.releases} from={from} to={to} onFrom={setFrom} onTo={setTo} error={mistake('works')} />
-        {good && <Results {...test} from={from} to={to} />}
+        <p className="wide hint">{t('contribute.testAbout')}</p>
         <Field label={t('contribute.label')} hint={t('contribute.labelHint')} value={label} error={mistake('label')} onChange={(e) => setLabel(e.target.value)} />
         <Field label={t('contribute.build')} hint={last ? t('contribute.buildHint', { last }) : t('contribute.buildFirst')} inputMode="numeric" value={build} error={mistake('build')} onChange={(e) => setBuild(e.target.value)} />
         <div className="wide"><LongField label={t('contribute.notes')} hint={t('contribute.notesHint')} rows={3} value={notes} error={mistake('notes')} onChange={(e) => setNotes(e.target.value)} /></div>
@@ -166,28 +175,10 @@ function Send({ item, me, onSent, onClose }: { item?: Own; me: Me; onSent: () =>
         <div className="wide"><Field label={t('contribute.summary')} value={summary} error={mistake('summary')} onChange={(e) => setSummary(e.target.value)} /></div>
         <div className="wide"><LongField label={t('contribute.itemAbout')} hint={t('contribute.itemAboutHint')} value={about} error={mistake('about')} onChange={(e) => setAbout(e.target.value)} /></div>
         {amount > 0 && <p className="wide">{t('contribute.youGet', { amount: money(amount - Math.floor((amount * me.share) / 100), me.currency) })}</p>}
-        <div className="actions"><Button type="submit" busy={busy} disabled={test.tested?.ok === false}>{t('contribute.send')}</Button><Button kind="other" onClick={onClose}>{t('cancel')}</Button></div>
+        <div className="actions"><Button type="submit" busy={busy}>{t('contribute.send')}</Button><Button kind="other" onClick={onClose}>{t('cancel')}</Button></div>
       </form>
     </Panel>
   )
-}
-
-type Tested = { ok: boolean; results: { version: string; wrong: string[] }[] }
-
-/** How a file does with each version of OpenFMR, asked again whenever something changes. */
-function useTest(file: SetupFile | undefined, from: string, to: string) {
-  const [tested, setTested] = useState<Tested>()
-  const [failed, setFailed] = useState(false)
-  const [tries, setTries] = useState(0)
-  useEffect(() => {
-    setTested(undefined)
-    setFailed(false)
-    if (!file) return
-    const stop = new AbortController()
-    call<Tested>('POST', '/api/market/test', { kind: file.kind, setup: file.setup, from, to }, stop.signal).then(setTested, () => stop.signal.aborted || setFailed(true)) // sending it in tests again
-    return () => stop.abort()
-  }, [file, from, to, tries])
-  return { tested, failed, again: () => setTries((n) => n + 1) }
 }
 
 function Span({ releases, from, to, onFrom, onTo, error }: { releases: string[]; from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; error?: string }) {
@@ -206,18 +197,10 @@ function Span({ releases, from, to, onFrom, onTo, error }: { releases: string[];
   return <>{choice('from', from, onFrom)}{choice('to', to, onTo)}</>
 }
 
-function Results({ tested, failed, again, from, to }: { tested?: Tested; failed: boolean; again: () => void; from: string; to: string }) {
+/** What did not work, for each version of OpenFMR. */
+function Wrong({ test }: { test: Test }) {
   const { t } = useText()
-  return (
-    <div className="wide" role="status">
-      {failed ? <><p className="mistake">{t('contribute.testFailed')}</p><Button kind="other" onClick={again}>{t('tryAgain')}</Button></> : !tested ? <p>{t('contribute.testing')}</p> : tested.ok ? <p><Status kind="ok">{t('contribute.fitsAll', { from, to })}</Status></p> : (
-        <>
-          {tested.results.map((r) => <p key={r.version}>OpenFMR {r.version}: <Status kind={r.wrong.length ? 'bad' : 'ok'}>{r.wrong.length ? t('contribute.fitsNot', { wrong: r.wrong.join(', ') }) : t('contribute.fits')}</Status></p>)}
-          <p>{t('contribute.correct')}</p>
-        </>
-      )}
-    </div>
-  )
+  return <>{test.results.filter((r) => r.wrong.length).map((r) => <span className="line" key={r.version}>OpenFMR {r.version}: {t('contribute.fitsNot', { wrong: r.wrong.join(', ') })}</span>)}</>
 }
 
 /** With which versions of OpenFMR the offered build works. A new one can be added without a new build. */
@@ -229,9 +212,13 @@ function Works({ item, live, releases, onDone }: { item: Own; live: Version; rel
   const [to, setTo] = useState(newest)
   const { busy, error, work } = useWork()
   const mistake = useMistakes(error)
+  const test = live.test
+  const other = test && (test.from !== live.from || test.to !== live.to)
   return (
     <>
       <p className="hint">{t('contribute.works', { from: live.from, to: live.to })} {live.to !== newest && <b>{t('contribute.newest', { version: newest })}</b>}</p>
+      {other && test.state === 'queued' && <p className="hint">{t('contribute.spanTesting', { from: test.from, to: test.to })}</p>}
+      {other && test.state === 'failed' && <p className="mistake">{t('contribute.spanFailed', { from: test.from, to: test.to })}<Wrong test={test} /></p>}
       {!open ? releases.length > 1 && <Button kind="other" onClick={() => setOpen(true)}>{t('contribute.change')}</Button> : (
         <form className="form" onSubmit={(e) => { e.preventDefault(); void work(async () => { await call('POST', `/api/market/mine/${item.id}/works`, { from, to }); await onDone(); setOpen(false) }) }}>
           {error !== undefined && <ProblemNotice error={error} />}

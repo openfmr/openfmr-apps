@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/openfmr/openfmr-apps/kit/release"
@@ -54,13 +53,14 @@ func Releases(folder string) ([]Release, error) {
 	return list, nil
 }
 
-// asks runs "clinic check KIND" with a setup. That needs no engine, and gets none of our settings.
+// asks runs "clinic check KIND" with a setup. That needs no engine, and gets none of our settings. It
+// may use only one processor.
 func asks(program string) func(context.Context, string, json.RawMessage) ([]string, error) {
 	return func(ctx context.Context, kind string, setup json.RawMessage) ([]string, error) {
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		run := exec.CommandContext(ctx, program, "check", kind)
-		run.Env, run.Stdin = []string{}, bytes.NewReader(setup)
+		run.Env, run.Stdin = []string{"GOMAXPROCS=1"}, bytes.NewReader(setup)
 		out, err := run.Output()
 		if err != nil {
 			return nil, errors.New("an earlier version could not be asked")
@@ -71,47 +71,6 @@ func asks(program string) func(context.Context, string, json.RawMessage) ([]stri
 		}
 		return answer.Wrong, nil
 	}
-}
-
-// Tested says how a setup did with one version of OpenFMR.
-type Tested struct {
-	Version string   `json:"version"`
-	Wrong   []string `json:"wrong"`
-}
-
-// test tries a setup with every version from one to another. ok is false if one of them can't use it,
-// or if there are no such versions.
-func (s *Shop) test(ctx context.Context, kind string, setup json.RawMessage, from, to string) (results []Tested, ok bool, err error) {
-	known := func(v string) bool {
-		return slices.ContainsFunc(s.Releases, func(r Release) bool { return r.Version == v })
-	}
-	if !known(from) || !known(to) || release.Compare(from, to) > 0 {
-		return []Tested{}, false, nil
-	}
-	var asked []Release
-	for _, r := range s.Releases {
-		if release.Within(r.Version, from, to) {
-			asked = append(asked, r)
-		}
-	}
-	// At the same time, but not too many programs at once.
-	results = make([]Tested, len(asked))
-	failed := make([]error, len(asked))
-	places := make(chan struct{}, 4)
-	var all sync.WaitGroup
-	for i, r := range asked {
-		all.Go(func() {
-			places <- struct{}{}
-			defer func() { <-places }()
-			results[i].Version = r.Version
-			results[i].Wrong, failed[i] = r.Check(ctx, kind, setup)
-		})
-	}
-	all.Wait()
-	if err := errors.Join(failed...); err != nil {
-		return nil, false, err
-	}
-	return results, !slices.ContainsFunc(results, func(t Tested) bool { return len(t.Wrong) > 0 }), nil
 }
 
 func (s *Shop) versionsOffered() []string {

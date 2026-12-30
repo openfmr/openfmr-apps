@@ -30,9 +30,20 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE TABLE IF NOT EXISTS versions (
   item TEXT NOT NULL REFERENCES items, number INTEGER NOT NULL, label TEXT NOT NULL, works_from TEXT NOT NULL, works_to TEXT NOT NULL, name TEXT NOT NULL, summary TEXT NOT NULL,
   about TEXT NOT NULL, notes TEXT NOT NULL, price INTEGER NOT NULL CHECK (price >= 0), setup TEXT NOT NULL,
-  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'approved', 'refused', 'withdrawn')),
+  state TEXT NOT NULL DEFAULT 'testing' CHECK (state IN ('testing', 'failed', 'waiting', 'approved', 'refused', 'withdrawn')),
   why TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL, decided TEXT NOT NULL DEFAULT '', PRIMARY KEY (item, number)) STRICT;
-CREATE UNIQUE INDEX IF NOT EXISTS one_waits ON versions (item) WHERE state = 'waiting';
+CREATE UNIQUE INDEX IF NOT EXISTS one_waits ON versions (item) WHERE state IN ('testing', 'waiting');
+-- Tests with versions of OpenFMR, which run one by one. Another one of an approved build changes its works_*.
+CREATE TABLE IF NOT EXISTS tests (
+  id INTEGER PRIMARY KEY, item TEXT NOT NULL, number INTEGER NOT NULL, works_from TEXT NOT NULL, works_to TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'passed', 'failed')), results TEXT NOT NULL DEFAULT '[]',
+  tries INTEGER NOT NULL DEFAULT 0, after TEXT NOT NULL DEFAULT '', made TEXT NOT NULL, ended TEXT NOT NULL DEFAULT '',
+  FOREIGN KEY (item, number) REFERENCES versions) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS one_queued ON tests (item, number) WHERE state = 'queued';
+-- Emails. The address and the text go once it is sent.
+CREATE TABLE IF NOT EXISTS mails (
+  id TEXT PRIMARY KEY, contributor INTEGER NOT NULL REFERENCES contributors, address TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0, after TEXT NOT NULL DEFAULT '', made TEXT NOT NULL, sent TEXT NOT NULL DEFAULT '') STRICT;
 -- Amounts are in the smallest part of the currency. share is what the marketplace keeps, and incentive the rest.
 CREATE TABLE IF NOT EXISTS clinics (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, made TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS orders (
@@ -66,12 +77,17 @@ type Config struct {
 	Releases []Release                // the versions of OpenFMR that clinics may have, the oldest first
 	Public   func(path string) string // the address of a page of this app
 	Now      func() time.Time
+	// Mail sends contributors the results of tests. Without it they only see them on their page.
+	Mail *Mail
+	// TestLoad is how busy each processor may be when a test starts. With 0, tests never wait.
+	TestLoad float64
 }
 
 // Shop is the marketplace.
 type Shop struct {
 	Config
-	db *sql.DB
+	db    *sql.DB
+	awake chan struct{}
 }
 
 // Open opens the database, and makes it the first time.
@@ -94,7 +110,7 @@ func Open(c Config) (*Shop, error) {
 		db.Close()
 		return nil, fmt.Errorf("the database file can't be used: %w", err)
 	}
-	return &Shop{c, db}, nil
+	return &Shop{c, db, make(chan struct{}, 1)}, nil
 }
 
 func (s *Shop) Close() error { return s.db.Close() }

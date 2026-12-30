@@ -6,6 +6,7 @@
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--gap); }
 .number { text-align: end; white-space: nowrap; }
 .table th.number, .table td.number { text-align: end; }
+.line { display: block; }
 .logo { block-size: 1.5rem; inline-size: auto; vertical-align: middle; margin-inline-end: .5rem; }
 .part { display: grid; gap: var(--gap); }
 .table a { font-weight: 600; }

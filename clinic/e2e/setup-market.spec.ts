@@ -31,8 +31,11 @@ async function offer(name: string, price: number, setup: object, build = 1, to =
   const find = async () => (await admin('GET', '/api/market/mine')).items.find((i: { versions: { name: string }[] }) => i.versions[0]!.name === name)?.id
   const id = await find()
   await admin('POST', `/api/market/mine${id ? `/${id}` : ''}`, { kind: 'theme', name, summary: 'Only for this test.', about: '', notes: `News of build ${build}.`, price, setup, label: `${build}.0`, build, from: '0.0.9', to })
-  await admin('POST', `/api/market/admin/versions/${await find()}/${build}`, { approve: true, why: '' })
-  return (await find()) as string
+  const found = await find()
+  // The marketplace tests it first, by itself.
+  await expect.poll(async () => (await admin('GET', '/api/market/mine')).items.find((i: { id: string }) => i.id === found)?.versions[0].state, { timeout: 30_000 }).toBe('waiting')
+  await admin('POST', `/api/market/admin/versions/${found}/${build}`, { approve: true, why: '' })
+  return found as string
 }
 async function forget() {
   const { access_token } = await (await fetch(`${engine}/dev/token`, { method: 'POST' })).json()

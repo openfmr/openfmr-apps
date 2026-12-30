@@ -1,18 +1,25 @@
 package shop
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -167,7 +174,9 @@ func (w *world) offer(price string) string {
 	cora := w.as("cora")
 	cora.ask(200, "PUT", "/api/market/me", `{"name":"Cora Contributor","about":"","contact":"cora@example.org","agreed":true}`)
 	cora.ask(200, "POST", "/api/market/mine", priced(price))
+	w.test()
 	id := cora.ask(200, "GET", "/api/market/mine", "")["items"].([]any)[0].(map[string]any)["id"].(string)
+	w.test()
 	w.as("ada").ask(200, "POST", "/api/market/admin/versions/"+id+"/1", `{"approve":true,"why":""}`)
 	return id
 }
@@ -185,6 +194,17 @@ func fine(context.Context, string, json.RawMessage) ([]string, error) { return [
 // build is another build of what offer sends in.
 func again(price, number, more string) string {
 	return strings.Replace(strings.Replace(priced(price), `"build":1`, `"build":`+number, 1), "Dark evening", more, 1)
+}
+
+// test runs every test that waits.
+func (w *world) test() {
+	for w.shop.testNext(w.t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil))) {
+	}
+}
+
+// newest is Cora's newest build, as she sees it.
+func (w *world) newest() map[string]any {
+	return w.as("cora").ask(200, "GET", "/api/market/mine", "")["items"].([]any)[0].(map[string]any)["versions"].([]any)[0].(map[string]any)
 }
 
 func (w *world) clinic(letter string) *caller { return &caller{w: w, key: strings.Repeat(letter, 26)} }
@@ -229,11 +249,13 @@ func TestNothingIsLiveWithoutAReview(t *testing.T) {
 		t.Error("a version that nobody reviewed is shown")
 	}
 	ada.ask(422, "POST", "/api/market/admin/versions/"+id+"/5", `{"approve":false,"why":""}`)
+	w.test()
 	ada.ask(200, "POST", "/api/market/admin/versions/"+id+"/5", `{"approve":false,"why":"Too dark."}`)
 	ada.ask(409, "POST", "/api/market/admin/versions/"+id+"/5", `{"approve":true,"why":""}`)
 	cora.ask(422, "POST", "/api/market/mine/"+id, again("0", "4", "Lower build"))
 	cora.ask(422, "POST", "/api/market/mine/"+id, strings.Replace(again("0", "6", "No news"), "The first one.", " ", 1))
 	cora.ask(200, "POST", "/api/market/mine/"+id, again("0", "6", "Better evening"))
+	w.test()
 	ada.ask(200, "POST", "/api/market/admin/versions/"+id+"/6", `{"approve":true,"why":""}`)
 	if got := all.ask(200, "GET", "/api/market/items/"+id, ""); got["name"] != "Better evening" || got["version"] != 6.0 {
 		t.Error(got)
@@ -257,19 +279,26 @@ func TestClaimsAboutVersionsAreTested(t *testing.T) {
 	id := w.offer("0")
 	cora := w.as("cora")
 	large := strings.Replace(again("0", "2", "Large text"), `"mode":"dark"`, `"textSize":115`, 1)
-	answer := cora.ask(422, "POST", "/api/market/mine/"+id, large) // 0.1.0 can't
-	if got := answer["fields"].([]any); len(got) != 1 || got[0].(map[string]any)["name"] != "works" {
-		t.Error(answer)
+	cora.ask(200, "POST", "/api/market/mine/"+id, large)
+	ada := w.as("ada")
+	if v := w.newest(); v["state"] != "testing" || ada.ask(200, "GET", "/api/market/admin", "")["sums"].(map[string]any)["testing"] != 1.0 {
+		t.Error(v)
 	}
-	tried := cora.ask(200, "POST", "/api/market/test", `{"kind":"theme","from":"0.1.0","to":"0.2.0","setup":{"textSize":115}}`)
-	if first := tried["results"].([]any)[0].(map[string]any); tried["ok"] != false || first["version"] != "0.1.0" || len(first["wrong"].([]any)) != 1 {
-		t.Error(tried)
+	ada.ask(409, "POST", "/api/market/admin/versions/"+id+"/2", `{"approve":true,"why":""}`) // not before the test
+	w.test()                                                                                 // 0.1.0 can't
+	v := w.newest()
+	results := v["test"].(map[string]any)["results"].([]any)
+	if first := results[0].(map[string]any); v["state"] != "failed" || len(results) != 3 || first["version"] != "0.1.0" || first["wrong"].([]any)[0] != "textSize" {
+		t.Error(v)
 	}
+	ada.ask(409, "POST", "/api/market/admin/versions/"+id+"/2", `{"approve":true,"why":""}`)
+	large = strings.Replace(large, `"build":2`, `"build":3`, 1)
 	for _, span := range []string{`"from":"0.3.0","to":"0.2.0"`, `"from":"0.2.0","to":"0.4.0"`, `"from":"","to":""`} { // the wrong way round, not out yet, nothing
 		cora.ask(422, "POST", "/api/market/mine/"+id, strings.Replace(large, `"from":"0.1.0","to":"0.3.0"`, span, 1))
 	}
 	cora.ask(200, "POST", "/api/market/mine/"+id, strings.Replace(large, `"from":"0.1.0","to":"0.3.0"`, `"from":"0.3.0","to":"0.3.0"`, 1))
-	w.as("ada").ask(200, "POST", "/api/market/admin/versions/"+id+"/2", `{"approve":true,"why":""}`)
+	w.test()
+	ada.ask(200, "POST", "/api/market/admin/versions/"+id+"/3", `{"approve":true,"why":""}`)
 
 	// A clinic with 0.2.0 can't have what is made for 0.3.0, until that was tested too.
 	clinic := w.clinic("a")
@@ -277,10 +306,160 @@ func TestClaimsAboutVersionsAreTested(t *testing.T) {
 		t.Error(o)
 	}
 	clinic.install(409, id, "0")
-	cora.ask(422, "POST", "/api/market/mine/"+id+"/works", `{"from":"0.1.0","to":"0.3.0"}`)
+	cora.ask(422, "POST", "/api/market/mine/"+id+"/works", `{"from":"0.1.0","to":"0.4.0"}`)
+	cora.ask(200, "POST", "/api/market/mine/"+id+"/works", `{"from":"0.1.0","to":"0.3.0"}`)
+	w.test()
+	if v := w.newest(); v["state"] != "approved" || v["from"] != "0.3.0" || v["test"].(map[string]any)["state"] != "failed" { // what is offered stays
+		t.Error(v)
+	}
 	w.as("sol").ask(404, "POST", "/api/market/mine/"+id+"/works", `{"from":"0.2.0","to":"0.3.0"}`)
 	cora.ask(200, "POST", "/api/market/mine/"+id+"/works", `{"from":"0.2.0","to":"0.3.0"}`)
+	clinic.install(409, id, "0")
+	w.test()
 	clinic.install(200, id, "0")
+	cora.ask(200, "POST", "/api/market/mine/"+id, again("0", "8", "For the next one"))
+	w.test()
+	w.shop.Releases = append(w.shop.Releases, Release{"0.2.5", fine}) // came out before somebody accepted it
+	slices.SortFunc(w.shop.Releases, func(a, b Release) int { return release.Compare(a.Version, b.Version) })
+	if got := ada.ask(409, "POST", "/api/market/admin/versions/"+id+"/8", `{"approve":true,"why":""}`); got["code"] != "tested_again" {
+		t.Error(got)
+	}
+	w.test()
+	ada.ask(200, "POST", "/api/market/admin/versions/"+id+"/8", `{"approve":true,"why":""}`)
+}
+
+func TestATestThatCanNotRunIsNobodysFault(t *testing.T) {
+	w := begin(t, false)
+	cora := w.as("cora")
+	cora.ask(200, "PUT", "/api/market/me", `{"name":"Cora Contributor","about":"","contact":"cora@example.org","agreed":true}`)
+	down := true
+	w.shop.Releases = []Release{{"0.1.0", func(context.Context, string, json.RawMessage) ([]string, error) {
+		if down {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return []string{}, nil
+	}}}
+	cora.ask(200, "POST", "/api/market/mine", strings.Replace(priced("0"), `"to":"0.3.0"`, `"to":"0.1.0"`, 1))
+	w.test()
+	if v := w.newest(); v["state"] != "testing" {
+		t.Error(v)
+	}
+	down = false
+	w.test()
+	if v := w.newest(); v["state"] != "testing" {
+		t.Error("it did not wait before it tried again", v)
+	}
+	w.now = w.now.Add(2 * time.Minute)
+	w.test()
+	if v := w.newest(); v["state"] != "waiting" {
+		t.Error(v)
+	}
+	// Taken back while it waits for its test: nothing comes of it.
+	id := cora.ask(200, "GET", "/api/market/mine", "")["items"].([]any)[0].(map[string]any)["id"].(string)
+	cora.ask(200, "POST", "/api/market/mine/"+id, strings.Replace(again("0", "2", "Again"), `"to":"0.3.0"`, `"to":"0.1.0"`, 1))
+	cora.ask(200, "POST", "/api/market/mine/"+id+"/withdraw", "")
+	w.test()
+	if v := w.newest(); v["state"] != "withdrawn" {
+		t.Error(v)
+	}
+}
+
+func TestEmailsAboutTests(t *testing.T) {
+	// A mail server that takes everything, but is down at first.
+	listen, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listen.Close()
+	var down atomic.Bool
+	down.Store(true)
+	got := make(chan string, 9)
+	go func() {
+		for {
+			conn, err := listen.Accept()
+			if err != nil {
+				return
+			}
+			if down.Load() {
+				conn.Close()
+				continue
+			}
+			lines, all := bufio.NewReader(conn), ""
+			fmt.Fprint(conn, "220 hello\r\n")
+			for data := false; ; {
+				line, err := lines.ReadString('\n')
+				if err != nil {
+					break
+				}
+				all += line
+				switch {
+				case data && line == ".\r\n":
+					data = false
+					fmt.Fprint(conn, "250 taken\r\n")
+				case data:
+				case line == "DATA\r\n":
+					data = true
+					fmt.Fprint(conn, "354 go on\r\n")
+				case strings.HasPrefix(line, "QUIT"):
+					fmt.Fprint(conn, "221 bye\r\n")
+					got <- all
+				default:
+					fmt.Fprint(conn, "250 ok\r\n")
+				}
+			}
+			conn.Close()
+		}
+	}()
+	w := begin(t, false)
+	if w.shop.Mail, err = NewMail(listen.Addr().String(), "market@example.org", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	log := &bytes.Buffer{}
+	send := func() { w.shop.mailAll(t.Context(), slog.New(slog.NewTextHandler(log, nil))) }
+	id := w.offer("0")
+	send()
+	if text := log.String(); !strings.Contains(text, "could not be sent") || strings.Contains(text, "cora@") {
+		t.Error(text)
+	}
+	down.Store(false)
+	send() // not at once again
+	w.now = w.now.Add(2 * time.Minute)
+	send()
+	first := <-got
+	for _, part := range []string{"RCPT TO:<cora@example.org>", "Subject: Version 1.0 passed the test", "works with OpenFMR 0.1.0 to 0.3.0", "http://127.0.0.1:8095/contribute"} {
+		if !strings.Contains(first, part) {
+			t.Errorf("%q is not in %s", part, first)
+		}
+	}
+	w.as("cora").ask(200, "POST", "/api/market/mine/"+id, strings.Replace(again("0", "2", "Buy at evil.example"), `"mode":"dark"`, `"textSize":115`, 1))
+	w.test()
+	send()
+	second := <-got
+	if !strings.Contains(second, "did not pass") || !strings.Contains(second, "- OpenFMR 0.1.0 can't use: textSize") || strings.Contains(second, "evil") {
+		t.Error(second)
+	}
+	send()
+	if len(got) > 0 {
+		t.Error("sent twice")
+	}
+	var kept int
+	_ = w.shop.db.QueryRow(`SELECT count(*) FROM mails WHERE address != '' OR text != ''`).Scan(&kept)
+	if kept > 0 {
+		t.Error("sent emails are kept")
+	}
+	// Nobody gets a flood of them.
+	for i := 3; i < 40; i++ {
+		w.as("cora").ask(200, "POST", "/api/market/mine/"+id, again("0", strconv.Itoa(i), "Many"))
+		w.test()
+	}
+	var count int
+	if _ = w.shop.db.QueryRow(`SELECT count(*) FROM mails`).Scan(&count); count != mostMails {
+		t.Error(count)
+	}
+	for _, contact := range []string{"no address", "Cora <cora@example.org>", "a@b.example\r\nBcc: c@d.example"} {
+		text, _ := json.Marshal(contact)
+		w.as("cora").ask(422, "PUT", "/api/market/me", `{"name":"Cora Contributor","about":"","contact":`+string(text)+`,"agreed":true}`)
+	}
 }
 
 func TestOnlyWhatAClinicCanUseGetsIn(t *testing.T) {
@@ -430,6 +609,7 @@ func TestWhoBoughtAnOlderBuildChooses(t *testing.T) {
 	had.installed(id, "1")
 	waits := late.orders(id)
 	w.as("cora").ask(200, "POST", "/api/market/mine/"+id, again("50001", "2", "Darker evening"))
+	w.test()
 	w.as("ada").ask(200, "POST", "/api/market/admin/versions/"+id+"/2", `{"approve":true,"why":""}`)
 
 	if o := had.sees(id); o["had"] != 1.0 || o["number"] != 2.0 || o["ready"] != false {

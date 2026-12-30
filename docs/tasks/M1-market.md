@@ -14,9 +14,9 @@
 - **Decisions:**
   - A clinic is known by a random key in its `Basic/clinic-marketplace`. Everybody who works there may read that kind of record in the engine, but their tokens stay on our server.
   - A purchase starts at the clinic's server, never by a link: a link from the marketplace only marks the item. What was paid is installed when an administrator's screen loads.
-  - The version test runs the real program of each version. It gets no settings and stops after 10 seconds.
+  - The version test runs the real program of each version. It gets no settings and stops after a minute. Tests run in the background, one at a time, and an email says how it went, so that nobody waits for somebody else's test (`tests.go`, `mail.go`).
 - **The checks of a setup moved** from `clinic/internal/setup` to `kit/setups`, so that both programs refuse the same.
-- **Not tried:** the real eSewa and Paygate, a real login server, more than a few items.
+- **Not tried:** a real mail server, the real eSewa and Paygate, a real login server, more than a few items.
 
 ### Before it goes online
 

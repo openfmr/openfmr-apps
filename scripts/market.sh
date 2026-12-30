@@ -15,7 +15,7 @@ trap stop EXIT
 trap 'exit 130' INT TERM
 node market/try/paygate.mjs 8087 & paygate=$!
 MARKET_DATA="${MARKET_DATA-bin/market.db}" MARKET_CURRENCY="${MARKET_CURRENCY-NPR}" \
-  MARKET_RELEASES=bin/releases MARKET_ESEWA_URL=http://127.0.0.1:8087 MARKET_ESEWA_CODE=EPAYTEST MARKET_ESEWA_SECRET=for-trying-out-only \
+  MARKET_TEST_LOAD=0 MARKET_RELEASES=bin/releases MARKET_ESEWA_URL=http://127.0.0.1:8087 MARKET_ESEWA_CODE=EPAYTEST MARKET_ESEWA_SECRET=for-trying-out-only \
   MARKET_PAYGATE_URL=http://127.0.0.1:8087 MARKET_PAYGATE_KEY=for-trying-out-only bin/market & market=$!
 until curl -sf http://127.0.0.1:8089/livez >/dev/null; do kill -0 $market; sleep 0.2; done
 node market/try/examples.mjs
