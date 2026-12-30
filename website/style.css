@@ -1,0 +1,175 @@
+/* openfmr.com. One day at a clinic: the sky follows the scrolling, with CSS alone. */
+@font-face{font-family:Figtree;src:url(/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light;--deep:#0a3d45;--night:#04191f;--teal:#17766e;--mint:#9fd8cf;--pale:#e6f3f1;--red:#b91419;--ink:#0b262b;--soft:#456065;--line:#cfdddd;--lamp:#ffd27a;--side:max(5vw,20px,calc(50vw - 620px))}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:88px}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,dl,dd,figure,pre,table{margin:0}
+h1{font-size:clamp(38px,5.6vw,72px);line-height:1.02;font-weight:800;letter-spacing:-.028em;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,50px);line-height:1.06;font-weight:800;letter-spacing:-.022em;text-wrap:balance;max-width:18em}
+h3{font-size:21px;line-height:1.3;font-weight:700}
+a{color:inherit;text-underline-offset:4px}
+a:focus-visible,summary:focus-visible,.wide:focus-visible{outline:3px solid var(--red);outline-offset:3px;border-radius:4px}
+img{display:block;max-width:100%;height:auto}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14.5px}
+.skip{position:absolute;inset-inline-start:16px;inset-block-start:-80px;z-index:9;background:#fff;padding:12px 18px}
+.skip:focus{inset-block-start:12px}
+.band{padding:clamp(64px,9vw,128px) var(--side)}
+.lead{margin-top:20px;font-size:19px;color:var(--soft);max-width:36em}
+
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line)}
+header nav{display:flex;align-items:center;gap:4px 28px;padding:10px var(--side)}
+header nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;font-weight:600}
+header nav a:hover{text-decoration:underline}
+header nav .logo{gap:10px;margin-inline-end:auto;font-size:25px;font-weight:300;color:var(--red);letter-spacing:-.02em}
+.logo b{font-weight:900}
+.button,header nav .button{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;border-radius:8px;background:var(--red);color:#fff;font-weight:700;text-decoration:none}
+header nav .button{min-height:44px;padding:0 18px}
+.button:hover{background:#8f0d12}
+.button.plain{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.button.plain:hover{background:var(--pale)}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+
+/* The day */
+.day{position:relative;view-timeline:--day block;background:#a5d5dc}
+.sky{position:sticky;top:0;height:100vh;height:100svh;margin-bottom:-100vh;margin-bottom:-100svh;overflow:hidden}
+.sky i{position:absolute;inset:0;display:block}
+.dawn{background:linear-gradient(#a9d8de 0%,#d9ecdf 38%,#ffe2c4 66%,#ffc79c 100%)}
+.noon{background:linear-gradient(#5fbbd6,#c9ecef 72%);opacity:0}
+.dusk{background:linear-gradient(#472f63,#b8506a 45%,#f58f52 74%,#ffc46f);opacity:0}
+.dark{background:linear-gradient(#020d14,#06303c 80%);opacity:0}
+.sky .sun{inset:auto;left:0;top:0;width:clamp(90px,11vw,170px);aspect-ratio:1;border-radius:50%;background:#fff3c9;box-shadow:0 0 0 22px #fff3c944,0 0 0 58px #fff3c922;transform:translate(70vw,30vh)}
+.sky .moon{inset:auto;right:14vw;top:16vh;width:74px;aspect-ratio:1;border-radius:50%;box-shadow:inset -18px -8px 0 0 #f4f0dc;opacity:0;transform:rotate(-20deg)}
+.stars{position:absolute;inset:0;width:100%;height:60%;opacity:0}
+.scene{overflow:visible;position:absolute;left:50%;bottom:0;width:max(100%,1180px);height:auto;transform:translateX(-50%)}
+.dimmer{opacity:0}
+.cloud{animation:drift 90s linear infinite alternate}
+.cloud.b{animation-duration:130s;animation-direction:alternate-reverse}
+@keyframes drift{from{transform:translateX(-60px)}to{transform:translateX(120px)}}
+.story{position:relative}
+.hero{min-height:100vh;min-height:calc(100svh - 65px);padding:clamp(40px,8vh,96px) var(--side) 44vh}
+.hero h1{max-width:11.5em}
+.hero p{margin-top:22px;max-width:31em;font-size:clamp(18px,1.6vw,21px);line-height:1.5}
+.hero .early{font-size:16px;margin-top:20px;font-weight:600}
+.hour{padding:7vh var(--side);min-height:98vh;display:grid;align-items:center}
+.sheet{background:#fff;border-radius:14px;overflow:clip;box-shadow:0 30px 70px #02191f59;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr)}
+.sheet div{padding:clamp(24px,3vw,44px);align-self:center}
+.sheet img{width:100%;height:100%;object-fit:cover;object-position:left top;border-inline-start:1px solid var(--line)}
+.hour:nth-child(odd) .sheet{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}
+.hour:nth-child(odd) .sheet img{order:-1;border-inline:0 1px solid var(--line)}
+.sheet time{display:block;font-size:clamp(52px,6vw,88px);line-height:1;font-weight:300;letter-spacing:-.05em;color:var(--teal);font-variant-numeric:tabular-nums}
+.sheet h2{font-size:clamp(25px,2.4vw,34px);margin-top:14px}
+.sheet p{margin-top:14px;color:var(--soft)}
+.sheet .limit{font-size:15px;border-top:1px solid var(--line);padding-top:14px}
+.end{min-height:100vh;padding:20vh var(--side) 0;color:#fff}
+.end>div{background:#04191fe6;padding:clamp(24px,4vw,48px);border-radius:14px;max-width:660px}
+.end p{margin-top:16px;color:#d5e8e6}
+
+/* The clinic's own */
+.own{background:var(--night);color:#fff}
+.own .lead,.own dd{color:#bcd6d4}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,250px);gap:clamp(24px,4vw,64px);align-items:end;margin-top:56px}
+.pair img{border-radius:12px;width:100%}
+figcaption{margin-top:12px;font-size:15px;color:var(--soft)}
+.own figcaption{color:#bcd6d4}
+.list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px clamp(24px,4vw,56px);margin-top:56px}
+dt{font-size:20px;font-weight:700}
+dd{margin-top:6px;color:var(--soft)}
+
+/* Who may do what */
+.wide{overflow-x:auto;margin-top:44px}
+table{border-collapse:collapse;width:100%;text-align:start}
+th,td{padding:16px 14px;text-align:start;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:18px;border-bottom:3px solid var(--ink)}
+tbody th{font-weight:600}
+td{color:var(--soft)}
+td b{color:var(--teal);font-weight:800}
+
+/* Protection */
+.guard{background:var(--pale)}
+.path{list-style:none;padding:0;margin-top:56px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.path li{position:relative;padding:44px 26px 0 0}
+.path li::before{content:"";position:absolute;top:9px;left:0;right:0;height:4px;background:var(--teal)}
+.path li::after{content:"";position:absolute;top:0;left:0;width:22px;height:22px;border-radius:50%;background:var(--pale);border:5px solid var(--teal)}
+.path li:last-child::before{display:none}
+.path li:last-child::after{background:var(--red);border-color:var(--red)}
+.path p{margin-top:8px;color:var(--soft)}
+.more{margin-top:44px;font-weight:700}
+
+.build{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(32px,6vw,88px);align-items:center}
+pre{background:var(--night);color:#e4f3f1;border-radius:12px;padding:26px 28px;overflow-x:auto;line-height:1.75}
+pre i{font-style:normal;color:var(--mint)}
+
+.honest{background:var(--red);color:#fff;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px clamp(32px,6vw,88px)}
+.honest .lead{color:#fff}
+.honest ul{padding:0;list-style:none;font-size:19px}
+.honest li{padding:16px 0;border-bottom:1px solid #ffffff66}
+
+.faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:32px clamp(32px,6vw,88px)}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:20px 0;font-size:20px;font-weight:700}
+details p{padding-bottom:22px;color:var(--soft);max-width:38em}
+
+footer{background:var(--night);color:#cfe3e1;padding:clamp(56px,7vw,96px) var(--side) 48px}
+footer h2{color:#fff}
+footer ul{list-style:none;padding:0;margin-top:56px;display:flex;flex-wrap:wrap;gap:4px 28px}
+footer li a{display:inline-flex;align-items:center;min-height:44px;color:#fff}
+footer small{display:block;margin-top:22px;font-size:15px;max-width:52em}
+footer a:focus-visible,.honest a:focus-visible,.own a:focus-visible{outline-color:#fff}
+
+.text{max-width:780px;margin-inline:auto;padding:clamp(48px,7vw,96px) 20px}
+.text h1{font-size:clamp(34px,4.6vw,56px)}
+.text h2{font-size:28px;margin-top:52px}
+.text p,.text ul{margin-top:14px}
+.text li{margin-top:8px}
+
+@media(max-width:900px){
+.sheet,.hour:nth-child(odd) .sheet{grid-template-columns:minmax(0,1fr)}
+.sheet img,.hour:nth-child(odd) .sheet img{order:-1;height:auto;aspect-ratio:8/5;object-position:45% 0;border:0;border-bottom:1px solid var(--line)}
+.hour{padding-block:7vh;min-height:0}.hour:last-of-type{padding-bottom:14vh}
+.list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.build,.honest,.faq{grid-template-columns:minmax(0,1fr)}
+.path{grid-template-columns:minmax(0,1fr)}
+.path li{padding:0 0 34px 48px}
+.path li::before{top:8px;bottom:-8px;left:9px;right:auto;width:4px;height:auto}
+}
+@media(max-width:640px){
+header nav .opt{display:none}
+header nav{gap:4px 16px}
+header nav .logo{font-size:22px}
+.pair,.list{grid-template-columns:minmax(0,1fr)}
+.pair figure+figure{max-width:240px}
+.hero{padding-top:36px;padding-bottom:320px}
+.hero h1{font-size:37px}
+.hero .actions{margin-top:24px}
+.hero .button{padding:0 18px}
+.scene{width:840px;left:38%}
+.sheet img,.hour:nth-child(odd) .sheet img{aspect-ratio:1}
+.sheet img.low,.hour:nth-child(odd) .sheet img.low{object-position:0 100%}
+thead{position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+tr{display:grid;padding:14px 0;border-bottom:1px solid var(--line)}
+tbody th,td{border:0;padding:3px 0}
+tbody th{font-size:19px;font-weight:700}
+td::before{content:attr(data-who) ": ";color:var(--ink);font-weight:600}
+}
+
+/* The film. Browsers without it, and people who asked for less motion, get a calm morning. */
+@media(prefers-reduced-motion:reduce){.cloud{animation:none}}
+@supports (animation-timeline:view()){@media(prefers-reduced-motion:no-preference){
+.noon,.dusk,.dark,.clouds,.sun,.moon,.stars,.dimmer,.window,.lamp,.visitor{animation-timing-function:linear;animation-fill-mode:both;animation-timeline:--day;animation-range:contain}
+.noon{animation-name:noon}.dusk{animation-name:dusk}.dark,.stars{animation-name:dark}.clouds{animation-name:clouds}.dimmer{animation-name:dimmer}
+.sky .sun{animation-name:sun;animation-timing-function:linear}.sky .moon{animation-name:moon}
+.window{animation-name:window}.lamp{animation-name:lamp}.visitor{animation-name:visitor}
+.sheet{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+}}
+@keyframes noon{0%,6%{opacity:0}28%,56%{opacity:1}100%{opacity:1}}
+@keyframes dusk{0%,54%{opacity:0}74%,100%{opacity:1}}
+@keyframes dark{0%,76%{opacity:0}94%,100%{opacity:1}}
+@keyframes clouds{0%,60%{opacity:1}90%,100%{opacity:.08}}
+@keyframes dimmer{0%,60%{opacity:0}78%{opacity:.35}94%,100%{opacity:.78}}
+@keyframes sun{0%{transform:translate(70vw,38vh)}25%{transform:translate(62vw,9vh)}50%{transform:translate(42vw,4vh)}70%{transform:translate(20vw,30vh)}84%,100%{transform:translate(8vw,96vh)}}
+@keyframes moon{0%,82%{opacity:0;translate:0 60px}96%,100%{opacity:1;translate:0 0}}
+@keyframes window{0%,66%{fill:#7fb4bd}80%,100%{fill:#ffd27a}}
+@keyframes lamp{0%,72%{opacity:0}86%,100%{opacity:.95}}
+@keyframes visitor{0%{transform:translateX(0)}22%{transform:translateX(330px);opacity:1}24%,100%{transform:translateX(340px);opacity:0}}
+@keyframes rise{from{transform:translateY(90px) scale(.95)}to{transform:none}}

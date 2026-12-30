@@ -1,0 +1,84 @@
+# The website: files behind a small web server, and an HTTPS address. deploy.sh fills in @HOST@ and @TAG@.
+apiVersion: v1
+kind: Namespace
+metadata: {name: openfmr-site, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: openfmr-site, namespace: openfmr-site}
+spec:
+  replicas: 2
+  strategy: {rollingUpdate: {maxUnavailable: 0}}
+  selector: {matchLabels: {app: openfmr-site}}
+  template:
+    metadata: {labels: {app: openfmr-site}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 101, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: site
+        image: docker.io/library/openfmr-site:@TAG@
+        imagePullPolicy: Never
+        ports: [{containerPort: 8080}]
+        readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 5}
+        livenessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 20}
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        volumeMounts: [{name: tmp, mountPath: /tmp}]
+        resources: {requests: {cpu: 5m, memory: 16Mi}, limits: {cpu: 300m, memory: 64Mi}}
+      volumes: [{name: tmp, emptyDir: {sizeLimit: 16Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openfmr-site, namespace: openfmr-site}
+spec: {selector: {app: openfmr-site}, ports: [{port: 80, targetPort: 8080}]}
+---
+# Only the gateway comes in, and nothing goes out.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: openfmr-site, namespace: openfmr-site}
+spec:
+  podSelector: {matchLabels: {app: openfmr-site}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {app.kubernetes.io/name: traefik}}
+    ports: [{port: 8080}]
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: https-only, namespace: openfmr-site}
+spec: {redirectScheme: {scheme: https, permanent: true}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: without-www, namespace: openfmr-site}
+spec: {redirectRegex: {regex: "^https?://www\\.([^/]+)/(.*)", replacement: "https://${1}/${2}", permanent: true}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openfmr-site
+  namespace: openfmr-site
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openfmr-site-https-only@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules: [{host: "@HOST@", http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: openfmr-site, port: {number: 80}}}}]}}]
+  tls: [{hosts: ["@HOST@"], secretName: openfmr-site-tls}]
+---
+# www. leads to the address without it. It has a certificate of its own, so that nothing waits for it.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openfmr-site-www
+  namespace: openfmr-site
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openfmr-site-without-www@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules: [{host: "www.@HOST@", http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: openfmr-site, port: {number: 80}}}}]}}]
+  tls: [{hosts: ["www.@HOST@"], secretName: openfmr-site-www-tls}]

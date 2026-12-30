@@ -1,0 +1,9 @@
+# OpenFMR Clinic
+
+> Open-source clinic software on the FHIR R4 standard: patients, appointments, check-in, visits, allergies and prescriptions. Early development, for made-up patients only.
+
+- [Overview](https://openfmr.com/)
+- [Security, and what is missing](https://openfmr.com/security)
+- [Live demo](https://openfmr.com/demo)
+- [Source code](https://github.com/openfmr/openfmr-apps)
+- [The engine](https://openfmr.org/)

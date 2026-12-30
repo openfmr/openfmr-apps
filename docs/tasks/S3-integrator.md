@@ -12,3 +12,10 @@
   - The patient's screen with both parts, on a desktop in English and at 360 pixels in Arabic.
 - **First load:** 98.5 KB of 100 KB. The next lane has little room.
 - **Open:** the reviews, the check of S2 with people, a clinician for the allergy warning, a native speaker for the Arabic, a security scan (HawkScan has no key).
+
+## After the walkthrough
+
+- **Changed in the app:** prescribing asks once when the dose is empty, the allergy warning says what it means, the setup screen is called "Appointment times and opening hours", and the setup page lists what is needed before the first booking.
+- **Checked again,** in parts, at a real engine: all browser tests passed. One setup test ran out of time on a very busy computer and passed alone. No Go code changed. First load is still 98.5 KB.
+- **New:** `website` with `deploy/site` (openfmr.com), and `deploy/demo` (for demo.openfmr.com; until that has a DNS record, `/demo` in `deploy/site/nginx.conf` leads to an sslip.io address). The website's own check passes at 360, 768 and 1360 pixels.
+- **When this is on `main`:** take `-b task/S3-all` out of the command in `website/index.html`.

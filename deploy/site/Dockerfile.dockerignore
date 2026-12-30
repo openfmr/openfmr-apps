@@ -1,0 +1,5 @@
+*
+!website
+website/check.mjs
+website/README.md
+!deploy/site/nginx.conf

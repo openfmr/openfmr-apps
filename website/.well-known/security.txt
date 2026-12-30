@@ -1,0 +1,5 @@
+Contact: https://github.com/openfmr/openfmr-apps/issues/new?title=Security%20contact
+Expires: 2027-12-30T00:00:00Z
+Preferred-Languages: en
+Canonical: https://openfmr.com/.well-known/security.txt
+Policy: https://openfmr.com/security
