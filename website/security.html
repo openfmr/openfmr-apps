@@ -18,7 +18,7 @@
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
-<header><nav aria-label="Main"><a class="logo" href="/" aria-label="OpenFMR, home"><img src="/logo.svg" width="38" height="38" alt=""><span>open<b>FMR</b></span></a><a class="opt" href="/#day">A day in the app</a><a class="opt" href="/#roles">Roles</a><a class="opt" href="/security">Security</a><a class="opt" href="https://github.com/openfmr/openfmr-apps">GitHub</a><a class="button" href="/demo">Try the demo</a></nav></header>
+<header><nav aria-label="Main"><a class="logo" href="/" aria-label="OpenFMR, home"><img src="/logo.svg" width="38" height="38" alt=""><span>open<b>FMR</b></span></a><a class="opt" href="/#day">A day in the app</a><a class="opt" href="/#roles">Roles</a><a class="opt" href="/security">Security</a><a class="opt" href="https://github.com/openfmr/openfmr-apps">GitHub</a><a class="button" href="https://demo.openfmr.com/">Try the demo</a></nav></header>
 <main id="content">
 <div class="text"><h1>How a record is protected</h1><p>This page says what works today, and what does not. OpenFMR Clinic is in early development. <strong>Use made-up people only.</strong></p>
 <h2>Logging in</h2><ul><li>People log in at a login server that speaks OpenID Connect, with a name of their own. The app never sees their password.</li><li>The browser gets a random session number in a cookie that scripts can’t read. The keys to the records stay on the app’s server.</li><li>The app asks for the password at each login, so the next person at a shared computer does not continue as the one before.</li></ul>
@@ -31,7 +31,7 @@
 </main>
 <footer>
 <h2>See a day for yourself</h2>
-<div class="actions"><a class="button" href="/demo">Try the demo</a></div>
+<div class="actions"><a class="button" href="https://demo.openfmr.com/">Try the demo</a></div>
 <ul><li><a href="/">OpenFMR Clinic</a></li><li><a href="/security">Security</a></li><li><a href="https://github.com/openfmr/openfmr-apps">Source code</a></li><li><a href="https://openfmr.org/">The engine</a></li><li><a href="https://github.com/openfmr/openfmr-apps/issues">Ask or report a problem</a></li></ul>
 <small>Open source under the Apache 2.0 licence. This website sets no cookies, runs no scripts and loads nothing from other companies. HL7 and FHIR are registered trademarks of Health Level Seven International, which does not endorse OpenFMR.</small>
 </footer>

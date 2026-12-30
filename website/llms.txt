@@ -4,6 +4,6 @@
 
 - [Overview](https://openfmr.com/)
 - [Security, and what is missing](https://openfmr.com/security)
-- [Live demo](https://openfmr.com/demo)
+- [Live demo](https://demo.openfmr.com/)
 - [Source code](https://github.com/openfmr/openfmr-apps)
 - [The engine](https://openfmr.org/)

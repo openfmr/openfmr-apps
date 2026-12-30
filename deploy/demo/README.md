@@ -21,7 +21,7 @@ You need Docker, Go, Node.js, pnpm and Python 3, a DNS `A` record for the addres
 deploy/demo/deploy.sh SSH-NAME WEB-ADDRESS
 ```
 
-It takes what is committed. The login server needs one or two minutes to start.
+It takes what is committed. The login server needs about five minutes to start on a busy server.
 
 The administrator's password, on the server:
 

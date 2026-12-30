@@ -84,7 +84,7 @@ spec:
         - {name: SEED_SECRET, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: seed}}}
         - {name: ADMINISTRATOR_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: administrator}}}
         ports: [{containerPort: 8081}]
-        startupProbe: {httpGet: {path: /auth/realms/clinic, port: 8081}, periodSeconds: 5, failureThreshold: 72}
+        startupProbe: {httpGet: {path: /auth/realms/clinic, port: 8081}, periodSeconds: 5, failureThreshold: 144}
         volumeMounts: [{name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}]
         securityContext: {runAsUser: 1000, runAsGroup: 0, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
         resources:
