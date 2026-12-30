@@ -19,10 +19,12 @@ export function Danger({ of: { severity, certain } }: { of: Allergy }) {
   )
 }
 
+const isRefused = (error: unknown) => error instanceof Problem && error.code === 'not_allowed'
+
 /** Why nothing can be said about allergies. It must never look as if there were none. */
 export function Unread({ error, patientId }: { error: unknown; patientId: string }) {
   const { t } = useText()
-  const refused = error instanceof Problem && error.code === 'not_allowed'
+  const refused = isRefused(error)
   return (
     <div className="notice" role="alert">
       <p>{t(refused ? 'medicines.allergiesRefused' : 'medicines.allergiesUnread')}</p>
@@ -42,7 +44,8 @@ export function AllergyLine({ patientId }: { patientId: string }) {
   const { t } = useText()
   const nameOf = useAllergyName()
   const { value, error } = useShared<Known>(allergiesOf(patientId))
-  if (error !== undefined) return <Unread error={error} patientId={patientId} />
+  // The panel at the top of the same screen has the alert, and the way to try again.
+  if (error !== undefined) return <p className="mistake">{t(isRefused(error) ? 'medicines.allergiesRefused' : 'medicines.allergiesUnread')}</p>
   if (!value) return <p>{t('loading')}</p>
   const now = value.allergies.filter((a) => a.state !== 'over')
   return (
