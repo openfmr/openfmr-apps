@@ -1,7 +1,7 @@
 # The public demo: one pod with PostgreSQL, the engine, Keycloak and the clinic app, and an HTTPS address.
 # See README.md. PostgreSQL and the engine only listen inside the pod.
 # Nothing is kept: each start of the pod begins with an empty database, and every night it starts again.
-# deploy.sh fills in @HOST@ and @TAG@.
+# deploy.sh fills in @HOST@, @TAG@ and @MARKET@.
 apiVersion: v1
 kind: Namespace
 metadata: {name: openfmr-demo}
@@ -98,6 +98,7 @@ spec:
         - {name: CLINIC_PUBLIC_URL, value: "https://@HOST@"}
         - {name: CLINIC_FHIR_URL, value: "http://127.0.0.1:8090/demo/fhir"}
         - {name: CLINIC_LOGIN_ISSUER, value: *issuer}
+        - {name: CLINIC_MARKET_URL, value: "@MARKET@"} # on the same server, behind the same gateway
         - {name: CLINIC_LOGIN_SECRET, valueFrom: {secretKeyRef: {name: openfmr-demo-login, key: clinic}}}
         ports: [{containerPort: 8080}]
         readinessProbe: {httpGet: {path: /livez, port: 8080}, periodSeconds: 10}

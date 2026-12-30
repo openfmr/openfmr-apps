@@ -1,0 +1,204 @@
+# The practice version of the marketplace: one pod with Keycloak, imitated payments and the marketplace.
+# See README.md. Nothing is kept: each start of the pod begins with the made-up examples, and every night
+# it starts again. deploy.sh fills in @HOST@ and @TAG@.
+apiVersion: v1
+kind: Namespace
+metadata: {name: openfmr-market}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: openfmr-market, namespace: openfmr-market}
+spec:
+  replicas: 1 # the login sessions are in memory, and the data in one file
+  strategy: {type: Recreate}
+  progressDeadlineSeconds: 900
+  selector: {matchLabels: {app: openfmr-market}}
+  template:
+    metadata: {labels: {app: openfmr-market}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+      - name: examples
+        image: &image docker.io/library/openfmr-market:@TAG@
+        imagePullPolicy: Never
+        command: [sh, /try/examples.sh]
+        env:
+        - &data {name: MARKET_DATA, value: /data/market.db}
+        - &currency {name: MARKET_CURRENCY, value: NPR}
+        - &releases {name: MARKET_RELEASES, value: /releases}
+        volumeMounts: &file [{name: data, mountPath: /data}]
+        securityContext: &locked {runAsUser: 65532, runAsGroup: 65532, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        resources: &small
+          requests: {cpu: 20m, memory: 48Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+      containers:
+      - name: login
+        image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+        # Its own small database is inside the container. The settings are read again at each start.
+        args: [start, --import-realm]
+        env:
+        - {name: KC_DB, value: dev-file}
+        - {name: KC_CACHE, value: local}
+        - {name: KC_HTTP_ENABLED, value: "true"}
+        - {name: KC_HTTP_PORT, value: "8081"}
+        - {name: KC_HTTP_RELATIVE_PATH, value: /auth}
+        - {name: KC_HOSTNAME, value: "https://@HOST@/auth"}
+        - {name: KC_PROXY_HEADERS, value: xforwarded}
+        - {name: JAVA_OPTS_KC_HEAP, value: "-Xms64m -Xmx384m"}
+        - {name: MARKET_ADDRESS, value: "https://@HOST@"}
+        - {name: MARKET_SECRET, valueFrom: {secretKeyRef: {name: openfmr-market-login, key: market}}}
+        - {name: ADMINISTRATOR_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-market-login, key: administrator}}}
+        ports: [{containerPort: 8081}]
+        startupProbe: {httpGet: {path: /auth/realms/market, port: 8081}, periodSeconds: 5, failureThreshold: 144}
+        volumeMounts: [{name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}]
+        securityContext: {runAsUser: 1000, runAsGroup: 0, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        resources:
+          requests: {cpu: 50m, memory: 512Mi}
+          limits: {cpu: 1500m, memory: 900Mi}
+      - name: pay # imitates eSewa and Paygate
+        image: *image
+        imagePullPolicy: Never
+        command: [node, /try/paygate.mjs, "8087"]
+        env:
+        - {name: PRACTICE_PAY_URL, value: &pay "https://@HOST@/practice-payment"}
+        - {name: PRACTICE_PAY_KEY, valueFrom: &paykey {secretKeyRef: {name: openfmr-market-login, key: pay}}}
+        ports: [{containerPort: 8087}]
+        livenessProbe: {tcpSocket: {port: 8087}, periodSeconds: 20, failureThreshold: 5}
+        securityContext: *locked
+        resources:
+          requests: {cpu: 5m, memory: 48Mi}
+          limits: {cpu: 200m, memory: 160Mi}
+      - name: market
+        image: *image
+        imagePullPolicy: Never
+        env:
+        - *data
+        - *currency
+        - *releases
+        - {name: MARKET_TRIAL, value: "yes"}
+        - {name: MARKET_LISTEN, value: ":8080"}
+        - {name: MARKET_PUBLIC_URL, value: "https://@HOST@"}
+        - {name: MARKET_LOGIN_ISSUER, value: "https://@HOST@/auth/realms/market"}
+        - {name: MARKET_LOGIN_SECRET, valueFrom: {secretKeyRef: {name: openfmr-market-login, key: market}}}
+        - {name: MARKET_ESEWA_URL, value: *pay}
+        - {name: MARKET_ESEWA_CODE, value: EPAYTEST}
+        - {name: MARKET_ESEWA_SECRET, valueFrom: *paykey}
+        - {name: MARKET_PAYGATE_URL, value: *pay}
+        - {name: MARKET_PAYGATE_KEY, valueFrom: *paykey}
+        ports: [{containerPort: 8080}]
+        readinessProbe: {httpGet: {path: /livez, port: 8080}, periodSeconds: 10}
+        livenessProbe: {httpGet: {path: /livez, port: 8080}, periodSeconds: 20, failureThreshold: 5}
+        volumeMounts: *file
+        securityContext: *locked
+        resources: *small
+      volumes:
+      - {name: data, emptyDir: {sizeLimit: 256Mi}}
+      - {name: realm, configMap: {name: openfmr-market-realm}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openfmr-market, namespace: openfmr-market}
+spec:
+  # The marketplace reaches the login server at its public address while the pod still starts.
+  publishNotReadyAddresses: true
+  selector: {app: openfmr-market}
+  ports: [{name: market, port: 80, targetPort: 8080}, {name: login, port: 81, targetPort: 8081}, {name: pay, port: 82, targetPort: 8087}]
+---
+# The gateway comes in. The pod itself reaches only names and the gateway, not the other projects or the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: openfmr-market, namespace: openfmr-market}
+spec:
+  podSelector: {matchLabels: {app: openfmr-market}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from: &gateway
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {app.kubernetes.io/name: traefik}}
+    ports: [{port: 8080}, {port: 8081}, {port: 8087}]
+  egress:
+  - to: *gateway
+  - to:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {k8s-app: kube-dns}}
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: https-only, namespace: openfmr-market}
+spec: {redirectScheme: {scheme: https, permanent: true}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: not-too-many, namespace: openfmr-market}
+spec: {rateLimit: {average: 30, burst: 150}}
+---
+# Search engines should not show made-up things.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: not-in-searches, namespace: openfmr-market}
+spec: {headers: {customResponseHeaders: {X-Robots-Tag: "noindex, nofollow"}}}
+---
+# Of the login server only these two paths are public, not its administration.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openfmr-market
+  namespace: openfmr-market
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openfmr-market-https-only@kubernetescrd,openfmr-market-not-too-many@kubernetescrd,openfmr-market-not-in-searches@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: "@HOST@"
+    http:
+      paths:
+      - {path: /auth/realms/market, pathType: Prefix, backend: {service: {name: openfmr-market, port: {name: login}}}}
+      - {path: /practice-payment, pathType: Prefix, backend: {service: {name: openfmr-market, port: {name: pay}}}}
+      - {path: /auth/resources, pathType: Prefix, backend: {service: {name: openfmr-market, port: {name: login}}}}
+      - {path: /, pathType: Prefix, backend: {service: {name: openfmr-market, port: {name: market}}}}
+  tls: [{hosts: ["@HOST@"], secretName: openfmr-market-tls}]
+---
+# Every night the marketplace starts again, without what visitors typed.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: openfmr-market-reset, namespace: openfmr-market}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: openfmr-market-reset, namespace: openfmr-market}
+rules: [{apiGroups: [apps], resources: [deployments], resourceNames: [openfmr-market], verbs: [get, patch]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: openfmr-market-reset, namespace: openfmr-market}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: openfmr-market-reset}
+subjects: [{kind: ServiceAccount, name: openfmr-market-reset, namespace: openfmr-market}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: openfmr-market-reset, namespace: openfmr-market}
+spec:
+  schedule: "25 0 * * *"
+  timeZone: Asia/Kathmandu # ten minutes after the demo, because login servers start slowly
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      template:
+        spec:
+          serviceAccountName: openfmr-market-reset
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+          containers:
+          - name: reset
+            image: alpine/k8s:1.37.3
+            command: [kubectl, -n, openfmr-market, rollout, restart, deployment/openfmr-market]
+            env: [{name: HOME, value: /tmp}]
+            securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+            resources: {limits: {cpu: 200m, memory: 128Mi}}

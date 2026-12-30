@@ -74,7 +74,7 @@ func newLoginServer(t *testing.T) *loginServer {
 			return
 		}
 		l.mu.Lock()
-		claims := map[string]any{"iss": l.URL, "aud": "clinic", "sub": "42", "nonce": l.nonce, "name": "Asha", "roles": []string{"staff", "doctor", "pilot"},
+		claims := map[string]any{"iss": l.URL, "aud": "clinic", "sub": "person-no-42", "nonce": l.nonce, "name": "Asha", "roles": []string{"staff", "doctor", "pilot"},
 			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix()}
 		l.mu.Unlock()
 		maps.Copy(claims, l.claims)
@@ -181,7 +181,7 @@ func TestLoginAtALoginServer(t *testing.T) {
 	s := b.session()
 	// "pilot" is no role here, and the doctor comes first.
 	if s["loggedIn"] != true || s["userName"] != "Asha" || s["rights"] != "openid user/Patient.rs" || !slices.Equal(s["roles"].([]any), []any{"doctor", "staff"}) ||
-		s["person"] != (Person{b.server.URL, "42"}).Key() || s["loginCode"] != "42" {
+		s["person"] != (Person{b.server.URL, "person-no-42"}).Key() || s["loginCode"] != "person-no-42" {
 		t.Errorf("got %v", s)
 	}
 	text, _ := json.Marshal(s)
@@ -201,7 +201,7 @@ func TestLoginAtALoginServer(t *testing.T) {
 	if b.open("DELETE", "/api/session").Code != http.StatusNoContent || b.server.left.Load() != 1 || b.session()["loggedIn"] != false {
 		t.Error("the logout did not reach the login server")
 	}
-	for _, secret := range []string{asked.Get("state"), asked.Get("nonce"), "good", "token-", "42", "s3cret"} {
+	for _, secret := range []string{asked.Get("state"), asked.Get("nonce"), "good", "token-", "person-no-42", "s3cret"} {
 		if strings.Contains(b.log.String(), secret) {
 			t.Errorf("%q is in the log", secret)
 		}

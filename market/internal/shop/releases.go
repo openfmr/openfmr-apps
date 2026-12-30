@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/openfmr/openfmr-apps/kit/release"
@@ -87,19 +88,30 @@ func (s *Shop) test(ctx context.Context, kind string, setup json.RawMessage, fro
 	if !known(from) || !known(to) || release.Compare(from, to) > 0 {
 		return []Tested{}, false, nil
 	}
-	ok = true
+	var asked []Release
 	for _, r := range s.Releases {
-		if !release.Within(r.Version, from, to) {
-			continue
+		if release.Within(r.Version, from, to) {
+			asked = append(asked, r)
 		}
-		wrong, err := r.Check(ctx, kind, setup)
-		if err != nil {
-			return nil, false, err
-		}
-		results = append(results, Tested{r.Version, wrong})
-		ok = ok && len(wrong) == 0
 	}
-	return results, ok, nil
+	// At the same time, but not too many programs at once.
+	results = make([]Tested, len(asked))
+	failed := make([]error, len(asked))
+	places := make(chan struct{}, 4)
+	var all sync.WaitGroup
+	for i, r := range asked {
+		all.Go(func() {
+			places <- struct{}{}
+			defer func() { <-places }()
+			results[i].Version = r.Version
+			results[i].Wrong, failed[i] = r.Check(ctx, kind, setup)
+		})
+	}
+	all.Wait()
+	if err := errors.Join(failed...); err != nil {
+		return nil, false, err
+	}
+	return results, !slices.ContainsFunc(results, func(t Tested) bool { return len(t.Wrong) > 0 }), nil
 }
 
 func (s *Shop) versionsOffered() []string {
