@@ -2,9 +2,9 @@ import { Boundary, Button, call, Frame, later, Link, match, mayLeave, Page, pers
 import { useCallback, useEffect, useState } from 'react'
 import { Catalogue } from './Catalogue'
 import { Item } from './Item'
-import { Purchases } from './Purchases'
 import { Who, useWork, type Session } from './shared'
 
+const Checkout = later<{ id: string }>(() => import('./Checkout'))
 const Contribute = later(() => import('./Contribute'))
 const Admin = later(() => import('./Admin'))
 const Review = later<{ id: string; number: string }>(() => import('./Review'))
@@ -39,7 +39,6 @@ export function App() {
   const isAdmin = session?.roles?.includes('marketplace')
   const places = [
     { href: '/', label: t('list.title'), holds: (p: string) => p === '/' || p.startsWith('/items/') },
-    { href: '/purchases', label: t('mine.title') },
     { href: '/contribute', label: t('contribute.title') },
     ...(isAdmin ? [{ href: '/admin', label: t('admin.title'), holds: (p: string) => p.startsWith('/admin') }] : []),
     ...(session && !session.loggedIn ? [{ href: '/login', label: t('login.title') }] : []),
@@ -57,8 +56,10 @@ function Screen({ path, session, onLogin }: { path: string; session: Session; on
   const item = match('/items/:id', path)
   if (path === '/') return <Catalogue />
   if (item) return <Item id={item.id!} />
+  const checkout = match('/checkout/:id', path)
+  if (checkout) return <Checkout id={checkout.id!} />
   const review = match('/admin/:id/:number', path)
-  const own = path === '/purchases' ? <Purchases /> : path === '/contribute' ? <Contribute /> : path === '/admin' ? <Admin /> : review && <Review id={review.id!} number={review.number!} />
+  const own = path === '/contribute' ? <Contribute /> : path === '/admin' ? <Admin /> : review && <Review id={review.id!} number={review.number!} />
   if (/^\/login(\/|$)/.test(path) || (own && !session.loggedIn)) return session.loggedIn ? <Catalogue /> : <Login kind={session.login} failed={path.startsWith('/login/')} onDone={onLogin} />
   return own || <Page title={t('notFound.title')} tab={t('notFound.title')}><p><Link href="/">{t('back')}</Link></p></Page>
 }
@@ -75,7 +76,7 @@ function Login({ kind, failed, onDone }: { kind: string; failed: boolean; onDone
         {error !== undefined && <ProblemNotice error={error} />}
         <p>{t(kind === 'practice' ? 'login.practice' : 'login.own')}</p>
         {kind === 'practice'
-          ? ['contributor', 'second', 'buyer', 'admin'].map((as) => <Button key={as} kind="other" busy={busy} onClick={() => work(async () => { await call('POST', '/api/login/practice', { as }); await onDone() })}>{t(`login.${as}`)}</Button>)
+          ? ['contributor', 'second', 'admin'].map((as) => <Button key={as} kind="other" busy={busy} onClick={() => work(async () => { await call('POST', '/api/login/practice', { as }); await onDone() })}>{t(`login.${as}`)}</Button>)
           : <a className="button main" href="/api/login/start">{t('login.title')}</a>}
       </div></div>
     </div>

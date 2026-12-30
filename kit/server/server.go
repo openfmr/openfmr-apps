@@ -34,6 +34,8 @@ type Config struct {
 	// LookCache is a file that keeps the look a clinic chose on screen, so that the login screen
 	// has it after a restart too. It may be empty.
 	LookCache string
+	// Forms are other places that a form may be sent to, such as "https://pay.example.org".
+	Forms []string
 }
 
 // App is an application. Add its own addresses with Handle, then serve it.
@@ -117,7 +119,7 @@ func (a *App) HandleOpen(pattern string, f func(*http.Request, Session) (any, er
 }
 
 // HandlePage adds an address that a browser opens, such as the way back from a payment. It returns
-// where the browser goes next, which is a path of this app.
+// where the browser goes next. Never take that from the request.
 func (a *App) HandlePage(pattern string, f func(*http.Request) string) {
 	a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, f(r), http.StatusSeeOther)
@@ -304,7 +306,7 @@ func (a *App) guarded(next http.Handler) http.Handler {
 			return
 		}
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action "+strings.Join(append([]string{"'self'"}, a.Forms...), " ")+"; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")

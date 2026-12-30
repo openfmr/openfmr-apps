@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"unicode/utf8"
 
@@ -20,13 +21,22 @@ const (
 	mostItems  = 100 // of one contributor
 	mostPrice  = 100_000_00
 	leastPrice = 10_00
+	mostBuild  = 2_000_000_000
 )
+
+// label is what people call a version, such as "1.2".
+var label = regexp.MustCompile(`^\d{1,6}(\.\d{1,6}){0,3}$`)
 
 // Register adds the addresses of the marketplace.
 func (s *Shop) Register(app *server.App) {
 	app.HandleOpen("GET /api/market/items", s.list)
 	app.HandleOpen("GET /api/market/items/{id}", s.show)
-	app.HandleOpen("POST /api/market/items/{id}/take", s.take)
+	app.HandleOpen("POST /api/market/clinic/items", s.forClinic)
+	app.HandleOpen("POST /api/market/clinic/order", s.order)
+	app.HandleOpen("POST /api/market/clinic/install", s.install)
+	app.HandleOpen("POST /api/market/clinic/installed", s.installed)
+	app.HandleOpen("GET /api/market/orders/{id}", s.showOrder)
+	app.HandleOpen("POST /api/market/orders/{id}/pay", s.pay)
 	app.Handle("GET /api/market/me", s.me)
 	app.Handle("PUT /api/market/me", s.saveMe)
 	app.Handle("GET /api/market/mine", s.mine)
@@ -34,9 +44,8 @@ func (s *Shop) Register(app *server.App) {
 	app.Handle("POST /api/market/mine/{id}", s.send)
 	app.Handle("POST /api/market/mine/{id}/withdraw", s.withdraw)
 	app.Handle("POST /api/market/mine/{id}/show", s.offer)
-	app.Handle("POST /api/market/items/{id}/buy", s.buy)
-	app.Handle("GET /api/market/purchases", s.purchases)
-	app.Handle("POST /api/market/purchases/{id}/check", s.checkPurchase)
+	app.Handle("POST /api/market/mine/{id}/works", s.works)
+	app.Handle("POST /api/market/test", s.tryOut)
 	app.HandlePage("GET /pay/return", s.comeBack)
 	app.Handle("GET /api/market/admin", admin(s.dashboard))
 	app.Handle("GET /api/market/admin/versions/{id}/{number}", admin(s.review))
@@ -63,13 +72,16 @@ type Item struct {
 	Summary  string `json:"summary"`
 	Price    int    `json:"price"` // 0 is free
 	By       string `json:"by"`
-	Version  int    `json:"version"`
+	Version  int    `json:"version"` // the build
+	Label    string `json:"label"`
+	From     string `json:"from"`
+	To       string `json:"to"`
 	Approved string `json:"approved"`
-	Taken    int    `json:"taken"`
+	Taken    int    `json:"taken"` // how many clinics installed it
 }
 
 // What is live is the newest approved version. A newer one that waits changes nothing.
-const live = `SELECT i.id, i.kind, v.name, v.summary, v.price, c.name, v.number, v.decided, i.taken, v.about, v.notes, v.setup, c.about
+const live = `SELECT i.id, i.kind, v.name, v.summary, v.price, c.name, v.number, v.decided, (SELECT count(*) FROM installs WHERE item = i.id), v.about, v.notes, v.setup, c.about, v.label, v.works_from, v.works_to
   FROM items i JOIN contributors c ON c.id = i.contributor JOIN versions v ON v.item = i.id
   WHERE i.hidden = '' AND v.number = (SELECT max(number) FROM versions WHERE item = i.id AND state = 'approved')`
 
@@ -82,7 +94,7 @@ type whole struct {
 }
 
 func scanWhole(rows *sql.Rows, w *whole) error {
-	return rows.Scan(&w.ID, &w.Kind, &w.Name, &w.Summary, &w.Price, &w.By, &w.Version, &w.Approved, &w.Taken, &w.About, &w.Notes, (*[]byte)(&w.Setup), &w.ByAbout)
+	return rows.Scan(&w.ID, &w.Kind, &w.Name, &w.Summary, &w.Price, &w.By, &w.Version, &w.Approved, &w.Taken, &w.About, &w.Notes, (*[]byte)(&w.Setup), &w.ByAbout, &w.Label, &w.From, &w.To)
 }
 
 func (s *Shop) list(r *http.Request, _ server.Session) (any, error) {
@@ -108,7 +120,7 @@ func (s *Shop) one(id string) (whole, error) {
 	return found[0], nil
 }
 
-func (s *Shop) show(r *http.Request, who server.Session) (any, error) {
+func (s *Shop) show(r *http.Request, _ server.Session) (any, error) {
 	w, err := s.one(r.PathValue("id"))
 	if err != nil {
 		return nil, err
@@ -120,57 +132,8 @@ func (s *Shop) show(r *http.Request, who server.Session) (any, error) {
 		whole
 		Currency string `json:"currency"`
 		Selling  bool   `json:"selling"`
-		Purchase string `json:"purchase,omitempty"`
-	}{whole: w, Currency: s.Currency, Selling: s.Pay != nil}
-	if who.Person != (server.Person{}) {
-		err = s.db.QueryRow(`SELECT id FROM sales WHERE item = ? AND issuer = ? AND subject = ? AND state = 'paid'`, w.ID, who.Person.Issuer, who.Person.Subject).Scan(&answer.Purchase)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
-	}
+	}{whole: w, Currency: s.Currency, Selling: len(s.Pay) > 0}
 	return answer, nil
-}
-
-// take gives a clinic what it puts to use. A free item needs nothing, a paid one the code of its
-// purchase. Who bought it also gets newer versions, and still gets it when it is not offered any more.
-func (s *Shop) take(r *http.Request, _ server.Session) (any, error) {
-	var sent struct{ Code string }
-	if err := server.Read(r, &sent); err != nil {
-		return nil, err
-	}
-	id := r.PathValue("id")
-	var w whole
-	err := s.change(r, func(tx *sql.Tx) error {
-		bought := false
-		if code := tidyCode(sent.Code); code != "" {
-			var err error
-			if bought, err = changed(tx.Exec(`UPDATE sales SET used = used + 1 WHERE code = ? AND item = ? AND state = 'paid'`, code, id)); err != nil {
-				return err
-			}
-		}
-		query := live + ` AND i.id = ?`
-		if bought {
-			query = `SELECT i.id, i.kind, v.name, v.summary, v.price, c.name, v.number, v.decided, i.taken, v.about, v.notes, v.setup, c.about
-			  FROM items i JOIN contributors c ON c.id = i.contributor JOIN versions v ON v.item = i.id
-			  WHERE i.hidden != 'admin' AND v.number = (SELECT max(number) FROM versions WHERE item = i.id AND state = 'approved') AND i.id = ?`
-		}
-		found, err := all(tx, scanWhole, query, id)
-		if err != nil {
-			return err
-		}
-		if len(found) == 0 {
-			return errNotFound
-		}
-		if w = found[0]; w.Price > 0 && !bought {
-			return problem(http.StatusPaymentRequired, "code_needed")
-		}
-		_, err = tx.Exec(`UPDATE items SET taken = taken + 1 WHERE id = ?`, id)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"kind": w.Kind, "name": w.Name, "version": w.Version, "setup": w.Setup}, nil
 }
 
 type contributor struct {
@@ -191,7 +154,7 @@ func (s *Shop) contributor(db runner, who server.Session) (*contributor, error) 
 
 func (s *Shop) me(r *http.Request, who server.Session) (any, error) {
 	c, err := s.contributor(s.db, who)
-	return map[string]any{"contributor": c, "admin": slices.Contains(who.Roles, Admin), "share": s.Share, "currency": s.Currency}, err
+	return map[string]any{"contributor": c, "admin": slices.Contains(who.Roles, Admin), "share": s.Share, "currency": s.Currency, "releases": s.versionsOffered()}, err
 }
 
 func between(text string, least, most int) bool {
@@ -247,7 +210,10 @@ func (s *Shop) saveMe(r *http.Request, who server.Session) (any, error) {
 }
 
 type version struct {
-	Number  int             `json:"number"`
+	Number  int             `json:"number"` // the build
+	Label   string          `json:"label"`
+	From    string          `json:"from"`
+	To      string          `json:"to"`
 	Name    string          `json:"name"`
 	Summary string          `json:"summary"`
 	About   string          `json:"about"`
@@ -282,15 +248,15 @@ func (s *Shop) mine(r *http.Request, who server.Session) (any, error) {
 	}
 	items, err := all(s.db, func(rows *sql.Rows, o *own) error {
 		return rows.Scan(&o.ID, &o.Kind, &o.Hidden, &o.Why, &o.Taken, &o.Sold, &o.Earned)
-	}, `SELECT id, kind, hidden, why, taken, (SELECT count(*) FROM sales WHERE item = items.id AND state = 'paid'),
+	}, `SELECT id, kind, hidden, why, (SELECT count(*) FROM installs WHERE item = items.id), (SELECT count(*) FROM sales WHERE item = items.id AND state = 'paid'),
 		(SELECT coalesce(sum(incentive), 0) FROM sales WHERE item = items.id AND state = 'paid') FROM items WHERE contributor = ? ORDER BY made DESC, id`, c.id)
 	if err != nil {
 		return nil, err
 	}
 	for i := range items {
 		if items[i].Versions, err = all(s.db, func(rows *sql.Rows, v *version) error {
-			return rows.Scan(&v.Number, &v.Name, &v.Summary, &v.About, &v.Notes, &v.Price, &v.State, &v.Why, &v.Sent, &v.Decided)
-		}, `SELECT number, name, summary, about, notes, price, state, why, sent, decided FROM versions WHERE item = ? ORDER BY number DESC`, items[i].ID); err != nil {
+			return rows.Scan(&v.Number, &v.Name, &v.Summary, &v.About, &v.Notes, &v.Price, &v.State, &v.Why, &v.Sent, &v.Decided, &v.Label, &v.From, &v.To)
+		}, `SELECT number, name, summary, about, notes, price, state, why, sent, decided, label, works_from, works_to FROM versions WHERE item = ? ORDER BY number DESC`, items[i].ID); err != nil {
 			return nil, err
 		}
 	}
@@ -302,7 +268,8 @@ func (s *Shop) mine(r *http.Request, who server.Session) (any, error) {
 func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 	var sent struct {
 		Kind, Name, Summary, About, Notes string
-		Price                             int
+		Label, From, To                   string
+		Price, Build                      int
 		Setup                             json.RawMessage
 	}
 	if err := server.Read(r, &sent); err != nil {
@@ -319,8 +286,14 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 	if !between(sent.About, 0, 5000) {
 		wrong = append(wrong, "about")
 	}
-	if !between(sent.Notes, 0, 1000) {
+	if !between(sent.Notes, 3, 1000) { // for every build, also the first
 		wrong = append(wrong, "notes")
+	}
+	if !label.MatchString(sent.Label) {
+		wrong = append(wrong, "label")
+	}
+	if sent.Build < 1 || sent.Build > mostBuild {
+		wrong = append(wrong, "build")
 	}
 	if sent.Price != 0 && (sent.Price < leastPrice || sent.Price > mostPrice) {
 		wrong = append(wrong, "price")
@@ -331,6 +304,15 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 			wrong = append(wrong, name)
 		} else if f.Name == "own" {
 			wrong = append(wrong, "fileOwn")
+		}
+	}
+	if len(bad) == 0 { // whoever says that it works with a version must be right
+		_, ok, err := s.test(r.Context(), sent.Kind, setup, sent.From, sent.To)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			wrong = append(wrong, "works")
 		}
 	}
 	if len(wrong) > 0 {
@@ -369,17 +351,62 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 			if kind != sent.Kind {
 				return problem(http.StatusUnprocessableEntity, "invalid", "fileKind")
 			}
+			var newest int
+			if err := tx.QueryRow(`SELECT coalesce(max(number), 0) FROM versions WHERE item = ?`, id).Scan(&newest); err != nil {
+				return err
+			}
+			if sent.Build <= newest {
+				return problem(http.StatusUnprocessableEntity, "invalid", "build")
+			}
 			// What still waits is replaced by the new one.
 			if _, err := tx.Exec(`UPDATE versions SET state = 'withdrawn', decided = ? WHERE item = ? AND state = 'waiting'`, s.now(), id); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.Exec(`INSERT INTO versions (item, number, name, summary, about, notes, price, setup, sent)
-			SELECT ?, coalesce(max(number), 0) + 1, ?, ?, ?, ?, ?, ?, ? FROM versions WHERE item = ?`,
-			id, sent.Name, sent.Summary, sent.About, sent.Notes, sent.Price, string(setup), s.now(), id); err != nil {
+		if _, err := tx.Exec(`INSERT INTO versions (item, number, label, works_from, works_to, name, summary, about, notes, price, setup, sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, sent.Build, sent.Label, sent.From, sent.To, sent.Name, sent.Summary, sent.About, sent.Notes, sent.Price, string(setup), s.now()); err != nil {
 			return err
 		}
 		return s.note(tx, who, "sent", id, sent.Name)
+	})
+}
+
+// tryOut shows how a setup does with each version of OpenFMR, before somebody sends it in.
+func (s *Shop) tryOut(r *http.Request, _ server.Session) (any, error) {
+	var sent struct {
+		Kind, From, To string
+		Setup          json.RawMessage
+	}
+	if err := server.Read(r, &sent); err != nil {
+		return nil, err
+	}
+	if len(sent.Setup) > setups.MaxSize || !slices.Contains(setups.Shared, sent.Kind) {
+		return nil, problem(http.StatusUnprocessableEntity, "invalid", "file")
+	}
+	results, ok, err := s.test(r.Context(), sent.Kind, sent.Setup, sent.From, sent.To)
+	return map[string]any{"results": results, "ok": ok}, err
+}
+
+// works changes with which versions of OpenFMR the offered build works, such as when a new one came
+// out. Nobody reviews it, because the test decides.
+func (s *Shop) works(r *http.Request, who server.Session) (any, error) {
+	var sent struct{ From, To string }
+	if err := server.Read(r, &sent); err != nil {
+		return nil, err
+	}
+	w, err := s.one(r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	_, ok, err := s.test(r.Context(), w.Kind, w.Setup, sent.From, sent.To)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, problem(http.StatusUnprocessableEntity, "invalid", "works")
+	}
+	return s.ownChange(r, who, "works", func(tx *sql.Tx, id string) (bool, error) {
+		return changed(tx.Exec(`UPDATE versions SET works_from = ?, works_to = ? WHERE item = ? AND number = ? AND state = 'approved'`, sent.From, sent.To, id, w.Version))
 	})
 }
 

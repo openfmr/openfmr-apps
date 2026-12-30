@@ -1,10 +1,10 @@
-import { Button, call, go, LongField, Page, Panel, ProblemNotice, saveSetupFile, useMistakes, useText } from '@openfmr/kit'
+import { Button, call, go, LongField, Page, Panel, ProblemNotice, saveSetupFile, Status, useMistakes, useText } from '@openfmr/kit'
 import { useState } from 'react'
 import { Contents } from './Contents'
 import { useLoaded, useMoney, useWork } from './shared'
 
-type Version = { number: number; name: string; summary: string; about: string; notes: string; price: number; state: string; setup: unknown }
-type Answer = { version: Version & { kind: string; by: string; contact: string; now?: Version }; currency: string }
+type Version = { number: number; label: string; from: string; to: string; name: string; summary: string; about: string; notes: string; price: number; state: string; setup: unknown }
+type Answer = { version: Version & { kind: string; by: string; contact: string; now?: Version }; currency: string; tested: { version: string; wrong: string[] }[] }
 
 export default function Review({ id, number }: { id: string; number: string }) {
   const { t } = useText()
@@ -24,12 +24,13 @@ export default function Review({ id, number }: { id: string; number: string }) {
       <p><bdi>{v.summary}</bdi></p>
       <dl className="facts">
         <div><dt>{t('item.kind')}</dt><dd>{t(`kind.${v.kind}`)}</dd></div>
-        <div><dt>{t('item.version')}</dt><dd>{v.number}</dd></div>
+        <div><dt>{t('item.version')}</dt><dd>{t('item.build', { label: v.label, build: v.number })}</dd></div>
+        <div><dt>{t('admin.tested')}</dt><dd>{data.tested.map((r) => <p key={r.version}>OpenFMR {r.version}: <Status kind={r.wrong.length ? 'bad' : 'ok'}>{r.wrong.length ? t('contribute.fitsNot', { wrong: r.wrong.join(', ') }) : t('contribute.fits')}</Status></p>)}</dd></div>
         <div><dt>{t('item.price')}</dt><dd>{money(v.price, currency, true)}</dd></div>
         <div><dt>{t('item.by')}</dt><dd><bdi>{v.by}</bdi></dd></div>
         <div><dt>{t('admin.contact')}</dt><dd><bdi>{v.contact}</bdi></dd></div>
       </dl>
-      {v.now && <p>{t('admin.before', { number: v.now.number, price: money(v.now.price, currency, true) })}</p>}
+      {v.now && <p>{t('admin.before', { number: v.now.label, price: money(v.now.price, currency, true) })}</p>}
       {v.about && <Panel title={t('item.about')}><p className="lines" dir="auto">{v.about}</p></Panel>}
       {v.notes && <Panel title={t('item.notes')}><p className="lines" dir="auto">{v.notes}</p></Panel>}
       <Panel title={t('item.contents')} actions={<Button kind="other" onClick={() => saveSetupFile(v.kind, v.setup)}>{t('admin.save')}</Button>}>

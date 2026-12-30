@@ -9,7 +9,7 @@ import (
 )
 
 func init() {
-	kinds["theme"] = kind{recordType: "Basic", check: checkTheme, brief: withoutLogo}
+	kinds["theme"] = kind{recordType: "Basic", check: checkTheme, brief: withoutLogo, own: []string{"name", "logo"}}
 }
 
 // The look of the theme folder. What can be read depends on it, because a setup goes over it.

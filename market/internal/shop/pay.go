@@ -19,9 +19,24 @@ import (
 // Payments is the replaceable part that takes money. The buyer pays on its page, never on ours.
 type Payments interface {
 	// Create starts a payment for one of our sales. Repeating it for the same sale makes no second one.
-	Create(ctx context.Context, sale string, amount int, method, back, words string) (reference, address string, err error)
+	Create(ctx context.Context, p Asked) (Start, error)
 	// Status asks what became of a payment. Only this answer counts, never what a browser says.
-	Status(ctx context.Context, reference string) (Payment, error)
+	Status(ctx context.Context, reference string, amount int) (Payment, error)
+}
+
+// Asked is what we want to be paid.
+type Asked struct {
+	Sale         string
+	Amount       int
+	Method, Back string
+	Words        string
+}
+
+// Start is where the buyer pays: an address to open, or if there are fields, to send them to as a form.
+type Start struct {
+	Reference string            `json:"-"`
+	Address   string            `json:"address"`
+	Fields    map[string]string `json:"fields,omitempty"`
 }
 
 // Payment is what the payment service says about one.
@@ -42,8 +57,7 @@ type Paygate struct {
 
 // NewPaygate needs the address before /v1/payments/, and the key that the service gave to this marketplace.
 func NewPaygate(address, key string) (*Paygate, error) {
-	u, err := url.Parse(address)
-	if err != nil || u.Host == "" || u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname())) {
+	if !safeAddress(address) {
 		return nil, errors.New("the address of the payment service must use https, except on this computer")
 	}
 	if key == "" {
@@ -53,6 +67,12 @@ func NewPaygate(address, key string) (*Paygate, error) {
 		Timeout:       15 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, // the key goes nowhere else
 	}}, nil
+}
+
+// safeAddress says whether nobody on the way can read what goes there.
+func safeAddress(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http" && loopback(u.Hostname()))
 }
 
 func loopback(host string) bool {
@@ -89,26 +109,26 @@ func (p *Paygate) call(ctx context.Context, method, path string, body, answer an
 	return nil
 }
 
-func (p *Paygate) Create(ctx context.Context, sale string, amount int, method, back, words string) (string, string, error) {
+func (p *Paygate) Create(ctx context.Context, a Asked) (Start, error) {
 	var answer struct {
 		Reference string `json:"reference_id"`
 		Address   string `json:"payment_url"`
 		Amount    string `json:"amount"`
 	}
 	err := p.call(ctx, http.MethodPost, "/v1/payments/", map[string]string{
-		"amount": decimal(amount), "source_reference": sale, "return_url": back, "remarks": words, "method": method,
+		"amount": decimal(a.Amount), "source_reference": a.Sale, "return_url": a.Back, "remarks": a.Words, "method": a.Method,
 	}, &answer)
 	if err != nil {
-		return "", "", err
+		return Start{}, err
 	}
 	page, err := url.Parse(answer.Address)
-	if err != nil || answer.Reference == "" || page.Scheme != "https" && !loopback(page.Hostname()) || minor(answer.Amount) != amount {
-		return "", "", errPayments
+	if err != nil || answer.Reference == "" || page.Scheme != "https" && !loopback(page.Hostname()) || minor(answer.Amount) != a.Amount {
+		return Start{}, errPayments
 	}
-	return answer.Reference, answer.Address, nil
+	return Start{Reference: answer.Reference, Address: answer.Address}, nil
 }
 
-func (p *Paygate) Status(ctx context.Context, reference string) (Payment, error) {
+func (p *Paygate) Status(ctx context.Context, reference string, _ int) (Payment, error) {
 	var answer struct {
 		Reference string `json:"reference_id"`
 		Sale      string `json:"source_reference"`

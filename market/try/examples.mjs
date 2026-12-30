@@ -17,6 +17,7 @@ if ((await admin('GET', '/api/market/admin')).items.length) process.exit(0)
 
 await cora('PUT', '/api/market/me', { name: 'Cora Contributor (made up)', about: 'Makes calm looks and short forms.', contact: 'cora@example.org', agreed: true })
 await sol('PUT', '/api/market/me', { name: 'Second Studio (made up)', about: '', contact: 'studio@example.org', agreed: true })
+const { releases } = await cora('GET', '/api/market/me')
 const words = (en) => ({ en })
 const things = [
   [cora, 'theme', 'Evening', 'A dark look that is easy on the eyes in a dim room.', 'For clinics that are open late.', 0, { mode: 'dark', density: 'roomy' }],
@@ -24,7 +25,7 @@ const things = [
   [sol, 'workflow', 'Nurse, then doctor', 'The nurse measures and asks first. The doctor goes on from there.', 'Two steps, for clinics where a nurse sees every patient first.', 50000, { types: [{ id: 'visit', steps: [{ id: 'nurse', names: words('Nurse'), parts: ['vitals', 'notes'], role: 'nurse', required: true }, { id: 'doctor', names: words('Doctor'), parts: ['notes', 'diagnoses', 'prescriptions'], role: 'doctor' }] }] }],
   [sol, 'theme', 'Large and clear', 'Larger text and more space, for tired eyes and small screens.', '', 25000, { density: 'roomy', textSize: 115 }],
 ]
-for (const [who, kind, name, summary, about, price, setup] of things) await who('POST', '/api/market/mine', { kind, name, summary, about, notes: '', price, setup })
+for (const [who, kind, name, summary, about, price, setup] of things) await who('POST', '/api/market/mine', { kind, name, summary, about, notes: 'The first version.', price, setup, label: '1.0', build: 1, from: releases[0], to: releases.at(-1) })
 for (const { id, number } of (await admin('GET', '/api/market/admin')).waiting) await admin('POST', `/api/market/admin/versions/${id}/${number}`, { approve: true, why: '' })
-await sol('POST', '/api/market/mine', { kind: 'theme', name: 'Waiting for its review', summary: 'Shows how a review looks to the people behind the marketplace.', about: '', notes: '', price: 0, setup: { density: 'compact' } })
+await sol('POST', '/api/market/mine', { kind: 'theme', name: 'Waiting for its review', summary: 'Shows how a review looks to the people behind the marketplace.', about: '', notes: 'The first version.', price: 0, setup: { density: 'compact' }, label: '1.0', build: 1, from: releases[0], to: releases.at(-1) })
 console.log('The marketplace holds made-up examples now.')

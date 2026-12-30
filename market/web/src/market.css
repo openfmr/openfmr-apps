@@ -2,11 +2,18 @@
 @layer kit {
 .login { justify-self: center; width: min(24rem, 100%); margin-block-start: 8vh; }
 .lines { white-space: pre-line; }
-.wide-table { overflow-x: auto; }
+.wide-table { overflow-x: auto; position: relative; } /* hidden words inside must not widen the page */
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--gap); }
 .number { text-align: end; white-space: nowrap; }
 .table th.number, .table td.number { text-align: end; }
-.code { font-family: ui-monospace, monospace; user-select: all; }
+.logo { block-size: 1.5rem; inline-size: auto; vertical-align: middle; margin-inline-end: .5rem; }
 .part { display: grid; gap: var(--gap); }
 .table a { font-weight: 600; }
+.on-phone { display: none; }
+@media (max-width: 45rem) {
+  .wide-table .table { min-width: 44rem; } /* wide ones scroll inside their panel */
+  .wide-table .table.short { min-width: 0; }
+  .short .not-on-phone { display: none; }
+  .on-phone { display: block; }
+}
 }

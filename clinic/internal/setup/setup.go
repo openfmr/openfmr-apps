@@ -23,11 +23,12 @@ const (
 	maxSize = setups.MaxSize
 )
 
+// firstSave lets one first save through at a time, because the engine can't refuse a second one.
+// Between several copies of this program, CreateFixed repairs what it can.
+var firstSave sync.Mutex
+
 type store struct {
 	engine *fhir.Client
-	// first lets one first save through at a time, because the engine can't refuse a second one.
-	// Between several copies of this program, CreateFixed repairs what it can.
-	first sync.Mutex
 }
 
 // Used is a setup that other parts of the server work with.
@@ -299,6 +300,44 @@ func Check(name string, setup json.RawMessage) (json.RawMessage, error) {
 	return checked(k, setup)
 }
 
+// Install switches on a setup from elsewhere. What belongs to this clinic alone stays, such as its name
+// and logo. A draft that somebody saved stays too, and so do all earlier versions.
+func Install(ctx context.Context, engine *fhir.Client, who server.Session, name string, setup json.RawMessage) error {
+	k, known := kinds[name]
+	if !known {
+		return notFound
+	}
+	s := &store{engine: engine}
+	now, err := s.current(ctx, who, k, name)
+	if err != nil {
+		return err
+	}
+	if setup, err = keepOwn(k, now.Setup, setup); err != nil {
+		return err
+	}
+	if setup, err = checked(k, setup); err != nil {
+		return err
+	}
+	_, err = s.write(ctx, who, name, k, false, setup, now.Version)
+	return err
+}
+
+func keepOwn(k kind, now, next json.RawMessage) (json.RawMessage, error) {
+	if len(k.own) == 0 || now == nil {
+		return next, nil
+	}
+	var from, to map[string]json.RawMessage
+	if json.Unmarshal(now, &from) != nil || json.Unmarshal(next, &to) != nil {
+		return nil, &server.Problem{Status: http.StatusUnprocessableEntity, Code: "invalid"}
+	}
+	for _, name := range k.own {
+		if value, has := from[name]; has {
+			to[name] = value
+		}
+	}
+	return setups.Write(to)
+}
+
 // MayChange says whether this person may change this part of the clinic. The engine decides anyway.
 func MayChange(who server.Session, name string) bool {
 	k, known := kinds[name]
@@ -337,9 +376,9 @@ func (s *store) write(ctx context.Context, who server.Session, name string, k ki
 	}
 	fill(record, name, k, draft, setup)
 	if first {
-		s.first.Lock()
+		firstSave.Lock()
 		record, err = s.engine.CreateFixed(ctx, who.Token, id, record)
-		s.first.Unlock()
+		firstSave.Unlock()
 	} else {
 		record, err = s.engine.Update(ctx, who.Token, record)
 	}

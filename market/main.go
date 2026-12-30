@@ -46,18 +46,36 @@ func run(ctx context.Context) error {
 		File: setting("MARKET_DATA", "market.db"), Currency: setting("MARKET_CURRENCY", "XXX"), Share: share,
 		Public: func(path string) string { return public.JoinPath(path).String() },
 	}
-	// Without these two, only free things can be had.
+	if config.Releases, err = shop.Releases(os.Getenv("MARKET_RELEASES")); err != nil {
+		return err
+	}
+	// Without a payment service, only free things can be had.
+	config.Pay = map[string]shop.Payments{}
 	if address := os.Getenv("MARKET_PAYGATE_URL"); address != "" {
 		key, err := secret("MARKET_PAYGATE_KEY")
 		if err != nil {
 			return err
 		}
-		if config.Currency == "XXX" {
-			return errors.New("MARKET_CURRENCY must say in which currency the payment service takes money")
-		}
-		if config.Pay, err = shop.NewPaygate(address, key); err != nil {
+		paygate, err := shop.NewPaygate(address, key)
+		if err != nil {
 			return err
 		}
+		config.Pay["card"], config.Pay["connectips"] = paygate, paygate
+	}
+	var forms []string
+	if address := os.Getenv("MARKET_ESEWA_URL"); address != "" {
+		key, err := secret("MARKET_ESEWA_SECRET")
+		if err != nil {
+			return err
+		}
+		if config.Pay["esewa"], err = shop.NewEsewa(address, os.Getenv("MARKET_ESEWA_CODE"), key); err != nil {
+			return err
+		}
+		u, _ := url.Parse(address)
+		forms = append(forms, u.Scheme+"://"+u.Host)
+	}
+	if len(config.Pay) > 0 && config.Currency == "XXX" {
+		return errors.New("MARKET_CURRENCY must say in which currency the payment service takes money")
 	}
 	store, err := shop.Open(config)
 	if err != nil {
@@ -65,7 +83,7 @@ func run(ctx context.Context) error {
 	}
 	defer store.Close()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	app, err := server.New(server.Config{Public: public, Screens: web.Screens(), Login: login, Sessions: server.NewMemory(time.Hour), Log: log})
+	app, err := server.New(server.Config{Public: public, Screens: web.Screens(), Login: login, Forms: forms, Sessions: server.NewMemory(time.Hour), Log: log})
 	if err != nil {
 		return err
 	}
@@ -88,7 +106,7 @@ func loginFrom(public *url.URL, listen string) (server.Login, error) {
 		})
 	}
 	logins := map[string]server.Session{
-		"contributor": {UserName: "Cora Contributor"}, "second": {UserName: "Sol Second"}, "buyer": {UserName: "Bao Buyer"},
+		"contributor": {UserName: "Cora Contributor"}, "second": {UserName: "Sol Second"},
 		"admin": {UserName: "Ada Admin", Roles: []string{shop.Admin}},
 	}
 	return server.NewPractice(public, listen, "", logins)

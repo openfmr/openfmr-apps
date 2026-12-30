@@ -1,10 +1,11 @@
 import { Button, call, Field, formatDateTime, Link, Page, Panel, ProblemNotice, Status, useMistakes, useText } from '@openfmr/kit'
 import { useState, type ReactNode } from 'react'
-import { looks, type Sale } from './Purchases'
 import { readAmount, useLoaded, useMoney, useWork } from './shared'
 
 type Offered = { id: string; kind: string; name: string; price: number; by: string; taken: number; sold: number; hidden?: string; why?: string }
 type Contributor = { id: number; name: string; contact: string; items: number; earned: number; paid: number; owed: number }
+type Sale = { id: string; name: string; label: string; by: string; price: number; share: number; incentive: number; method: string; email: string; state: 'paid' | 'review' | 'refunded'; detail?: string; reference: string; started: string; settled?: string; delivered: boolean }
+const looks = { paid: 'ok', review: 'warn', refunded: 'plain' } as const
 type All = {
   waiting: { id: string; kind: string; number: number; name: string; price: number; by: string; sent: string }[]
   items: Offered[]; contributors: Contributor[]; sales: Sale[]
@@ -51,17 +52,17 @@ export default function Admin() {
       <Panel title={t('admin.sales')}>
         {data.sales.length === 0 ? <p>{t('admin.noSales')}</p> : table(t('admin.sales'), [head('item.name'), head('mine.date'), head('mine.state'), head('item.price', true), head('admin.incentive', true), <th key="x" scope="col"><span className="hidden">{t('admin.refund')}</span></th>], data.sales.flatMap((s) => [
           <tr key={s.id}>
-            <td><bdi>{s.name}</bdi><p className="hint"><bdi>{s.by}</bdi> · {t('admin.reference')} <bdi>{s.reference}</bdi></p></td>
+            <td><bdi>{s.name}</bdi> {s.label}<p className="hint"><bdi>{s.by}</bdi> · {t(`pay.${s.method}`)}, {t('admin.reference')} <bdi>{s.reference}</bdi>{s.email && <> · {t('admin.buyer')} <bdi>{s.email}</bdi></>}</p></td>
             <td>{formatDateTime(s.settled || s.started, language)}</td>
-            <td><Status kind={looks[s.state]}>{t(s.state === 'review' ? `admin.detail.${s.detail}` : `sale.${s.state}`)}</Status></td>
-            <td className="number">{money(s.price, currency)}</td><td className="number">{s.state === 'paid' ? money(s.incentive ?? 0, currency) : ''}</td>
+            <td><Status kind={looks[s.state]}>{t(s.state === 'review' ? `admin.detail.${s.detail}` : `sale.${s.state}`)}</Status>{s.state === 'paid' && <p className="hint">{t(s.delivered ? 'admin.delivered' : 'admin.notDelivered')}</p>}</td>
+            <td className="number">{money(s.price, currency)}</td><td className="number">{s.state === 'paid' ? money(s.incentive, currency) : ''}</td>
             <td>{s.state !== 'refunded' && <Button kind="other" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? '' : s.id)}>{t('admin.refund')}</Button>}</td>
           </tr>,
           open === s.id && <tr key={`${s.id}-open`}><td colSpan={6}><Reason about={t('admin.refundAbout')} button={t('admin.refund')} onClose={() => setOpen('')} send={async (why) => done(await call<All>('POST', `/api/market/admin/sales/${s.id}/refund`, { why }))} /></td></tr>,
         ]))}
       </Panel>
       <Panel title={t('admin.contributors')}>
-        {data.contributors.length === 0 ? <p>{t('list.empty')}</p> : table(t('admin.contributors'), [head('item.name'), head('contribute.earned', true), head('contribute.accountPaid', true), head('admin.owed', true), <th key="x" scope="col"><span className="hidden">{t('admin.payOut')}</span></th>], data.contributors.flatMap((c) => [
+        {data.contributors.length === 0 ? <p>{t('list.empty')}</p> : table(t('admin.contributors'), [head('item.name'), head('contribute.earned', true), head('admin.paidOut', true), head('admin.owed', true), <th key="x" scope="col"><span className="hidden">{t('admin.payOut')}</span></th>], data.contributors.flatMap((c) => [
           <tr key={c.id}>
             <td><bdi>{c.name}</bdi><p className="hint"><bdi>{c.contact}</bdi></p></td>
             <td className="number">{money(c.earned, currency)}</td><td className="number">{money(c.paid, currency)}</td><td className="number">{money(c.owed, currency)}</td>
@@ -83,7 +84,7 @@ export default function Admin() {
       </Panel>
       <Panel title={t('admin.log')}>
         {table(t('admin.log'), [head('admin.when'), head('admin.who'), head('admin.what')], data.log.map((e, i) => (
-          <tr key={i}><td>{formatDateTime(e.at, language)}</td><td><bdi>{e.who}</bdi></td><td>{t(`did.${e.did}`)} <bdi>{names.get(e.item ?? '')}</bdi>{e.words && <p className="hint"><bdi>{e.words}</bdi></p>}</td></tr>
+          <tr key={i}><td>{formatDateTime(e.at, language)}</td><td><bdi>{e.who}</bdi></td><td>{t(`did.${e.did}`)} <bdi>{names.get(e.item ?? '')}</bdi>{e.words && e.words !== names.get(e.item ?? '') && <p className="hint"><bdi>{e.words}</bdi></p>}</td></tr>
         )))}
       </Panel>
     </Page>

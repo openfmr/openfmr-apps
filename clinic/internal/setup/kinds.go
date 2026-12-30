@@ -21,6 +21,8 @@ type kind struct {
 	// brief may leave large parts, such as a picture, out of what every screen and the list of
 	// earlier versions get.
 	brief func(json.RawMessage) json.RawMessage
+	// own are the parts that belong to one clinic. A setup from elsewhere never replaces them.
+	own []string
 }
 
 var kinds = map[string]kind{}

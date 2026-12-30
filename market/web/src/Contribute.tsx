@@ -1,9 +1,9 @@
 import { Button, call, Field, formatDateTime, LongField, Page, Panel, ProblemNotice, readSetupFile, Status, toTop, useMistakes, useText, type SetupFile } from '@openfmr/kit'
-import { useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { kinds, readAmount, useLoaded, useMoney, useWork } from './shared'
 
-type Me = { contributor: { name: string; about: string; contact: string } | null; share: number; currency: string }
-type Version = { number: number; name: string; summary: string; about: string; notes: string; price: number; state: 'waiting' | 'approved' | 'refused' | 'withdrawn'; why?: string; sent: string }
+type Me = { contributor: { name: string; about: string; contact: string } | null; share: number; currency: string; releases: string[] }
+type Version = { number: number; label: string; from: string; to: string; name: string; summary: string; about: string; notes: string; price: number; state: 'waiting' | 'approved' | 'refused' | 'withdrawn'; why?: string; sent: string }
 type Own = { id: string; kind: string; hidden?: 'contributor' | 'admin'; why?: string; taken: number; sold: number; earned: number; versions: Version[] }
 type Mine = { items: Own[]; currency: string; account?: { earned: number; paid: number; owed: number } }
 
@@ -88,8 +88,9 @@ function Items({ me }: { me: Me }) {
                       <td>
                         {i.hidden === 'admin' ? <p><Status kind="bad">{t('state.takenDown')}</Status> <bdi>{i.why}</bdi></p> : i.hidden ? <p><Status>{t('state.hidden')}</Status></p>
                           : [newest, ...(live && live !== newest ? [live] : [])].map((v) => (
-                            <p key={v.number}>{t('state.line', { number: v.number })}<Status kind={looks[v.state]}>{t(`state.${v.state}`)}</Status>{v.why && <> <bdi className="lines">{v.why}</bdi></>} <span className="hint">{formatDateTime(v.sent, language)}</span></p>
+                            <p key={v.number}>{t('state.line', { number: v.label })}<Status kind={looks[v.state]}>{t(`state.${v.state}`)}</Status>{v.why && <> <bdi className="lines">{v.why}</bdi></>} <span className="hint">{formatDateTime(v.sent, language)}</span></p>
                           ))}
+                        {live && !i.hidden && <Works item={i} live={live} releases={me.releases} onDone={load} />}
                       </td>
                       <td className="number">{i.taken}</td>
                       <td className="number">{i.sold}</td>
@@ -123,6 +124,12 @@ function Send({ item, me, onSent, onClose }: { item?: Own; me: Me; onSent: () =>
   const [summary, setSummary] = useState(before?.summary ?? '')
   const [about, setAbout] = useState(before?.about ?? '')
   const [notes, setNotes] = useState('')
+  const last = before?.number ?? 0
+  const [label, setLabel] = useState(before ? '' : '1.0')
+  const [build, setBuild] = useState(String(last + 1))
+  const newest = me.releases.at(-1)!
+  const [from, setFrom] = useState(before?.from ?? newest)
+  const [to, setTo] = useState(newest)
   const [price, setPrice] = useState(before ? String(before.price / 100) : '0')
   const { busy, error, work } = useWork()
   const mistake = useMistakes(error)
@@ -135,8 +142,9 @@ function Send({ item, me, onSent, onClose }: { item?: Own; me: Me; onSent: () =>
     if (turn === latest.current) setFile(read && (kinds as readonly string[]).includes(read.kind) ? read : 'broken')
   }
   const good = file && file !== 'broken' ? file : undefined
+  const tested = useTest(good, from, to)
   const send = () => work(async () => {
-    await call('POST', `/api/market/mine${item ? `/${item.id}` : ''}`, { kind: good?.kind ?? '', name, summary, about, notes, price: Number.isNaN(amount) ? -1 : amount, setup: good?.setup ?? null })
+    await call('POST', `/api/market/mine${item ? `/${item.id}` : ''}`, { kind: good?.kind ?? '', name, summary, about, notes, label, build: /^\d{1,10}$/.test(build) ? Number(build) : 0, from, to, price: Number.isNaN(amount) ? -1 : amount, setup: good?.setup ?? null })
     onSent()
   })
   return (
@@ -148,14 +156,87 @@ function Send({ item, me, onSent, onClose }: { item?: Own; me: Me; onSent: () =>
             error={file === 'broken' ? t('field.file') : mistake('fileOwn') ?? mistake('fileKind') ?? mistake('file')} />
           <p role="status">{good && t('contribute.fileIs', { kind: t(`kind.${good.kind}`) })}</p>
         </div>
+        <Span releases={me.releases} from={from} to={to} onFrom={setFrom} onTo={setTo} error={mistake('works')} />
+        {good && <Results tested={tested} from={from} to={to} />}
+        <Field label={t('contribute.label')} hint={t('contribute.labelHint')} value={label} error={mistake('label')} onChange={(e) => setLabel(e.target.value)} />
+        <Field label={t('contribute.build')} hint={last ? t('contribute.buildHint', { last }) : t('contribute.buildFirst')} inputMode="numeric" value={build} error={mistake('build')} onChange={(e) => setBuild(e.target.value)} />
+        <div className="wide"><LongField label={t('contribute.notes')} hint={t('contribute.notesHint')} rows={3} value={notes} error={mistake('notes')} onChange={(e) => setNotes(e.target.value)} /></div>
         <Field label={t('contribute.itemName')} value={name} error={mistake('itemName')} onChange={(e) => setName(e.target.value)} />
         <Field label={t('contribute.price', { currency: me.currency })} hint={t('contribute.priceHint')} inputMode="decimal" value={price} error={mistake('price')} onChange={(e) => setPrice(e.target.value)} />
         <div className="wide"><Field label={t('contribute.summary')} value={summary} error={mistake('summary')} onChange={(e) => setSummary(e.target.value)} /></div>
         <div className="wide"><LongField label={t('contribute.itemAbout')} hint={t('contribute.itemAboutHint')} value={about} error={mistake('about')} onChange={(e) => setAbout(e.target.value)} /></div>
-        {item && <div className="wide"><LongField label={t('contribute.notes')} rows={3} value={notes} error={mistake('notes')} onChange={(e) => setNotes(e.target.value)} /></div>}
         {amount > 0 && <p className="wide">{t('contribute.youGet', { amount: money(amount - Math.floor((amount * me.share) / 100), me.currency) })}</p>}
-        <div className="actions"><Button type="submit" busy={busy}>{t('contribute.send')}</Button><Button kind="other" onClick={onClose}>{t('cancel')}</Button></div>
+        <div className="actions"><Button type="submit" busy={busy} disabled={tested?.ok === false}>{t('contribute.send')}</Button><Button kind="other" onClick={onClose}>{t('cancel')}</Button></div>
       </form>
     </Panel>
+  )
+}
+
+type Tested = { ok: boolean; results: { version: string; wrong: string[] }[] }
+
+/** How a file does with each version of OpenFMR, asked again whenever something changes. */
+function useTest(file: SetupFile | undefined, from: string, to: string) {
+  const [tested, setTested] = useState<Tested>()
+  useEffect(() => {
+    setTested(undefined)
+    if (!file) return
+    const stop = new AbortController()
+    call<Tested>('POST', '/api/market/test', { kind: file.kind, setup: file.setup, from, to }, stop.signal).then(setTested, () => {}) // sending it in tests again
+    return () => stop.abort()
+  }, [file, from, to])
+  return tested
+}
+
+function Span({ releases, from, to, onFrom, onTo, error }: { releases: string[]; from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; error?: string }) {
+  const { t } = useText()
+  const id = useId()
+  const choice = (name: 'from' | 'to', value: string, onChange: (v: string) => void) => (
+    <div className="field">
+      <label htmlFor={`${id}-${name}`}>{t(`contribute.${name}`)}</label>
+      <select id={`${id}-${name}`} value={value} aria-describedby={error ? `${id}-wrong` : undefined} aria-invalid={!!error} onChange={(e) => onChange(e.target.value)}>
+        {!releases.includes(value) && <option>{value}</option>}
+        {releases.map((v) => <option key={v}>{v}</option>)}
+      </select>
+      {name === 'from' && error && <p id={`${id}-wrong`} className="mistake">{error}</p>}
+    </div>
+  )
+  return <>{choice('from', from, onFrom)}{choice('to', to, onTo)}</>
+}
+
+function Results({ tested, from, to }: { tested?: Tested; from: string; to: string }) {
+  const { t } = useText()
+  return (
+    <div className="wide" role="status">
+      {!tested ? <p>{t('contribute.testing')}</p> : tested.ok ? <p><Status kind="ok">{t('contribute.fitsAll', { from, to })}</Status></p> : (
+        <>
+          {tested.results.map((r) => <p key={r.version}>OpenFMR {r.version}: <Status kind={r.wrong.length ? 'bad' : 'ok'}>{r.wrong.length ? t('contribute.fitsNot', { wrong: r.wrong.join(', ') }) : t('contribute.fits')}</Status></p>)}
+          <p>{t('contribute.correct')}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** With which versions of OpenFMR the offered build works. A new one can be added without a new build. */
+function Works({ item, live, releases, onDone }: { item: Own; live: Version; releases: string[]; onDone: () => Promise<void> }) {
+  const { t } = useText()
+  const newest = releases.at(-1)!
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState(live.from)
+  const [to, setTo] = useState(newest)
+  const { busy, error, work } = useWork()
+  const mistake = useMistakes(error)
+  return (
+    <>
+      <p className="hint">{t('contribute.works', { from: live.from, to: live.to })} {live.to !== newest && <b>{t('contribute.newest', { version: newest })}</b>}</p>
+      {!open ? releases.length > 1 && <Button kind="other" onClick={() => setOpen(true)}>{t('contribute.change')}</Button> : (
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void work(async () => { await call('POST', `/api/market/mine/${item.id}/works`, { from, to }); await onDone(); setOpen(false) }) }}>
+          {error !== undefined && <ProblemNotice error={error} />}
+          <Span releases={releases} from={from} to={to} onFrom={setFrom} onTo={setTo} error={mistake('works')} />
+          <p className="wide hint">{t('contribute.changeAbout')}</p>
+          <div className="actions"><Button type="submit" busy={busy}>{t('contribute.save')}</Button><Button kind="other" onClick={() => setOpen(false)}>{t('cancel')}</Button></div>
+        </form>
+      )}
+    </>
   )
 }
