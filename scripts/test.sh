@@ -7,7 +7,7 @@ set -eu
 # The engine gets this port and the app the next one. The login server gets the third after it, and the
 # app that uses it the fourth. The marketplace gets the fifth, and the imitation of the payment service
 # the sixth. The marketplace with a login server gets the seventh, that login server the eighth, and the
-# imitation of a mail server the ninth, and the second for the emails. Choose another to test two worktrees at once.
+# page with the emails the ninth. One of the browser tests uses the second. Choose another to test two worktrees at once.
 export OPENFMR_TEST_PORT="${OPENFMR_TEST_PORT:-8092}"
 cd "$(dirname "$0")/.."
 logs=$(mktemp -d)
@@ -15,7 +15,7 @@ export CLINIC_LOGIN_PORT=$((OPENFMR_TEST_PORT + 3))
 market=http://127.0.0.1:$((OPENFMR_TEST_PORT + 5))
 paygate_port=$((OPENFMR_TEST_PORT + 6))
 market_login=http://127.0.0.1:$((OPENFMR_TEST_PORT + 7))
-export MARKET_LOGIN_PORT=$((OPENFMR_TEST_PORT + 8)) MARKET_MAILS_PORT=$((OPENFMR_TEST_PORT + 9)) MARKET_SMTP_PORT=$((OPENFMR_TEST_PORT + 2))
+export MARKET_LOGIN_PORT=$((OPENFMR_TEST_PORT + 8)) MARKET_MAILS_PORT=$((OPENFMR_TEST_PORT + 9)) MARKET_SMTP_PORT=0 # 0 is any that is free
 market_people() { MARKET_PUBLIC_URL=$market_login docker compose -f compose.market.yaml "$@"; }
 login_app=http://127.0.0.1:$((OPENFMR_TEST_PORT + 4))
 test_engine() { CLINIC_PUBLIC_URL=$login_app docker compose -f compose.test.yaml -f compose.login.yaml "$@"; }
@@ -102,7 +102,7 @@ MARKET_LISTEN=${market#http://} MARKET_PUBLIC_URL=$market MARKET_DATA=$logs/mark
 mkdir "$logs/backup"
 MARKET_LISTEN=${market_login#http://} MARKET_PUBLIC_URL=$market_login MARKET_DATA=$logs/market-login.db MARKET_BACKUP=$logs/backup MARKET_TEST_LOAD=0 \
   MARKET_LOGIN_ISSUER=http://127.0.0.1:$MARKET_LOGIN_PORT/realms/market MARKET_LOGIN_SECRET=for-trying-out-only \
-  MARKET_MAIL_SERVER=127.0.0.1:$MARKET_SMTP_PORT MARKET_MAIL_FROM=market@example.org \
+  MARKET_MAIL_SERVER=$(market_people port login 2525) MARKET_MAIL_FROM=market@example.org \
   bin/market >"$logs/market-login" 2>&1 & pids="$pids $!"
 tries=0
 until curl -sf "$app/livez" && curl -sf "$login_app/livez" && curl -sf "$market/livez" && curl -sf "$market_login/livez"; do
