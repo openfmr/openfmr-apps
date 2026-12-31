@@ -102,6 +102,9 @@ func run(ctx context.Context) error {
 	store.Register(app)
 	go store.Sweep(ctx, log)
 	go store.Work(ctx, log)
+	if folder := os.Getenv("MARKET_BACKUP"); folder != "" {
+		go store.Backup(ctx, folder, log)
+	}
 	fmt.Printf("OpenFMR Marketplace is at %s.\n", public)
 	return server.Run(ctx, listen, app)
 }

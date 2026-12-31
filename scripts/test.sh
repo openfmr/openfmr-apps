@@ -6,20 +6,24 @@
 set -eu
 # The engine gets this port and the app the next one. The login server gets the third after it, and the
 # app that uses it the fourth. The marketplace gets the fifth, and the imitation of the payment service
-# the sixth. Choose another to test two worktrees at once.
+# the sixth. The marketplace with a login server gets the seventh, that login server the eighth, and the
+# page with the emails the ninth. One of the browser tests uses the second. Choose another to test two worktrees at once.
 export OPENFMR_TEST_PORT="${OPENFMR_TEST_PORT:-8092}"
 cd "$(dirname "$0")/.."
 logs=$(mktemp -d)
 export CLINIC_LOGIN_PORT=$((OPENFMR_TEST_PORT + 3))
 market=http://127.0.0.1:$((OPENFMR_TEST_PORT + 5))
 paygate_port=$((OPENFMR_TEST_PORT + 6))
+market_login=http://127.0.0.1:$((OPENFMR_TEST_PORT + 7))
+export MARKET_LOGIN_PORT=$((OPENFMR_TEST_PORT + 8)) MARKET_MAILS_PORT=$((OPENFMR_TEST_PORT + 9)) MARKET_SMTP_PORT=0 # 0 is any that is free
+market_people() { MARKET_PUBLIC_URL=$market_login docker compose -f compose.market.yaml "$@"; }
 login_app=http://127.0.0.1:$((OPENFMR_TEST_PORT + 4))
 test_engine() { CLINIC_PUBLIC_URL=$login_app docker compose -f compose.test.yaml -f compose.login.yaml "$@"; }
 pids=
 cleanup() {
   # shellcheck disable=SC2086
   [ -z "$pids" ] || kill $pids 2>/dev/null || true
-  [ -z "$ours" ] || test_engine down -v >/dev/null 2>&1 || true
+  [ -z "$ours" ] || { test_engine down -v; market_people down -v; } >/dev/null 2>&1 || true
   rm -rf "$logs"
 }
 ours=
@@ -45,14 +49,21 @@ go_checks() {
   check $(go list ./... | grep -vE '/(clinic|market)(/web)?$')
 }
 start_engine() {
-  test_engine up -d --wait || return 1
+  market_people up -d && test_engine up -d --wait || return 1
   tries=0
   until curl -sf "http://127.0.0.1:$OPENFMR_TEST_PORT/readyz" >/dev/null; do
     tries=$((tries + 1))
     [ $tries -lt 180 ] || { test_engine logs engine; return 1; }
     sleep 0.5
   done
-  scripts/login.sh "$OPENFMR_TEST_PORT" "$CLINIC_LOGIN_PORT"
+  scripts/login.sh "$OPENFMR_TEST_PORT" "$CLINIC_LOGIN_PORT" || return 1
+  tries=0
+  until curl -sf "http://127.0.0.1:$MARKET_LOGIN_PORT/realms/market/.well-known/openid-configuration" >/dev/null; do
+    tries=$((tries + 1))
+    [ $tries -lt 1200 ] || { market_people logs login; return 1; }
+    sleep 0.5
+  done
+  market_people exec -T login sh -s <deploy/shop/settings.sh
 }
 # The program holds the screens inside, so its own packages are checked after they are built.
 screens() {
@@ -88,15 +99,20 @@ MARKET_LISTEN=${market#http://} MARKET_PUBLIC_URL=$market MARKET_DATA=$logs/mark
   MARKET_TEST_LOAD=0 MARKET_RELEASES=$logs/releases MARKET_ESEWA_URL=http://127.0.0.1:$paygate_port MARKET_ESEWA_CODE=EPAYTEST MARKET_ESEWA_SECRET=for-trying-out-only \
   MARKET_PAYGATE_URL=http://127.0.0.1:$paygate_port MARKET_PAYGATE_KEY=for-trying-out-only \
   bin/market >"$logs/market" 2>&1 & pids="$pids $!"
+mkdir "$logs/backup"
+MARKET_LISTEN=${market_login#http://} MARKET_PUBLIC_URL=$market_login MARKET_DATA=$logs/market-login.db MARKET_BACKUP=$logs/backup MARKET_TEST_LOAD=0 \
+  MARKET_LOGIN_ISSUER=http://127.0.0.1:$MARKET_LOGIN_PORT/realms/market MARKET_LOGIN_SECRET=for-trying-out-only \
+  MARKET_MAIL_SERVER=$(market_people port login 2525) MARKET_MAIL_FROM=market@example.org \
+  bin/market >"$logs/market-login" 2>&1 & pids="$pids $!"
 tries=0
-until curl -sf "$app/livez" && curl -sf "$login_app/livez" && curl -sf "$market/livez"; do
+until curl -sf "$app/livez" && curl -sf "$login_app/livez" && curl -sf "$market/livez" && curl -sf "$market_login/livez"; do
   tries=$((tries + 1))
-  { [ $tries -lt 300 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app" "$logs/market"; exit 1; }
+  { [ $tries -lt 300 ] && kill -0 $app_pid 2>/dev/null; } || { cat "$logs/app" "$logs/market" "$logs/market-login"; exit 1; }
   sleep 0.1
 done
 market_tests() { [ $# -gt 0 ] || pnpm e2e:market; }
 market_tests "$@" >"$logs/market-tests" 2>&1 & market_tests_pid=$!
 pnpm e2e "$@" || { failed=1; echo "The app's log:"; tail -n 40 "$logs/app" "$logs/login-app"; }
 finish market-tests $market_tests_pid
-[ $failed = 0 ] || tail -n 40 "$logs/market"
+[ $failed = 0 ] || tail -n 40 "$logs/market" "$logs/market-login"
 exit $failed

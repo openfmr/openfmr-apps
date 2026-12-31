@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -108,7 +109,7 @@ func begin(t *testing.T, selling bool) *world {
 	}
 	t.Cleanup(func() { w.shop.Close() })
 	login, err := server.NewPractice(public, "127.0.0.1:8095", "", map[string]server.Session{
-		"cora": {UserName: "Cora"}, "sol": {UserName: "Sol"}, "ada": {UserName: "Ada", Roles: []string{Admin}}})
+		"cora": {UserName: "Cora"}, "eve": {UserName: "Eve", Email: "eve@example.org"}, "sol": {UserName: "Sol"}, "ada": {UserName: "Ada", Roles: []string{Admin}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -773,5 +774,65 @@ func TestAmounts(t *testing.T) {
 		if _, err := NewPaygate(address, "key"); err == nil {
 			t.Errorf("%q is accepted", address)
 		}
+	}
+}
+
+func TestTheConfirmedAddressCounts(t *testing.T) {
+	w := begin(t, false)
+	eve := w.as("eve")
+	got := eve.ask(200, "PUT", "/api/market/me", `{"name":"Eve Example","about":"","contact":"somebody.else@example.org","agreed":true}`)
+	if got["email"] != "eve@example.org" || got["contributor"].(map[string]any)["contact"] != "eve@example.org" {
+		t.Error(got)
+	}
+	if _, err := w.shop.db.Exec(`UPDATE contributors SET contact = 'old@example.org'`); err != nil {
+		t.Fatal(err)
+	}
+	eve.ask(200, "POST", "/api/market/mine", priced("0"))
+	if got := eve.ask(200, "GET", "/api/market/me", ""); got["contributor"].(map[string]any)["contact"] != "eve@example.org" {
+		t.Error("the changed address does not count", got)
+	}
+}
+
+func TestABackupCanTakeOver(t *testing.T) {
+	w := begin(t, true)
+	id := w.offer("50000")
+	folder := t.TempDir()
+	for range 20 {
+		if err := errors.Join(w.shop.backup(t.Context(), folder), w.shop.backup(t.Context(), folder)); err != nil {
+			t.Fatal(err)
+		}
+		w.now = w.now.Add(24 * time.Hour)
+	}
+	files, _ := filepath.Glob(filepath.Join(folder, "*"))
+	if len(files) != keptBackups || filepath.Base(files[0]) != "market-2030-01-08.db" {
+		t.Fatal(files)
+	}
+	c := w.shop.Config
+	c.File = files[len(files)-1]
+	again, err := Open(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if one, err := again.one(id); err != nil || one.Name != "Dark evening" || one.Price != 50000 {
+		t.Error(one, err)
+	}
+}
+
+func TestNobodyJoinsWithoutAConfirmedAddress(t *testing.T) {
+	w := begin(t, false)
+	who := server.Session{UserName: "Mallory", Person: server.Person{Issuer: "https://login.example.org", Subject: "m"}}
+	join := func() error {
+		r := httptest.NewRequest("PUT", "/api/market/me", strings.NewReader(`{"name":"Mallory","about":"","contact":"somebody.else@example.org","agreed":true}`))
+		_, err := w.shop.saveMe(r, who)
+		return err
+	}
+	var p *server.Problem
+	if err := join(); !errors.As(err, &p) || len(p.Fields) != 1 || p.Fields[0].Name != "contactUnconfirmed" {
+		t.Error(err)
+	}
+	who.Email = "mallory@example.org"
+	if err := join(); err != nil {
+		t.Error(err)
 	}
 }

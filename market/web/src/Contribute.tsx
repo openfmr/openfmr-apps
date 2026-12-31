@@ -2,7 +2,7 @@ import { Button, call, Field, formatDateTime, LongField, Page, Panel, ProblemNot
 import { useEffect, useId, useRef, useState } from 'react'
 import { kinds, readAmount, useLoaded, useMoney, useWork } from './shared'
 
-type Me = { contributor: { name: string; about: string; contact: string } | null; share: number; currency: string; releases: string[]; /** Whether results also come by email. */ mails: boolean }
+type Me = { contributor: { name: string; about: string; contact: string } | null; share: number; currency: string; releases: string[]; /** That the login server checked, or empty. */ email: string; /** Whether results also come by email. */ mails: boolean }
 type Test = { state: 'queued' | 'passed' | 'failed'; from: string; to: string; results: { version: string; wrong: string[] }[] }
 type Version = { number: number; label: string; from: string; to: string; name: string; summary: string; about: string; notes: string; price: number; state: 'testing' | 'failed' | 'waiting' | 'approved' | 'refused' | 'withdrawn'; why?: string; sent: string; test?: Test }
 type Own = { id: string; kind: string; hidden?: 'contributor' | 'admin'; why?: string; taken: number; sold: number; earned: number; versions: Version[] }
@@ -29,7 +29,7 @@ function Profile({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
   const before = me.contributor
   const [name, setName] = useState(before?.name ?? '')
   const [about, setAbout] = useState(before?.about ?? '')
-  const [contact, setContact] = useState(before?.contact ?? '')
+  const [contact, setContact] = useState(me.email || before?.contact || '')
   const [agreed, setAgreed] = useState(!!before)
   const [saved, setSaved] = useState(false)
   const { busy, error, work } = useWork()
@@ -39,7 +39,7 @@ function Profile({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
       <form className="form" onSubmit={(e) => { e.preventDefault(); void work(async () => { setSaved(false); onSaved(await call<Me>('PUT', '/api/market/me', { name, about, contact, agreed })); setSaved(true) }) }}>
         {error !== undefined && <ProblemNotice error={error} />}
         <Field label={t('contribute.name')} hint={t('contribute.nameHint')} value={name} error={mistake('contributorName') ?? mistake('nameTaken')} onChange={(e) => setName(e.target.value)} />
-        <Field label={t('contribute.contact')} hint={t('contribute.contactHint')} type="email" autoComplete="email" value={contact} error={mistake('contact')} onChange={(e) => setContact(e.target.value)} />
+        <Field label={t('contribute.contact')} hint={t(me.email ? 'contribute.contactFixed' : 'contribute.contactHint')} readOnly={!!me.email} type="email" autoComplete="email" value={contact} error={mistake('contactUnconfirmed') ?? mistake('contact')} onChange={(e) => setContact(e.target.value)} />
         <div className="wide"><LongField label={t('contribute.about')} hint={t('contribute.nameHint')} rows={3} value={about} error={mistake('contributorAbout')} onChange={(e) => setAbout(e.target.value)} /></div>
         {!before && <div className="wide field options"><label><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> {t('contribute.agree')}</label>{mistake('agreed') && <p className="mistake">{mistake('agreed')}</p>}</div>}
         <div className="actions"><Button type="submit" busy={busy}>{t(before ? 'contribute.save' : 'contribute.register')}</Button><span role="status">{saved && t('contribute.saved')}</span></div>
