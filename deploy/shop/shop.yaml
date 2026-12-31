@@ -209,6 +209,8 @@ spec:
             args:
             - |
               umask 027
+              # The server lets a new pod through to the database only after some seconds.
+              for i in $(seq 1 60); do pg_isready -q -h openfmr-shop-people -U login && break; sleep 2; done
               file=/backup/login-$(date -u +%F).dump
               pg_dump -h openfmr-shop-people -U login -Fc -f "$file.half" login
               mv "$file.half" "$file"
