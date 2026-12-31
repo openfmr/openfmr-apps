@@ -74,7 +74,7 @@ func newLoginServer(t *testing.T) *loginServer {
 			return
 		}
 		l.mu.Lock()
-		claims := map[string]any{"iss": l.URL, "aud": "clinic", "sub": "person-no-42", "nonce": l.nonce, "name": "Asha", "roles": []string{"staff", "doctor", "pilot"},
+		claims := map[string]any{"iss": l.URL, "aud": "clinic", "sub": "person-no-42", "nonce": l.nonce, "name": "Asha", "email": "asha@example.org", "roles": []string{"staff", "doctor", "pilot"},
 			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix()}
 		l.mu.Unlock()
 		maps.Copy(claims, l.claims)
@@ -351,6 +351,29 @@ func TestNamed(t *testing.T) {
 		var problem *Problem
 		if (err == nil) != one.ok || err != nil && !errors.As(err, &problem) {
 			t.Errorf("%+v: got %v", one.s, err)
+		}
+	}
+}
+
+func TestOnlyAConfirmedAddressIsKnown(t *testing.T) {
+	for _, c := range []struct {
+		confirmed any
+		email     string
+	}{{true, "asha@example.org"}, {false, ""}, {nil, ""}, {"true", ""}} {
+		if got := confirmedEmail(map[string]any{"email": "asha@example.org", "email_verified": c.confirmed}); got != c.email {
+			t.Errorf("%v: %q", c.confirmed, got)
+		}
+	}
+}
+
+func TestTheLoginLeadsBackOnlyIntoThisApp(t *testing.T) {
+	for asked, want := range map[string]string{
+		"contribute": "/contribute", "admin/42ab/3": "/admin/42ab/3", "": "/", "/evil.example.org": "/", "//evil.example.org": "/", "https://evil.example.org": "/",
+		`\evil.example.org`: "/", "evil.example.org": "/", "a/../b": "/", "a\r\nSet-Cookie: x=y": "/", "contribute\n": "/", "a?b=c": "/", "@evil": "/", "a//b": "/",
+	} {
+		b := visitor(t)
+		if got := b.back(b.begin("?to=" + url.QueryEscape(asked)).Get("state")); got != want {
+			t.Errorf("%q leads to %q", asked, got)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -104,6 +105,8 @@ func (o *OIDC) Register(mux *http.ServeMux, start func(http.ResponseWriter, *htt
 		state, nonce, verifier, then := rand.Text(), rand.Text(), oauth2.GenerateVerifier(), "here"
 		if r.URL.Query().Get("in") == "tab" {
 			then = "tab"
+		} else if to := r.URL.Query().Get("to"); ownPage.MatchString(to) {
+			then = "to:" + to
 		}
 		http.SetCookie(w, o.cookie(strings.Join([]string{state, nonce, verifier, then}, "."), int(loginTime.Seconds())))
 		// People share computers. Without prompt=login the login server would let the next person in as
@@ -124,11 +127,17 @@ func (o *OIDC) Register(mux *http.ServeMux, start func(http.ResponseWriter, *htt
 			http.Redirect(w, r, "/login/failed", http.StatusSeeOther)
 		case then == "tab":
 			http.Redirect(w, r, "/login/done", http.StatusSeeOther)
+		case strings.HasPrefix(then, "to:") && ownPage.MatchString(then[3:]):
+			http.Redirect(w, r, "/"+then[3:], http.StatusSeeOther)
 		default:
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 		}
 	})
 }
+
+// ownPage is a page of this app without its first "/", such as "admin/42". It must not hold anything
+// that could lead to another site, because everybody can make a link to the login.
+var ownPage = regexp.MustCompile(`^[a-z0-9]+(/[a-z0-9]+){0,3}$`)
 
 var errLogin = errors.New("the login did not work")
 
@@ -191,8 +200,17 @@ func (o *OIDC) session(ctx context.Context, token *oauth2.Token, nonce string) (
 	if expires.IsZero() {
 		expires = id.Expiry
 	}
-	return Session{UserName: strings.TrimSpace(name), Token: token.AccessToken, Expires: expires, Rights: rights,
+	return Session{UserName: strings.TrimSpace(name), Email: confirmedEmail(claims), Token: token.AccessToken, Expires: expires, Rights: rights,
 		Roles: o.roles(claims[o.RoleClaim]), Person: Person{id.Issuer, id.Subject}, Refresh: token.RefreshToken, IDToken: raw}, nil
+}
+
+// confirmedEmail is "" unless the login server says that the address is the person's own.
+func confirmedEmail(claims map[string]any) string {
+	email, _ := claims["email"].(string)
+	if confirmed, _ := claims["email_verified"].(bool); !confirmed {
+		return ""
+	}
+	return strings.TrimSpace(email)
 }
 
 func (o *OIDC) roles(claim any) []string {
@@ -253,7 +271,7 @@ func (o *OIDC) Renew(ctx context.Context, s Session) (Session, error) {
 		if err != nil {
 			return s, ErrLoginEnded
 		}
-		next.IDToken, next.Roles = fresh.IDToken, fresh.Roles
+		next.IDToken, next.Roles, next.Email = fresh.IDToken, fresh.Roles, fresh.Email
 	}
 	return next, nil
 }

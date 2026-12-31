@@ -153,7 +153,7 @@ func (s *Shop) contributor(db runner, who server.Session) (*contributor, error) 
 
 func (s *Shop) me(r *http.Request, who server.Session) (any, error) {
 	c, err := s.contributor(s.db, who)
-	return map[string]any{"contributor": c, "admin": slices.Contains(who.Roles, Admin), "share": s.Share, "currency": s.Currency, "releases": s.versionsOffered(), "mails": s.Mail != nil}, err
+	return map[string]any{"contributor": c, "admin": slices.Contains(who.Roles, Admin), "share": s.Share, "currency": s.Currency, "releases": s.versionsOffered(), "mails": s.Mail != nil, "email": who.Email}, err
 }
 
 func between(text string, least, most int) bool {
@@ -171,6 +171,9 @@ func (s *Shop) saveMe(r *http.Request, who server.Session) (any, error) {
 		return nil, err
 	}
 	sent.Name, sent.About, sent.Contact = words.Tidy(sent.Name), words.Lines(sent.About), words.Tidy(sent.Contact)
+	if who.Email != "" {
+		sent.Contact = who.Email // the one that is known to be theirs
+	}
 	var wrong []string
 	if !between(sent.Name, 2, 80) {
 		wrong = append(wrong, "contributorName")
@@ -180,6 +183,10 @@ func (s *Shop) saveMe(r *http.Request, who server.Session) (any, error) {
 	}
 	if !between(sent.Contact, 5, 200) || !isAddress(sent.Contact) {
 		wrong = append(wrong, "contact")
+	}
+	// Results of tests and questions about money go there, so a login server must have checked it.
+	if who.Email == "" && who.Person.Issuer != server.PracticeIssuer {
+		wrong = append(wrong, "contactUnconfirmed")
 	}
 	if !sent.Agreed {
 		wrong = append(wrong, "agreed")
@@ -327,6 +334,11 @@ func (s *Shop) send(r *http.Request, who server.Session) (any, error) {
 		}
 		if c == nil {
 			return errNotAllowed
+		}
+		if who.Email != "" && who.Email != c.Contact { // they changed it at the login server
+			if _, err := tx.Exec(`UPDATE contributors SET contact = ? WHERE id = ?`, who.Email, c.id); err != nil {
+				return err
+			}
 		}
 		var testing int
 		if err := tx.QueryRow(`SELECT count(*) FROM versions v JOIN items i ON i.id = v.item WHERE i.contributor = ? AND v.state = 'testing' AND v.item != ?`, c.id, id).Scan(&testing); err != nil {

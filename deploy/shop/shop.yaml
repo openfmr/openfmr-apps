@@ -1,0 +1,330 @@
+# The real marketplace: the program, the login server with its database, and backups. See README.md.
+# deploy.sh fills in @HOST@, @TAG@ and @CURRENCY@. The secrets are made by secrets.sh and deploy.sh.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: openfmr-shop-keep}
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain # who bought what stays on the disk, even if somebody deletes all of this
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data, namespace: openfmr-shop}
+spec: {storageClassName: openfmr-shop-keep, accessModes: [ReadWriteOnce], resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: people, namespace: openfmr-shop}
+spec: {storageClassName: openfmr-shop-keep, accessModes: [ReadWriteOnce], resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: backup, namespace: openfmr-shop}
+spec: {storageClassName: openfmr-shop-keep, accessModes: [ReadWriteOnce], resources: {requests: {storage: 5Gi}}}
+---
+# The accounts of the people who log in.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: openfmr-shop-people, namespace: openfmr-shop}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: openfmr-shop-people}}
+  template:
+    metadata: {labels: {app: openfmr-shop-people}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70, supplementalGroups: [65532], seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: postgres
+        image: docker.io/library/postgres:18-alpine
+        env:
+        - {name: POSTGRES_DB, value: login}
+        - {name: POSTGRES_USER, value: login}
+        - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-shop-login, key: people}}}
+        ports: [{containerPort: 5432}]
+        readinessProbe: {exec: {command: [pg_isready, -q, -U, login, -h, 127.0.0.1]}, periodSeconds: 5}
+        volumeMounts: [{name: people, mountPath: /var/lib/postgresql}, {name: run, mountPath: /var/run/postgresql}, {name: backup, mountPath: /backup, readOnly: true}]
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        resources:
+          requests: {cpu: 20m, memory: 96Mi}
+          limits: {cpu: 500m, memory: 384Mi}
+      volumes:
+      - {name: people, persistentVolumeClaim: {claimName: people}}
+      - {name: backup, persistentVolumeClaim: {claimName: backup}} # fetch-backup.sh reads it here
+      - {name: run, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openfmr-shop-people, namespace: openfmr-shop}
+spec: {selector: {app: openfmr-shop-people}, ports: [{port: 5432}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: openfmr-shop-login, namespace: openfmr-shop}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  progressDeadlineSeconds: 900
+  selector: {matchLabels: {app: openfmr-shop-login}}
+  template:
+    metadata: {labels: {app: openfmr-shop-login}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 0, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: login
+        image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+        # realm.json is read only once, when there is no account yet. deploy.sh sends the mail server, and later changes.
+        args: [start, --import-realm]
+        env:
+        - {name: KC_DB, value: postgres}
+        - {name: KC_DB_URL, value: "jdbc:postgresql://openfmr-shop-people/login"}
+        - {name: KC_DB_USERNAME, value: login}
+        - {name: KC_DB_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-shop-login, key: people}}}
+        - {name: KC_CACHE, value: local}
+        - {name: KC_HTTP_ENABLED, value: "true"}
+        - {name: KC_HTTP_PORT, value: "8081"}
+        - {name: KC_HTTP_RELATIVE_PATH, value: /auth}
+        - {name: KC_HOSTNAME, value: "https://@HOST@/auth"}
+        - {name: KC_PROXY_HEADERS, value: xforwarded}
+        - {name: JAVA_OPTS_KC_HEAP, value: "-Xms64m -Xmx512m"}
+        # Only for settings.sh, inside this pod. The administration has no public address.
+        - {name: KC_BOOTSTRAP_ADMIN_CLIENT_ID, value: settings}
+        - {name: KC_BOOTSTRAP_ADMIN_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: openfmr-shop-login, key: settings}}}
+        - {name: MARKET_ADDRESS, value: "https://@HOST@"}
+        - {name: MARKET_SECRET, valueFrom: {secretKeyRef: {name: openfmr-shop-login, key: market}}}
+        - {name: ADMINISTRATOR_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-shop-login, key: administrator}}}
+        - {name: ADMINISTRATOR_EMAIL, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: administrator}}}
+        - {name: MAIL_LOGIN, value: "true"}
+        - {name: MAIL_HOST, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: host}}}
+        - {name: MAIL_PORT, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: port}}}
+        - {name: MAIL_FROM, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: from}}}
+        - {name: MAIL_USER, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: user}}}
+        - {name: MAIL_PASSWORD, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: password}}}
+        - {name: MAIL_STARTTLS, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: starttls}}}
+        - {name: MAIL_TLS, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: tls}}}
+        ports: [{containerPort: 8081}]
+        startupProbe: {httpGet: {path: /auth/realms/market, port: 8081}, periodSeconds: 5, failureThreshold: 144}
+        livenessProbe: {httpGet: {path: /auth/realms/market, port: 8081}, periodSeconds: 30, timeoutSeconds: 10, failureThreshold: 5}
+        volumeMounts: [{name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}]
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        resources:
+          requests: {cpu: 50m, memory: 640Mi}
+          limits: {cpu: 1500m, memory: 1100Mi}
+      volumes:
+      - {name: realm, configMap: {name: openfmr-shop-realm}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openfmr-shop-login, namespace: openfmr-shop}
+spec: {selector: {app: openfmr-shop-login}, ports: [{port: 8081}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: openfmr-shop, namespace: openfmr-shop}
+spec:
+  replicas: 1 # the login sessions are in memory, and the data in one file
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: openfmr-shop}}
+  template:
+    metadata: {labels: {app: openfmr-shop}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: market
+        image: docker.io/library/openfmr-shop:@TAG@
+        imagePullPolicy: Never
+        env:
+        - {name: MARKET_LISTEN, value: ":8080"}
+        - {name: MARKET_PUBLIC_URL, value: "https://@HOST@"}
+        - {name: MARKET_DATA, value: /data/market.db}
+        - {name: MARKET_BACKUP, value: /backup}
+        - {name: MARKET_RELEASES, value: /releases}
+        - {name: MARKET_CURRENCY, value: "@CURRENCY@"}
+        - {name: MARKET_LOGIN_ISSUER, value: "https://@HOST@/auth/realms/market"}
+        - {name: MARKET_LOGIN_SECRET_FILE, value: /secrets/login/market}
+        - {name: MAIL_HOST, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: host}}}
+        - {name: MAIL_PORT, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: port}}}
+        - {name: MARKET_MAIL_SERVER, value: "$(MAIL_HOST):$(MAIL_PORT)"}
+        - {name: MARKET_MAIL_FROM, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: from}}}
+        - {name: MARKET_MAIL_USER, valueFrom: {secretKeyRef: {name: openfmr-shop-mail, key: user}}}
+        - {name: MARKET_MAIL_PASSWORD_FILE, value: /secrets/mail/password}
+        - {name: MARKET_ESEWA_URL, value: "https://epay.esewa.com.np/api/epay"}
+        - {name: MARKET_ESEWA_CODE, valueFrom: {secretKeyRef: {name: openfmr-shop-esewa, key: code}}}
+        - {name: MARKET_ESEWA_SECRET_FILE, value: /secrets/esewa/secret}
+        ports: [{containerPort: 8080}]
+        readinessProbe: {httpGet: {path: /livez, port: 8080}, periodSeconds: 10}
+        livenessProbe: {httpGet: {path: /livez, port: 8080}, periodSeconds: 20, failureThreshold: 5}
+        volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: backup, mountPath: /backup}
+        - {name: login, mountPath: /secrets/login, readOnly: true}
+        - {name: mail, mountPath: /secrets/mail, readOnly: true}
+        - {name: esewa, mountPath: /secrets/esewa, readOnly: true}
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        resources:
+          requests: {cpu: 20m, memory: 48Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+      volumes:
+      - {name: data, persistentVolumeClaim: {claimName: data}}
+      - {name: backup, persistentVolumeClaim: {claimName: backup}}
+      - {name: login, secret: {secretName: openfmr-shop-login, items: [{key: market, path: market}]}}
+      - {name: mail, secret: {secretName: openfmr-shop-mail, items: [{key: password, path: password}]}}
+      - {name: esewa, secret: {secretName: openfmr-shop-esewa, items: [{key: secret, path: secret}]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openfmr-shop, namespace: openfmr-shop}
+spec: {selector: {app: openfmr-shop}, ports: [{port: 8080}]}
+---
+# The marketplace writes its own copy each day. This adds the accounts.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: openfmr-shop-backup, namespace: openfmr-shop}
+spec:
+  schedule: "40 1 * * *"
+  timeZone: Asia/Kathmandu
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      template:
+        metadata: {labels: {app: openfmr-shop-backup}}
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+          containers:
+          - name: backup
+            image: docker.io/library/postgres:18-alpine
+            command: [sh, -euc]
+            args:
+            - |
+              umask 027
+              file=/backup/login-$(date -u +%F).dump
+              pg_dump -h openfmr-shop-people -U login -Fc -f "$file.half" login
+              mv "$file.half" "$file"
+              ls -1 /backup/login-*.dump | sort -r | tail -n +15 | xargs -r rm --
+            env: [{name: PGPASSWORD, valueFrom: {secretKeyRef: {name: openfmr-shop-login, key: people}}}]
+            volumeMounts: [{name: backup, mountPath: /backup}]
+            securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+            resources: {limits: {cpu: 500m, memory: 256Mi}}
+          volumes: [{name: backup, persistentVolumeClaim: {claimName: backup}}]
+---
+# Nothing reaches anything here, except what the next ones allow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: nothing, namespace: openfmr-shop}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: names, namespace: openfmr-shop}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {k8s-app: kube-dns}}
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+# The gateway comes in to the marketplace and the login. They go out to eSewa and the mail server, and
+# to the login at its public address, but to no other project on this server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: public, namespace: openfmr-shop}
+spec:
+  podSelector: {matchExpressions: [{key: app, operator: In, values: [openfmr-shop, openfmr-shop-login]}]}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from: &gateway
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {app.kubernetes.io/name: traefik}}
+    ports: [{port: 8080}, {port: 8081}]
+  egress:
+  - to: *gateway
+  - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]}}]
+    ports: [{port: 443}, {port: 587}, {port: 465}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: people-in, namespace: openfmr-shop}
+spec:
+  podSelector: {matchLabels: {app: openfmr-shop-people}}
+  policyTypes: [Ingress]
+  ingress:
+  - from: [{podSelector: {matchExpressions: [{key: app, operator: In, values: [openfmr-shop-login, openfmr-shop-backup]}]}}]
+    ports: [{port: 5432}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: people-out, namespace: openfmr-shop}
+spec:
+  podSelector: {matchExpressions: [{key: app, operator: In, values: [openfmr-shop-login, openfmr-shop-backup]}]}
+  policyTypes: [Egress]
+  egress:
+  - to: [{podSelector: {matchLabels: {app: openfmr-shop-people}}}]
+    ports: [{port: 5432}]
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: https-only, namespace: openfmr-shop}
+spec: {redirectScheme: {scheme: https, permanent: true}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: not-too-many, namespace: openfmr-shop}
+spec: {rateLimit: {average: 30, burst: 150}}
+---
+# Logging in and making accounts sends emails, so one address may do it only slowly.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: few-logins, namespace: openfmr-shop}
+spec: {rateLimit: {average: 20, period: 1m, burst: 40}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openfmr-shop
+  namespace: openfmr-shop
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: openfmr-shop-https-only@kubernetescrd,openfmr-shop-not-too-many@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: "@HOST@"
+    http:
+      paths:
+      - {path: /auth/resources, pathType: Prefix, backend: {service: {name: openfmr-shop-login, port: {number: 8081}}}}
+      # What the marketplace itself asks of the login server, for everybody who is logged in.
+      - {path: /auth/realms/market/.well-known, pathType: Prefix, backend: {service: {name: openfmr-shop-login, port: {number: 8081}}}}
+      - {path: /auth/realms/market/protocol/openid-connect/token, pathType: Prefix, backend: {service: {name: openfmr-shop-login, port: {number: 8081}}}}
+      - {path: /auth/realms/market/protocol/openid-connect/certs, pathType: Prefix, backend: {service: {name: openfmr-shop-login, port: {number: 8081}}}}
+      - {path: /auth/realms/market/protocol/openid-connect/logout, pathType: Prefix, backend: {service: {name: openfmr-shop-login, port: {number: 8081}}}}
+      - {path: /, pathType: Prefix, backend: {service: {name: openfmr-shop, port: {number: 8080}}}}
+  tls: [{hosts: ["@HOST@"], secretName: openfmr-shop-tls}]
+---
+# Of the login server only this is public, not its administration.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openfmr-shop-login
+  namespace: openfmr-shop
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: openfmr-shop-https-only@kubernetescrd,openfmr-shop-few-logins@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: "@HOST@"
+    http: {paths: [{path: /auth/realms/market, pathType: Prefix, backend: {service: {name: openfmr-shop-login, port: {number: 8081}}}}]}
+  tls: [{hosts: ["@HOST@"], secretName: openfmr-shop-tls}]

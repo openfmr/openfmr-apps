@@ -60,11 +60,11 @@ function Screen({ path, session, onLogin }: { path: string; session: Session; on
   if (checkout) return <Checkout id={checkout.id!} />
   const review = match('/admin/:id/:number', path)
   const own = path === '/contribute' ? <Contribute /> : path === '/admin' ? <Admin /> : review && <Review id={review.id!} number={review.number!} />
-  if (/^\/login(\/|$)/.test(path) || (own && !session.loggedIn)) return session.loggedIn ? <Catalogue /> : <Login kind={session.login} failed={path.startsWith('/login/')} onDone={onLogin} />
+  if (/^\/login(\/|$)/.test(path) || (own && !session.loggedIn)) return session.loggedIn ? <Catalogue /> : <Login kind={session.login} to={own ? path.slice(1) : ''} failed={path.startsWith('/login/')} onDone={onLogin} />
   return own || <Page title={t('notFound.title')} tab={t('notFound.title')}><p><Link href="/">{t('back')}</Link></p></Page>
 }
 
-function Login({ kind, failed, onDone }: { kind: string; failed: boolean; onDone: () => Promise<void> }) {
+function Login({ kind, to, failed, onDone }: { kind: string; to: string; failed: boolean; onDone: () => Promise<void> }) {
   const { t } = useText()
   const { busy, error, work } = useWork()
   useTab(t('login.title'))
@@ -77,7 +77,7 @@ function Login({ kind, failed, onDone }: { kind: string; failed: boolean; onDone
         <p>{t(kind === 'practice' ? 'login.practice' : 'login.own')}</p>
         {kind === 'practice'
           ? ['contributor', 'second', 'admin'].map((as) => <Button key={as} kind="other" busy={busy} onClick={() => work(async () => { await call('POST', '/api/login/practice', { as }); await onDone() })}>{t(`login.${as}`)}</Button>)
-          : <a className="button main" href="/api/login/start">{t('login.title')}</a>}
+          : <a className="button main" href={`/api/login/start${to && `?to=${encodeURIComponent(to)}`}`}>{t('login.title')}</a>}
       </div></div>
     </div>
   )

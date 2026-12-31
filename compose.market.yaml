@@ -1,0 +1,37 @@
+# The marketplace's own login server, where people make an account, and an imitation of a mail server:
+#   scripts/market.sh --login
+# FOR TRYING OUT ONLY. The passwords are here for everybody to read, and it forgets everything when it stops.
+# The settings of the login server are those of the real one: deploy/shop/realm.json, and settings.sh once it runs.
+name: openfmr-market-login-${MARKET_LOGIN_PORT:-8086}
+services:
+  login:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm", "--http-port=${MARKET_LOGIN_PORT:-8086}", "--hostname=http://127.0.0.1:${MARKET_LOGIN_PORT:-8086}"]
+    environment:
+      MARKET_ADDRESS: "${MARKET_PUBLIC_URL:-http://127.0.0.1:8089}"
+      MARKET_SECRET: for-trying-out-only
+      ADMINISTRATOR_EMAIL: administrator@example.org
+      ADMINISTRATOR_PASSWORD: for-trying-out-only
+      MAIL_HOST: 127.0.0.1
+      MAIL_PORT: "2525"
+      MAIL_FROM: market@example.org
+      MAIL_LOGIN: "false"
+      MAIL_USER: ""
+      MAIL_PASSWORD: 'every "kind" of \ sign, $$HOME and %s' # not needed here, but settings.sh must be able to carry it
+      KC_HTTP_PORT: "${MARKET_LOGIN_PORT:-8086}"
+      KC_BOOTSTRAP_ADMIN_CLIENT_ID: settings
+      KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: for-trying-out-only
+      MAIL_STARTTLS: "false"
+      MAIL_TLS: "false"
+      JAVA_OPTS_KC_HEAP: "-Xms64m -Xmx384m"
+    volumes: ["./deploy/shop/realm.json:/opt/keycloak/data/import/realm.json:ro"]
+    ports:
+      - "127.0.0.1:${MARKET_LOGIN_PORT:-8086}:${MARKET_LOGIN_PORT:-8086}"
+      - "127.0.0.1:${MARKET_MAILS_PORT:-8085}:8025"
+      - "127.0.0.1:${MARKET_SMTP_PORT:-8084}:2525"
+  mail:
+    image: node:24-alpine
+    command: ["node", "/mail.mjs", "2525", "8025"]
+    init: true
+    network_mode: service:login
+    volumes: ["./market/try/mail.mjs:/mail.mjs:ro"]

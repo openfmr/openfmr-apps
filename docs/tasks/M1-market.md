@@ -16,15 +16,15 @@
   - A purchase starts at the clinic's server, never by a link: a link from the marketplace only marks the item. What was paid is installed when an administrator's screen loads.
   - The version test runs the real program of each version. It gets no settings and stops after a minute. Tests run in the background, one at a time, and an email says how it went, so that nobody waits for somebody else's test (`tests.go`, `mail.go`).
 - **The checks of a setup moved** from `clinic/internal/setup` to `kit/setups`, so that both programs refuse the same.
-- **Not tried:** a real mail server, the real eSewa and Paygate, a real login server, more than a few items.
+- **Not tried:** a real mail server, the real eSewa and Paygate, `deploy/shop` on a server, more than a few items.
 
-### Before it goes online
+- **The real one** is in [deploy/shop](../../deploy/shop/README.md): accounts with a confirmed address, kept data, a daily backup, and scripts to fetch and restore it. The practice version stays in `deploy/market`.
+  - A contributor's address is the one that the login server confirmed; the marketplace refuses to register anybody without one, except with practice logins.
+  - The login server reads `realm.json` only once. `settings.sh` brings later changes of the mail server, the secret and the address.
 
-1. The maintainer creates the payment source at Paygate and gets a product code from eSewa, and one small real payment is tried with each and sent back.
-2. A login server where people can make an account, with a checked email address, and the role `marketplace` for the reviewers.
-3. A backup of `MARKET_DATA` every day, copied to another computer, and one restore tried.
-4. A limit for each address on `/api/market/clinic/`, `/api/market/test` and logins, at the proxy.
-5. Terms for buyers and contributors, with how long somebody can ask for their money back. Who agreed and when is kept, but not to which text.
+### Before the real one goes online
+
+See the list in [its README](../../deploy/shop/README.md). Then: ConnectIPS and cards need a payment source at Paygate, with `/pay/return` allowed as the way back.
 
 ### Later
 

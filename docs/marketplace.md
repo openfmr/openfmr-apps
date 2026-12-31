@@ -1,6 +1,6 @@
 # The marketplace
 
-People make themes, patient forms, visit forms, visit steps and start pages, and give or sell them to clinics. **It is not online yet.** Everything here runs on your own computer with made-up data, and no money moves.
+People make themes, patient forms, visit forms, visit steps and start pages, and give or sell them to clinics. **Only a practice version is online.** Everything here runs on your own computer with made-up data, and no money moves.
 
 ## Try it
 
@@ -11,7 +11,9 @@ CLINIC_MARKET_URL=http://127.0.0.1:8089 scripts/dev.sh         # in another wind
 
 Under **Log in** you choose who you are: two people who contribute, and one who looks after the marketplace. Buyers need no account. In the clinic app, open **Clinic setup**, then for example *Name, logo and colours*, and look for **From the marketplace or a file**. `rm bin/market.db*` starts over.
 
-A public practice version, with a login server and imitated payments: [deploy/market](../deploy/market/README.md).
+With `scripts/market.sh --login`, people make an account instead, as in the real one. The emails appear at http://127.0.0.1:8085, and nothing leaves your computer.
+
+A public practice version, with a login server and imitated payments: [deploy/market](../deploy/market/README.md). The real one, not online yet: [deploy/shop](../deploy/shop/README.md).
 
 ## For clinics
 
@@ -24,6 +26,8 @@ When a new version comes out, nothing changes by itself. The clinic sees what is
 If the buyer closes the browser after paying, it is installed the next time an administrator opens that page. If something was changed in the clinic after installing, an update replaces it; *Earlier versions* has it.
 
 ## For contributors
+
+Make an account and confirm your email address with the link that you get. Results of tests go there, and so do questions about money. Nobody can contribute with an address that isn't confirmed.
 
 1. **Make it** in the clinic app under *Clinic setup*, and press **Save as a file**. The clinic's name, logo and notice are left out. The opening hours can't be shared, because they say who works there.
 2. **Send it in** under *Contribute*: a name, a sentence, the price (0 gives it away), and for every version:
@@ -64,6 +68,7 @@ Raise `Version` in `kit/release/release.go` when a setup can hold something new,
 |---|---|
 | `MARKET_PUBLIC_URL`, `MARKET_LISTEN` | Where people open it, and where it listens |
 | `MARKET_DATA` | The file with everything. Back it up: it holds which clinic bought what and who is owed what |
+| `MARKET_BACKUP` | A folder for a whole copy of that file each day. The last 14 stay. Copy them to another computer |
 | `MARKET_RELEASES` | The folder with the clinic program of each earlier version |
 | `MARKET_TEST_LOAD` | How busy each processor may be when a test starts, as in `/proc/loadavg`. 1.5 if you don't say. With 0, tests never wait |
 | `MARKET_MAIL_SERVER`, `MARKET_MAIL_FROM`, `MARKET_MAIL_USER`, `MARKET_MAIL_PASSWORD_FILE` | The mail server with its port, such as `mail.example.org:587`, the address that emails come from, and its login. Without a server, contributors see results only on their page |
@@ -71,6 +76,6 @@ Raise `Version` in `kit/release/release.go` when a setup can hold something new,
 | `MARKET_SHARE` | How many percent the marketplace keeps. 25 if you don't say. Earlier sales stay as they were |
 | `MARKET_ESEWA_URL`, `MARKET_ESEWA_CODE`, `MARKET_ESEWA_SECRET_FILE` | eSewa: its address before `/main/v2/form`, the product code, and a file with the secret. Without the address, eSewa is not offered |
 | `MARKET_PAYGATE_URL`, `MARKET_PAYGATE_KEY_FILE` | Paygate: its address before `/v1/payments/`, and a file with the key. Allow `/pay/return` as the way back there. Without the address, neither ConnectIPS nor cards are offered |
-| `MARKET_LOGIN_ISSUER`, `_CLIENT`, `_SECRET_FILE`, `_ROLES`, `_SCOPES` | The login server, as for the clinic app. Who has the role `marketplace` reviews and sees every sale |
+| `MARKET_LOGIN_ISSUER`, `_CLIENT`, `_SECRET_FILE`, `_ROLES`, `_SCOPES` | The login server, as for the clinic app. Who has the role `marketplace` reviews and sees every sale. The ID token must hold `email` and `email_verified` |
 | `MARKET_TRIAL` | Any value makes every page say that it is a test version |
 | `CLINIC_MARKET_URL` | For the clinic app: the marketplace to use. Without it, only files can be opened |
