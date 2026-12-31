@@ -13,8 +13,9 @@ line=$(mktemp -d /tmp/line.XXXXXX)
 remote() { ssh -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=10m -o ControlPath="$line/%C" "$server" "export KUBECONFIG=\${KUBECONFIG:-\$HOME/.kube/config}; $1"; }
 trap 'ssh -o ControlPath="$line/%C" -O exit "$server" 2>/dev/null || true; rm -rf "$out" "$line"' EXIT
 
-for s in esewa mail; do
-  remote "kubectl -n openfmr-shop get secret openfmr-shop-$s -o name" >/dev/null 2>&1 || { echo "First run: deploy/shop/secrets.sh $server $s"; exit 1; }
+# Only whether they hold something, never what.
+for s in esewa/secret mail/password; do
+  [ "$(remote "kubectl -n openfmr-shop get secret openfmr-shop-${s%/*} -o go-template='{{if .data.${s#*/}}}yes{{end}}'" 2>/dev/null)" = yes ] || { echo "First run: deploy/shop/secrets.sh $server ${s%/*}"; exit 1; }
 done
 
 pnpm install --frozen-lockfile && pnpm build

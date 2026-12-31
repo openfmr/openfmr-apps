@@ -255,6 +255,19 @@ spec:
   - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]}}]
     ports: [{port: 443}, {port: 587}, {port: 465}]
 ---
+# cert-manager proves with a small pod of its own that the address is ours, also when it renews.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: certificate, namespace: openfmr-shop}
+spec:
+  podSelector: {matchLabels: {acme.cert-manager.io/http01-solver: "true"}}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {app.kubernetes.io/name: traefik}}
+    ports: [{port: 8089}]
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: people-in, namespace: openfmr-shop}
